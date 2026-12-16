@@ -4,13 +4,11 @@
     "auto-music": "player",
     "beat-sync": "player"
   },
-  "keys": [
-    {
-      "id": "301673c4",
-      "rank": "dev",
-      "hash": "8c75b7e8f51f07e584f3060c829f55850808f28ad40e5456ee89217598917afa",
-      "owner": "",
-      "enabled": true
-    }
-  ]
+  "keys": [{
+    "id": "301673c4",
+    "rank": "dev",
+    "hash": "8c75b7e8f51f07e584f3060c829f55850808f28ad40e5456ee89217598917afa",
+    "owner": "7b16651c045538b681c7948b88788278f1085ff7a008d7dd1a1b78a8457b4a9b",
+    "enabled": true
+  }]
 }
