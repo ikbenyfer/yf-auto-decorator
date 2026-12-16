@@ -3,7 +3,8 @@
     "build-level": "player",
     "auto-music": "player",
     "beat-sync": "player",
-    "deco-block": "player"
+    "deco-block": "player",
+    "only-background": "player"
   },
   "keys": [{
     "id": "301673c4",
