@@ -4,7 +4,8 @@
     "auto-music": "player",
     "beat-sync": "player",
     "deco-block": "player",
-    "only-background": "player"
+    "only-background": "player",
+    "song-id": "player"
   },
   "keys": [{
     "id": "301673c4",
