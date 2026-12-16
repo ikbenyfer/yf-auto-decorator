@@ -36,6 +36,8 @@ Gebruikt elke orb, pad, portal en vorm, plus slopes, en maakt elke keer een ande
 
 In Build Level kies je verder de lengte (bijvoorbeeld `1:30`, hoogstens 5 minuten), de ruimte tussen de vormen (0% = meteen wisselen), hoeveel frame perfects je wilt op 60, 120 en 240 FPS, en met **Orbs & Portals** welke orbs, pads en portals mee mogen doen. **Remove Level** stopt ook het genereren.
 
+**Surprise Me** bouwt een level met alles willekeurig. Elk level krijgt 3 coins op de route; uit te zetten bij **Orbs & Portals**.
+
 **Deco Spikes** staan naast de Deco Blocks. Met **Spikes** aan krijgen gewone spikes ook de stijl; hun vorm en hitbox blijven gelijk.
 
 Een beta-versie verlaten: rode knop in het hoofdmenu, dan **Leave Beta**.

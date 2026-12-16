@@ -8,13 +8,14 @@ namespace yfad {
 namespace {
     struct Part { int id; char const* name; };
     constexpr int kColumns = 9;
-    constexpr std::array<Part, 27> kParts {{
+    constexpr std::array<Part, 28> kParts {{
         {part::OrbYellow, "Yellow"}, {part::OrbPink, "Pink"}, {part::OrbRed, "Red"}, {part::OrbBlue, "Blue"}, {part::OrbGreen, "Green"},
         {part::OrbBlack, "Black"}, {part::OrbDash, "Dash"}, {part::OrbDashFlip, "Pink dash"}, {part::OrbSpider, "Spider"},
         {part::PadYellow, "Yellow pad"}, {part::PadPink, "Pink pad"}, {part::PadRed, "Red pad"}, {part::PadBlue, "Blue pad"}, {part::PadSpider, "Spider pad"},
         {part::GravityDown, "Gravity down"}, {part::GravityUp, "Gravity up"}, {part::GravityFlip, "Gravity flip"}, {part::Mini, "Mini"},
         {part::Dual, "Dual"}, {part::Mirror, "Mirror"}, {part::Teleport, "Teleport"}, {part::Slope, "Slopes"},
         {part::Speeds[4], "Slow"}, {part::Speeds[0], "1x speed"}, {part::Speeds[1], "2x speed"}, {part::Speeds[2], "3x speed"}, {part::Speeds[3], "4x speed"},
+        {part::Coin, "Coins"},
     }};
 }
 
@@ -37,13 +38,15 @@ namespace {
         for (int i = 0; i < static_cast<int>(kParts.size()); ++i) {
             auto const& p = kParts[i];
             float x = 31.f + (i % kColumns) * 46, y = 208.f - (i / kColumns) * 66;
+            bool const last = i == kColumns * 3;  // the coins are next to the buttons
+            if (last) x = 350, y = 12;
             auto icon = textures::frame(ObjectToolbox::sharedState()->intKeyToFrame(p.id));
             auto size = icon->getContentSize();
             icon->setScale(std::min({26.f / size.width, 28.f / size.height, 1.f}));
             icon->setPosition({x, y + 8});
             m_mainLayer->addChild(icon);
             auto name = CCLabelBMFont::create(p.name, "bigFont.fnt");
-            name->setPosition({x, y - 13});
+            name->setPosition(last ? CCPoint {x + 34, y + 14} : CCPoint {x, y - 13});
             name->limitLabelWidth(43, 0.26f, 0.05f);
             m_mainLayer->addChild(name);
             auto toggler = Toggler::createWithStandardSprites(0.45f, [&off, id = p.id](Toggler*, bool on) {
@@ -51,7 +54,7 @@ namespace {
                 else off.insert(id);
             });
             toggler->setAnchorPoint({0.5f, 0.5f});
-            toggler->setPosition({x, y - 27});
+            toggler->setPosition(last ? CCPoint {x + 34, y + 1} : CCPoint {x, y - 27});
             toggler->setToggled(!off.contains(p.id));
             toggler->setID(fmt::format("part-{}", p.id));
             m_mainLayer->addChild(toggler);

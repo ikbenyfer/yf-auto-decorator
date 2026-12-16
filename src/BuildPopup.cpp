@@ -229,6 +229,14 @@ namespace yfad {
                 m_buttonMenu->addChild(button);
             }
         }
+        if (everything) {
+            auto sprite = ButtonSprite::create("Surprise Me", "bigFont.fnt", "GJ_button_03.png", 0.6f);
+            sprite->setScale(0.45f);
+            auto surprise = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onSurprise));
+            surprise->setPosition({364, kHeight + up - 17});
+            surprise->setID("surprise");
+            m_buttonMenu->addChild(surprise);
+        }
         this->updateLength();
         if (chooseSong) {
             text(m_mainLayer, "Song ID", {24, 52}, 0.35f, "bigFont.fnt", {0, 0.5f});
@@ -273,10 +281,27 @@ namespace yfad {
         this->updateLength();
     }
 
+    /// Everything random. The options in the menu stay the way they are.
+    void BuildPopup::onSurprise(CCObject*) {
+        if (m_busy) return;
+        std::random_device device;
+        auto roll = [&](int n) { return static_cast<int>(device() % static_cast<unsigned>(n)); };
+        auto o = buildOptions();
+        o.seconds = 30 + roll(10) * 10;
+        o.space = roll(16) / 10.f;
+        o.speedChanges = roll(5) > 0;
+        o.perfect = {};
+        do for (auto& mode : o.modes) mode = roll(5) < 3; while (std::none_of(o.modes.begin(), o.modes.end(), [](bool on) { return on; }));
+        auto difficulty = static_cast<Difficulty>(roll(kDifficultyCount));
+        this->build(difficulty);
+        m_surprise = std::move(o);
+    }
+
     void BuildPopup::onDifficulty(CCObject* sender) { this->build(static_cast<Difficulty>(sender->getTag())); }
 
     void BuildPopup::build(Difficulty difficulty) {
         if (m_busy) return;
+        m_surprise.reset();
         auto count = editor::findBuilt(m_editor).size();
         if (!count) return this->start(difficulty);
         createQuickPopup("Build Level", "The level that was <cy>built before</c> and its decoration are replaced.\nA backup is made first.", "Cancel", "Build",
@@ -345,7 +370,7 @@ namespace yfad {
     }
 
     void BuildPopup::run(float) {
-        auto const& o = buildOptions();
+        auto const& o = m_surprise ? *m_surprise : buildOptions();
         BuildConfig config;
         config.seed = std::random_device {}();
         config.seconds = o.seconds;

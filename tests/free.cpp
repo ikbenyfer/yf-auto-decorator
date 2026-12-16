@@ -55,6 +55,8 @@ int main(int argc, char** argv) {
                 if (o.y < 0 || o.y > 361) std::printf("  object %d at height %.0f\n", o.id, o.y), ++bad;
                 if (!c.modes[0] && o.id == 12) std::printf("  a cube portal without the cube\n"), ++bad;
             }
+            int const coins = static_cast<int>(std::count_if(l.objects.begin(), l.objects.end(), [](auto const& o) { return o.id == part::Coin; }));
+            if (coins != (c.off.contains(part::Coin) ? 0 : 3)) std::printf("  seed %d: %d coins\n", seed, coins), ++bad;
             if (d == 5 && seed <= 2) for (int i = 0; i < kModeCount; ++i) std::printf("%d", int(kinds.count(part::Modes[i])));
             kindCount += kinds.size();
             window += l.window, clicks += l.clicks, objects += l.objects.size(), seconds += static_cast<int>(l.seconds);

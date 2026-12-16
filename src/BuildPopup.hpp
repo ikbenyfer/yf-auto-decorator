@@ -35,6 +35,7 @@ namespace yfad {
     private:
         void onDifficulty(cocos2d::CCObject* sender);
         void onLength(cocos2d::CCObject* sender);
+        void onSurprise(cocos2d::CCObject* sender);
         void onParts(cocos2d::CCObject* sender);
         void onRemove(cocos2d::CCObject* sender);
         void start(Difficulty difficulty);
@@ -54,6 +55,7 @@ namespace yfad {
         Done m_done;
         cocos2d::CCLabelBMFont* m_length = nullptr;
         cocos2d::CCLabelBMFont* m_status = nullptr;
+        std::optional<BuildOptions> m_surprise;  // random options, for one level
         Difficulty m_difficulty = Difficulty::Easy;
         geode::TextInput* m_song = nullptr;
         int m_waiting = 0;        // id of the song that is being downloaded

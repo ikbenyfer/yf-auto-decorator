@@ -275,7 +275,7 @@ namespace {
                     m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
                     later(0.4f);
                 },
-                [this] { devScreenshot("deco_options"); m_parts = PartsPopup::open(); later(0.4f); },
+                [this] { devScreenshot("deco_options"); m_parts = PartsPopup::open(); later(1.2f); },
                 [this] { devScreenshot("deco_parts"); m_parts->removeFromParent(); m_build->build(Difficulty::ExtremeDemon); later(1.f); },
                 [this] { devScreenshot("deco_building"); m_build->stop(); later(0.2f); },
                 [this] {
@@ -291,7 +291,29 @@ namespace {
                     view(1500, 0, 0.35f);
                     later(0.6f);
                 },
-                [this] { devScreenshot("deco_perfect"); later(0.1f); },
+                [this] {
+                    devScreenshot("deco_perfect");
+                    auto built = editor::findBuilt(layer());
+                    auto coins = std::count_if(built.begin(), built.end(), [](auto o) { return o->m_objectID == part::Coin; });
+                    check(coins == 3, fmt::format("{} coins", coins));
+                    for (auto o : built) if (o->m_objectID == part::Coin) { view(o->getPositionX() - 250, 0, 0.8f); break; }
+                    editor::removeBuilt(layer());
+                    layer()->undoLastAction();
+                    later(0.5f);
+                },
+                [this] {
+                    devScreenshot("deco_coin");
+                    editor::removeBuilt(layer());
+                    m_built = false;
+                    m_waited = 0;
+                    auto before = buildOptions().modes;
+                    m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
+                    press(m_build, "surprise");
+                    check(buildOptions().modes == before && buildOptions().seconds == 60, "the options stay the same");
+                    later(0.5f);
+                },
+                [this] { waitForBuild(); },
+                [this] { check(m_built && editor::findBuilt(layer()).size() > 50, "Surprise Me builds a level"); later(0.2f); },
             };
             later(2.f);
         }

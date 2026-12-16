@@ -1223,6 +1223,41 @@ namespace {
     };
 }
 
+    /// Three coins on the way through the level, so they can always be taken.
+    static void addCoins(BuildResult& level, BuildConfig const& config) {
+        Simulator const sim(level.objects);
+        Simulator::State s;
+        s.mode = config.startMode;
+        s.speed = config.startSpeed;
+        s.mini = config.startMini;
+        s.y = halfOf(s.mode, s.mini);
+        struct Spot { float score = -1, x = 0, y = 0; };
+        std::array<Spot, 3> best;
+        size_t next = 0;
+        bool down = false;
+        auto rng = Rng(config.seed).fork(0xC014);
+        std::array<float, 3> aim;
+        for (int i = 0; i < 3; ++i) aim[i] = level.endX * (0.25f + 0.28f * i + rng.range(-0.07f, 0.07f));
+        for (int step = 0; s.x < level.endX && !s.dead; ++step) {
+            while (next < level.solution.size() && level.solution[next].x <= s.x + 0.01f) down = level.solution[next++].down;
+            sim.step(s, down);
+            if (step % 8) continue;
+            for (int i = 0; i < 3; ++i) {
+                float const away = std::abs(static_cast<float>(s.x) - aim[i]);
+                if (away > level.endX * 0.06f) continue;
+                // In the air is nicer than on the floor.
+                float const score = (s.ground ? 0 : 2) + std::min(std::abs(static_cast<float>(s.y) - 15) / 100, 1.5f) - away / level.endX * 10 + 1;
+                if (score <= best[i].score) continue;
+                bool const clear = std::none_of(level.objects.begin(), level.objects.end(), [&](BuildObject const& o) {
+                    auto size = hitbox(o.id);
+                    return std::abs(o.x - s.x) < size.w / 2 + 17 && std::abs(o.y - s.y) < size.h / 2 + 17;
+                });
+                if (clear) best[i] = {score, static_cast<float>(s.x), static_cast<float>(s.y)};
+            }
+        }
+        for (auto const& spot : best) if (spot.score > -1) level.objects.push_back({part::Coin, spot.x, spot.y});
+    }
+
     BuildResult buildEverything(BuildConfig const& config) {
         BuildResult result;
         auto missing = [&](BuildResult const& r) { int n = 0; for (int i = 0; i < 3; ++i) n += config.perfect[i] - r.perfect[i]; return n; };
@@ -1235,6 +1270,7 @@ namespace {
             if (result.verified && (!missing(result) || i >= 2)) break;
             if (config.stopped()) break;
         }
+        if (result.verified && !config.off.contains(part::Coin)) addCoins(result, config);
         return result;
     }
 }
