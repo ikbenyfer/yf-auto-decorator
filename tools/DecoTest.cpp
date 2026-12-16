@@ -454,6 +454,51 @@ namespace {
                 },
                 [this] { waitForBuild(); },
                 [this] { check(m_built && editor::findBuilt(layer()).size() > 50, "Surprise Me builds a level"); later(0.2f); },
+                [this] {
+                    (void)editor::removeBuilt(layer());
+                    m_built = false;
+                    m_waited = 0;
+                    auto& o = buildOptions();
+                    o.route = o.rising = o.naming = true, o.seconds = 60, o.modes.fill(true), o.decorate = false;
+                    m_level->m_levelName = "Unnamed 7";
+                    m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
+                    later(0.6f);
+                },
+                [this] { devScreenshot("deco_extras_menu"); press(m_build, "extras"); later(0.9f); },
+                [this] {
+                    devScreenshot("deco_extras");
+                    if (auto extras = CCScene::get()->getChildByID("extras-popup"_spr)) extras->removeFromParent();
+                    else check(false, "the extras open");
+                    m_build->build(Difficulty::ExtremeDemon);
+                    later(0.5f);
+                },
+                [this] { waitForBuild(); },
+                [this] {
+                    auto built = editor::findBuilt(layer());
+                    auto dots = std::count_if(built.begin(), built.end(), [](auto o) { return o->m_objectID == 1764; });
+                    check(dots > 500, fmt::format("{} dots show the way", dots));
+                    check(!std::string(m_level->m_levelName).starts_with("Unnamed"), "the level has a name: " + std::string(m_level->m_levelName));
+                    view(1500, 0, 0.5f);
+                    later(0.5f);
+                },
+                [this] { for (auto o : editor::findBuilt(layer())) if (o->m_objectID == 13) view(o->getPositionX() + 60, 0, 0.6f); later(0.5f); },
+                [this] { devScreenshot("deco_route1"); later(0.1f); },
+                [this] { for (auto o : editor::findBuilt(layer())) if (o->m_objectID == 660) view(o->getPositionX() + 60, 0, 0.6f); later(0.5f); },
+                
+                [this] { devScreenshot("deco_route2"); later(0.1f); },
+                [this] { for (auto o : editor::findBuilt(layer())) if (o->m_objectID == 12) view(o->getPositionX() + 60, 0, 0.6f); later(0.5f); },
+                
+                [this] { devScreenshot("deco_route3"); later(0.1f); },
+                [this] { for (auto o : editor::findBuilt(layer())) if (o->m_objectID == 111) view(o->getPositionX() + 60, 0, 0.6f); later(0.5f); },
+                
+                [this] {
+                    devScreenshot("deco_route4");
+                    (void)editor::removeBuilt(layer());
+                    check(editor::findBuilt(layer()).empty(), "Remove Level takes the dots away too");
+                    auto& o = buildOptions();
+                    o.route = o.rising = o.naming = false, o.decorate = true;
+                    later(0.2f);
+                },
             };
             later(2.f);
         }

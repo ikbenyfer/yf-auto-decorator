@@ -402,7 +402,48 @@ namespace {
         return created;
     }
 
-    Result<BuildResult> editor::placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level) {
+    /// Dots along one way through the level: small ones where the button is up, big ones where it is held.
+    static std::string routeOf(BuildResult const& level, BuildConfig const& config, size_t& count) {
+        std::string data;
+        auto dot = [&](double x, double y, float scale) {
+            data += fmt::format("1,1764,2,{:.2f},3,{:.2f},57,{}.{},21,1011,24,9,25,50,32,{:.2f};", x, y, kBuiltGroup, kBuiltGroup + 1, scale);
+            ++count;
+        };
+        Simulator const sim(level.objects);
+        Simulator::State s;
+        s.mode = config.startMode;
+        s.speed = config.startSpeed;
+        s.mini = config.startMini;
+        s.y = halfOf(s.mode, s.mini);
+        bool down = false;
+        double lastX = -100, lastY = 0;
+        for (size_t next = 0; s.x < level.endX && !s.dead;) {
+            bool const was = down;
+            while (next < level.solution.size() && level.solution[next].x <= s.x + 0.01f) down = level.solution[next++].down;
+            bool const click = down && !was;
+            if (click || std::hypot(s.x - lastX, s.y - lastY) >= (down ? 13 : 20)) {
+                dot(lastX = s.x, lastY = s.y, click ? 1.7f : down ? 0.85f : 0.45f);
+            }
+            sim.step(s, down);
+        }
+        return data;
+    }
+
+    std::string editor::nameLevel(LevelEditorLayer* layer, uint64_t seed, int difficulty) {
+        auto level = layer->m_level;
+        std::string const old = level->m_levelName;
+        if (!old.empty() && !old.starts_with("Unnamed")) return "";
+        constexpr std::array easy {"Happy", "Sunny", "Little", "Bouncy", "Cosy", "Fluffy", "Lucky", "Gentle"};
+        constexpr std::array middle {"Neon", "Electric", "Turbo", "Hidden", "Crystal", "Lunar", "Rapid", "Golden"};
+        constexpr std::array hard {"Furious", "Broken", "Endless", "Savage", "Toxic", "Cursed", "Fatal", "Burning"};
+        constexpr std::array things {"Jump", "Circuit", "Orbit", "Signal", "Temple", "Voyage", "Machine", "Garden", "Storm", "Tower", "Echo", "Planet", "Dream", "Rush", "Portal", "Maze"};
+        auto const& words = difficulty < 3 ? easy : difficulty < 6 ? middle : hard;
+        auto name = fmt::format("{} {}", words[seed % words.size()], things[seed / 64 % things.size()]);
+        level->m_levelName = name;
+        return name;
+    }
+
+    Result<BuildResult> editor::placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level, bool route) {
         if (isPlaytesting(layer)) return Err("Stop the playtest first.");
         auto settings = layer->m_levelSettings;
         if (!level.verified) return Err("No playable level came out of this. Please try again.");
@@ -421,6 +462,12 @@ namespace {
         }
         if (auto const effects = planEffects(level, config); !effects.empty()) {
             if (auto triggers = placeTriggers(layer, effects)) created->addObjectsFromArray(triggers);
+        }
+        if (route) {
+            size_t count = 0;
+            auto const dots = routeOf(level, config, count);
+            Ref<CCArray> made = count ? layer->createObjectsFromString(dots, true, true) : nullptr;
+            if (made) created->addObjectsFromArray(made);
         }
         pushUndo(layer, created, UndoCommand::Paste);
         if (config.everything) {

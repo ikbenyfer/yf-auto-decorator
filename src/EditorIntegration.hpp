@@ -31,7 +31,9 @@ namespace yfad {
         /// The same in three steps, because the middle one (LevelBuilder::build) may run on another thread.
         geode::Result<BuildConfig> checkLevel(LevelEditorLayer* layer, BuildConfig config);
         geode::Ref<cocos2d::CCArray> placeTriggers(LevelEditorLayer* layer, std::vector<EffectTrigger> const& list);
-        geode::Result<BuildResult> placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level);
+        geode::Result<BuildResult> placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level, bool route = false);
+        /// Gives a level that is still called "Unnamed" a name. Empty when it already had one.
+        std::string nameLevel(LevelEditorLayer* layer, uint64_t seed, int difficulty);
         geode::Result<size_t> removeBuilt(LevelEditorLayer* layer);
 
         bool isPlaytesting(LevelEditorLayer* layer);

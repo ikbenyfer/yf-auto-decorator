@@ -25,17 +25,21 @@ namespace {
         std::array<int, 5> speeds;  // chances: 1x, 2x, 3x, 4x, slow
     };
     constexpr std::array<Tuning, kDifficultyCount> kTuning {{
-        {0.070f, 4, 4.0f, 2, 0.10f, 0.22f, 1, 40, 78, 2, {4, 0, 0, 0, 1}},
-        {0.055f, 4, 3.5f, 3, 0.20f, 0.26f, 2, 30, 68, 2, {3, 1, 0, 0, 1}},
-        {0.045f, 2, 3.0f, 4, 0.30f, 0.30f, 2, 24, 59, 2, {3, 2, 0, 0, 1}},
+        {0.075f, 4, 4.5f, 2, 0.10f, 0.22f, 1, 40, 78, 2, {4, 0, 0, 0, 1}},
+        {0.055f, 4, 3.0f, 3, 0.20f, 0.26f, 2, 30, 68, 2, {3, 1, 0, 0, 1}},
+        {0.045f, 2, 2.8f, 4, 0.30f, 0.30f, 2, 24, 59, 2, {3, 2, 0, 0, 1}},
         {0.036f, 2, 2.5f, 5, 0.38f, 0.34f, 3, 18, 52, 2, {2, 3, 1, 0, 1}},
         {0.030f, 2, 2.5f, 5, 0.46f, 0.36f, 3, 14, 46, 2, {2, 3, 2, 0, 1}},
         {0.025f, 2, 2.2f, 6, 0.55f, 0.38f, 3, 11, 37, 1, {1, 3, 3, 0, 0}},
-        {0.021f, 1, 2.0f, 6, 0.62f, 0.40f, 4, 8, 32, 1, {1, 3, 3, 1, 0}},
-        {0.017f, 1, 1.8f, 6, 0.68f, 0.42f, 4, 6, 27, 1, {1, 2, 3, 2, 0}},
-        {0.014f, 1, 1.6f, 6, 0.74f, 0.44f, 5, 4, 23, 1, {0, 2, 3, 3, 0}},
-        {0.011f, 1, 1.5f, 6, 0.78f, 0.46f, 5, 2, 20, 1, {0, 1, 2, 4, 0}},
+        {0.021f, 1, 1.8f, 6, 0.66f, 0.40f, 4, 8, 32, 1, {1, 3, 3, 1, 0}},
+        {0.017f, 1, 1.4f, 6, 0.76f, 0.42f, 4, 6, 27, 1, {0, 2, 3, 2, 0}},
+        {0.013f, 1, 1.0f, 6, 0.88f, 0.44f, 5, 4, 23, 1, {0, 1, 3, 3, 0}},
+        {0.009f, 1, 0.7f, 6, 1.00f, 0.46f, 5, 2, 20, 1, {0, 0, 2, 4, 0}},
     }};
+
+    /// From Hard: how many steps (240 in a second) a click may take at most, and how much of the wave tunnel is filled up
+    constexpr std::array<int, kDifficultyCount> kWindow {0, 0, 50, 44, 36, 29, 22, 16, 11, 7};
+    constexpr std::array<float, kDifficultyCount> kSqueeze {0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
 
     /// How one part plays and looks
     struct Style {
@@ -75,20 +79,34 @@ namespace {
             // The first part starts the way the level starts.
             advance({}, static_cast<int>(xAt(barStep(bar) - 40) / kCell));
             // Rest before the portals, in beats
-            float const space = std::clamp((m_hard < 5 ? 4.f : 2.f) * m_config.space, 0.f, 12.f);
+            float const space = std::clamp((m_hard < 5 ? 4.f : m_hard < 8 ? 2.f : m_hard < 9 ? 1.5f : 1.f) * m_config.space, 0.f, 12.f);
             int const restBars = static_cast<int>(std::ceil(space / 4));
             int const restEarly = beats(restBars * 4 - space);
             int shortest = std::max(3, static_cast<int>(std::lround(6 * 240 / barSteps))) + std::max(0, restBars - 1);
             m_first = m_steps;
             m_play.one = firstState();
             m_total = std::max(1, barStep(last) - m_steps);
+            // How it was before the last parts. When nothing fits behind a part, that part is made again as well.
+            struct Moment { Builder builder; Mode mode; int bar; };
+            std::vector<Moment> history;
+            int returns = 0;
             while (true) {
                 int length = shortest + m_rng.below(shortest);
                 if (last - bar - length < shortest) length = last - bar;
                 bool final = bar + length >= last;
+                bool again = false;
+                auto const start = *this;
+                Mode const old = mode;
                 // Every part is played right away by one or two players. When somebody crashes, only this part is made again.
                 for (int attempt = 0;; ++attempt) {
                     auto before = *this;
+                    if (m_config.rising) {
+                        // From three difficulties lower to the chosen one, which takes the last third
+                        int const goal = static_cast<int>(m_config.difficulty), start = std::max(0, goal - 3);
+                        float const way = std::min(1.f, (m_steps - m_first) / (0.65f * m_total));
+                        m_hard = start + static_cast<int>(way * static_cast<float>(goal - start) + 0.01f);
+                        m_tune = kTuning[m_hard];
+                    }
                     Mode const next = m_result.sections ? gate(mode, bar) : mode;
                     section(next, bar, bar + length - (final ? 0 : restBars), final ? 0 : restEarly);
                     if (playOn() || attempt >= 14 || m_config.stopped()) {
@@ -97,9 +115,24 @@ namespace {
                     }
                     *this = std::move(before);
                     m_rng = Rng(m_rng.fork(attempt + 77).next());
-                    m_noDual = attempt >= 6;
+                    m_noDual = attempt >= 4;
+                    if (attempt >= 7 && !history.empty() && returns < 12) {
+                        again = true;
+                        break;
+                    }
                 }
                 m_noDual = false;
+                if (again) {
+                    auto last = std::move(history.back());
+                    history.pop_back();
+                    *this = std::move(last.builder);
+                    m_rng = Rng(m_rng.fork(501 + ++returns).next());
+                    mode = last.mode;
+                    bar = last.bar;
+                    continue;
+                }
+                history.push_back({start, old, bar});
+                if (history.size() > 3) history.erase(history.begin());
                 ++m_result.sections;
                 bar += length;
                 if (final || m_config.stopped()) break;
@@ -272,6 +305,12 @@ namespace {
                 case 5: s.levels = m_tune.levels; s.plain *= 0.2f; break;
                 default: break;
             }
+            if (m_hard >= 8) {
+                s.orbs = std::max(s.orbs, m_hard == 9 ? 0.75f : 0.6f);
+                s.plain *= 0.4f;
+                s.width = m_hard == 9 ? 1 : 1 + r.below(2);
+            }
+            if (m_hard >= 7) s.tunnel = true;
             return s;
         }
 
@@ -315,7 +354,7 @@ namespace {
                 return;
             }
             while (from < to) {
-                int end = std::min(to, from + (to - from >= 3 && m_rng.chance(0.6f) ? 2 : 1));
+                int end = std::min(to, from + (to - from >= 3 && m_rng.chance(m_hard < 8 ? 0.6f : 0.9f) ? 2 : 1));
                 phrase(barStep(end) + (end == to ? extra : 0));
                 from = end;
                 // A part can change its looks halfway.
@@ -364,7 +403,7 @@ namespace {
             bool const cube = mode == Mode::Cube, ball = mode == Mode::Ball, spider = mode == Mode::Spider, robot = mode == Mode::Robot;
             bool const dual = m_state.dual;
             // A spider has nothing to wait for: it is on the other side at once. So more clicks, and less in the air.
-            float const tail = m_tune.tail * (spider ? 0.4f : 1.f), calm = spider ? 0.3f : 1.f;
+            float const tail = m_tune.tail * (spider ? 0.4f : 1.f), calm = spider ? 0.3f : m_hard >= 8 ? 0.6f : 1.f;
             double const dx = this->dx();
             int const slip = std::max(2, static_cast<int>(std::round(m_tune.slip * 240)));
             float const late = static_cast<float>(slip * dx);
@@ -429,7 +468,7 @@ namespace {
                 if (!s.ground || s.flipped != next.top || std::abs(feet - next.level * kCell) > 0.5) return false;
                 bool home = !next.top && next.level == 0;
                 int at = nextTick(now + slip + 1, m_tune.unit);
-                if (!spider && rng.chance(0.3f)) at += m_tune.unit * (1 + rng.below(m_hard < 5 ? 2 : 1));
+                if (!spider && rng.chance(m_hard < 8 ? 0.3f : 0.1f)) at += m_tune.unit * (1 + rng.below(m_hard < 5 ? 2 : 1));
                 int jump = tickStep(at);
                 bool last = home && !first && until - now <= beats(tail);
                 if (!last && until - jump < 75) {
@@ -443,7 +482,7 @@ namespace {
                     float roll = rng.unit();
                     if (jumper && s.flipped && ending) way = rng.chance(0.5f) ? Way::Pad : Way::Portal;
                     else if ((roll -= m_style.pads * calm) < 0) way = Way::Pad;
-                    else if ((roll -= m_style.ramps) < 0 && cube && !s.flipped && !s.mini && !dual && on(part::Slope)) way = Way::Ramp;
+                    else if ((roll -= m_style.ramps * calm) < 0 && cube && !s.flipped && !s.mini && !dual && on(part::Slope)) way = Way::Ramp;
                     else if ((roll -= m_style.portals * 0.5f * calm) < 0) way = two && (!jumper || rng.chance(0.75f)) ? Way::Portal : Way::Warp;
                     if (way == Way::Portal && !two) way = Way::Jump;
                     if (way == Way::Warp && (s.flipped || dual || !cube)) way = Way::Jump;
@@ -516,7 +555,7 @@ namespace {
                     float hold = 12;
                     if (robot) {
                         constexpr std::array steps {4, 14, 26, 40, 55, 70};
-                        hold = static_cast<float>(steps[rng.below(6)] * dx);
+                        hold = static_cast<float>(steps[rng.below(m_hard < 8 ? 6 : 4)] * dx);
                     }
                     if (!click(true, hold) || (s.ground && !spider)) return false;
                 } else {
@@ -624,7 +663,9 @@ namespace {
                 if (options.empty()) return false;
                 auto pick = options[rng.below(static_cast<int>(options.size()))];
                 bool plain = false;
-                if (ball || spider) {
+                if (m_hard >= 7 && rng.chance(0.2f * (m_hard - 5))) {
+                    pick = options.front();  // back on the ground as soon as possible
+                } else if (ball || spider) {
                     if (rng.chance(0.5f)) pick = options.back();
                 } else if (!air && way == Way::Jump && rng.chance(m_style.plain)) {
                     for (auto const& o : options) if (o.level == ledges.back().level) pick = o, plain = true;
@@ -778,6 +819,11 @@ namespace {
                     ++m_result.perfect[kind];
                     ++made;
                 }
+                // No click has a lot more time than the difficulty allows.
+                if (kWindow[m_hard]) {
+                    for (size_t i : order) if (!frames[i]) tighten(out, clicks, i, kWindow[m_hard], ledges, end, true);
+                    if (m_hard >= 5) for (size_t i = 0; i < clicks.size() && !m_config.stopped(); ++i) if (!frames[i]) pinch(out, clicks, i, kWindow[m_hard], end);
+                }
                 final = world(out);
             }
             float space = 0;
@@ -797,7 +843,7 @@ namespace {
                 for (auto const& c : clicks) longest = std::max(longest, c.x - previous), previous = c.x;
                 longest = std::max(longest, end * kCell - previous);
                 float busy = 1 / (0.5f + longest / static_cast<float>(dx) / 240);
-                *score = (m_hard < 4 ? (spider ? n * n : std::sqrt(n)) : n * n / (tight * tight)) * busy * (0.6f + news) * rng.range(0.8f, 1.2f);
+                *score = (m_hard < 4 ? (spider ? n * n : std::sqrt(n)) : n * n * (m_hard < 7 ? 1 : n) / (tight * tight)) * busy * (0.6f + news) * rng.range(0.8f, 1.2f);
                 return true;
             }
             if (!advance(out, end, clicks)) return false;
@@ -807,8 +853,59 @@ namespace {
             return true;
         }
 
+        /// Puts blocks right next to the path after a click, so a click that is later or earlier runs into them.
+        void pinch(Objects& out, std::vector<Click> const& clicks, size_t click, int steps, int end) const {
+            double const dx = this->dx(), at = clicks[click].x;
+            struct Point { float x, y, half; };
+            auto fly = [&](Simulator const& sim, int shift, std::vector<Point>* path) {
+                auto route = clicks;
+                route[click].x += static_cast<float>(shift * dx);
+                auto s = m_state;
+                while (s.x < end * kCell) {
+                    sim.step(s, held(route, s.x));
+                    if (s.dead) return false;
+                    if (path && s.x > at - 30 && s.x < at + 400) path->push_back({static_cast<float>(s.x), static_cast<float>(s.y), halfOf(s.mode, s.mini)});
+                }
+                return s.ground && !s.flipped && s.y < 15.5;
+            };
+            int const first = -(steps - 1) / 2, last = first + steps - 1;
+            for (int side : {1, -1}) {
+                int const edge = side > 0 ? last : first;
+                auto sim = world(out);
+                std::vector<Point> wrong, middle;
+                std::array<std::vector<Point>, 3> right;
+                if (!fly(sim, edge + side, nullptr)) continue;  // that goes wrong already
+                fly(sim, edge + side * 2, &wrong);
+                bool fine = true;
+                for (int i = 0; i < 3; ++i) fine = fine && fly(sim, i == 0 ? first : i == 1 ? 0 : last, &right[i]);
+                if (!fine || wrong.empty()) continue;
+                struct Spot { float x, y, apart; };
+                std::vector<Spot> spots;
+                for (float x = static_cast<float>(at) + 30; x < at + 330; x += 10) {
+                    float low = 1e9f, high = -1e9f, wrongLow = 1e9f, wrongHigh = -1e9f;
+                    for (auto const& path : right) for (auto const& p : path) if (std::abs(p.x - x) < 16 + p.half) low = std::min(low, p.y - p.half), high = std::max(high, p.y + p.half);
+                    for (auto const& p : wrong) if (std::abs(p.x - x) < 14 + p.half) wrongLow = std::min(wrongLow, p.y - p.half), wrongHigh = std::max(wrongHigh, p.y + p.half);
+                    if (low > high) continue;
+                    if (wrongHigh > high + 1.5f) spots.push_back({x, high + 16, wrongHigh - high});
+                    if (wrongLow < low - 1.5f && low > 31) spots.push_back({x, low - 16, low - wrongLow});
+                }
+                std::sort(spots.begin(), spots.end(), [](Spot const& a, Spot const& b) { return a.apart > b.apart; });
+                int tries = 0;
+                for (auto const& spot : spots) {
+                    if (std::any_of(out.begin(), out.end(), [&](BuildObject const& o) { return o.id != part::Block && std::abs(o.x - spot.x) < 30 && std::abs(o.y - spot.y) < 30; })) continue;
+                    if (++tries > 8) break;
+                    out.push_back({part::Block, spot.x, spot.y});
+                    auto with = world(out);
+                    bool good = !fly(with, edge + side, nullptr) && !fly(with, edge + side * 3, nullptr);
+                    for (int i = first; good && i <= last; i += i == last ? 1 : std::min(3, last - i)) good = fly(with, i, nullptr);
+                    if (good) break;
+                    out.pop_back();
+                }
+            }
+        }
+
         /// Puts a spike right behind and right before a click, so it only works in so many steps.
-        bool tighten(Objects& out, std::vector<Click> const& clicks, size_t click, int steps, std::vector<Ledge> const& ledges, int end) const {
+        bool tighten(Objects& out, std::vector<Click> const& clicks, size_t click, int steps, std::vector<Ledge> const& ledges, int end, bool loosely = false) const {
             double const dx = this->dx(), at = clicks[click].x;
             auto works = [&](Simulator const& sim, int shift) {
                 auto route = clicks;
@@ -823,12 +920,13 @@ namespace {
             // The click can be anywhere in its frame, this one is in the middle.
             int const first = -(steps - 1) / 2, last = first + steps - 1;
             size_t const mark = out.size();
-            auto limit = [&](double from, double to, int dies, bool landing) {
+            auto limit = [&](double from, double to, int dies, bool landing, int only = -1) {  // only on the floor (0) or the ceiling (1)
                 for (double x = from; (to > from ? x < to : x > to); x += to > from ? 0.4 : -0.4) {
                     Ledge const* under = nullptr;
-                    for (auto const& l : ledges) if (x >= l.from * kCell + 6 && x <= l.to * kCell - 6) under = &l;
+                    for (auto const& l : ledges) if (x >= l.from * kCell + 6 && x <= l.to * kCell - 6 && (only < 0 || l.top == (only > 0))) under = &l;
                     // Next to the platform it gets a little one of its own.
                     bool const loose = !under;
+                    if (loose && only >= 0) continue;
                     if (loose) for (auto const& l : ledges) {
                         if (landing ? !under && l.from * kCell > x : l.from * kCell <= at) under = &l;
                     }
@@ -842,6 +940,14 @@ namespace {
                 }
                 return false;
             };
+            if (loosely) {  // one side is fine as well
+                if (m_state.mode == Mode::Spider) {  // it lands right where it clicked
+                    bool const late = limit(at + 12, at + 75, last + 1, false, 0) || limit(at + 12, at + 75, last + 1, false, 1);
+                    return limit(at - 70, at + 10, first - 1, true, 0) || limit(at - 70, at + 10, first - 1, true, 1) || late;
+                }
+                bool const late = limit(at + 12, at + 75, last + 1, false), early = limit(at + 40, at + 420, first - 1, true);
+                return late || early;
+            }
             // Too late: a spike just after the click. Too early: one just before the landing.
             if (limit(at + 12, at + 75, last + 1, false) && limit(at + 40, at + 420, first - 1, true)) {
                 auto sim = world(out);
@@ -942,7 +1048,7 @@ namespace {
             bool const strict = m_state.mode == Mode::Ship && !m_config.firework;
             std::vector<Simulator::State> states;
             std::vector<FlyOrb> strictOrbs;
-            float const clear = m_tune.ship * (m_state.mode == Mode::Ship ? 1.f : 1.14f);
+            float const clear = (m_tune.ship - (m_hard >= 7 ? 15 - halfOf(m_state.mode, m_state.mini) : 0.f)) * (m_state.mode == Mode::Ship ? 1.f : 1.14f);
             auto& s = m_state;
             double const startX = s.x, speed = dx();
             int const startStep = m_steps, first = m_cursor + 8;
@@ -951,9 +1057,11 @@ namespace {
             Simulator const empty {Objects {}};
             auto open = empty;
             bool const ship = s.mode == Mode::Ship, swing = s.mode == Mode::Swing;
+            double pressedAt = -1000;
             auto step = [&](bool down) {
                 if (down != s.down) m_result.solution.push_back({static_cast<float>(s.x), down});
                 if (strict) states.push_back(s);
+                if (down && !s.down) pressedAt = s.x;
                 open.step(s, down);
                 ++m_steps;
                 path.push_back({static_cast<float>(s.x), static_cast<float>(s.y)});
@@ -964,8 +1072,9 @@ namespace {
             std::vector<float> heights;
             float h = kFlyHeight / 2, wild = rng.range(0.6f, 1.2f);
             int const each = rng.chance(0.5f) ? 2 : 1;
+            bool const straight = m_hard >= 7 && rng.chance(0.15f * (m_hard - 5));  // straight on through a narrow tunnel
             for (int i = 0; i < 200; ++i) {
-                float move = rng.range(35, 110) * wild * (rng.chance(0.5f) ? 1 : -1);
+                float move = (straight ? rng.range(5, 25) : rng.range(35, 110)) * wild * (rng.chance(0.5f) ? 1 : -1);
                 if (h + move < low || h + move > high) move = -move;
                 heights.push_back(h = std::clamp(h + move, low, high));
             }
@@ -973,7 +1082,7 @@ namespace {
                 int beat = std::max(0, static_cast<int>((at - start) / (m_config.beat.period * 240)));
                 return heights[std::min<size_t>(beat / each, heights.size() - 1)];
             };
-            int const landing = until - 190, unit = std::max(2, m_tune.unit);
+            int const landing = until - 190, unit = m_hard >= 8 && tickStep(8) - tickStep(0) >= 8 * 23 ? 1 : std::max(2, m_tune.unit);
             std::array<float, 8> const holds {0, 0.12f, 0.25f, 0.4f, 0.55f, 0.7f, 0.85f, 1};
             int const choices = ship ? 8 : 2, deep = ship ? 2 : 3;
             auto holdSteps = [&](int choice, int length) {
@@ -1029,6 +1138,7 @@ namespace {
             float const tight = std::clamp(clear * 0.6f, 21.f, 30.f);  // around the orbs that are needed
             auto orb = [&](int tick) {
                 if (s.down || s.ground || s.y < 45 || s.y > kFlyHeight - 45) return false;
+                if (s.x - pressedAt < 38) return false;  // the click before this one would already reach it
                 // The orb of the other player would be in the same place.
                 if (s.dual && std::abs(s.y - kFlyHeight / 2) < 45) return false;
                 for (int attempt = 0; attempt < 5; ++attempt) {
@@ -1165,9 +1275,14 @@ namespace {
                     int n = std::clamp(static_cast<int>(std::floor(room / kCell)), 0, rows);
                     for (int c = from; c < to; ++c) for (int r = 0; r < n; ++r) {
                         bool tip = tips && r == n - 1;
-                        float y = (r + 0.5f) * kCell;
+                        float y = tip && m_hard >= 6 ? room - 15 : (r + 0.5f) * kCell;
                         put(out, tip ? part::Spike : part::Block, c, up ? kFlyHeight - y : y, up && tip);
                         if (up && tip && !r) put(out, part::Block, c, kFlyHeight + kCell / 2);  // holds the spike
+                    }
+                    // Harder demons have no space left over: half a block up to the edge.
+                    float const rest = room - n * kCell, edge = tips ? room - kCell : room;
+                    if (m_hard >= 6 && edge >= 15 && rest >= 4) for (int c = from; c < to; ++c) for (float y : {edge - 7, edge - rest + 7}) {
+                        if (y == edge - 7 || rest > 19) put(out, part::Plank, c, up ? kFlyHeight - y : y, up);
                     }
                 }
             };
@@ -1188,7 +1303,7 @@ namespace {
                     c = to + m_style.width;
                 }
                 // Sometimes the part opens up, or closes
-                if (rng.chance(0.12f)) tunnel = !tunnel, c = std::max(c, to + 4);
+                if (m_hard < 7 && rng.chance(0.12f)) tunnel = !tunnel, c = std::max(c, to + 4);
             }
             if (m_style.smooth && on(part::Slope)) {
                 smooth(out, rng, [&](int c, float height, bool top) {
@@ -1295,10 +1410,10 @@ namespace {
             corners.push_back(0);
             bool rising = true;
             Rng rng(m_rng.next());
-            int const unit = m_hard < 4 ? 4 : m_hard < 9 ? 2 : 1;
-            int wild = 1 + rng.below(4);
+            int const unit = m_hard < 4 ? 4 : m_hard < 8 ? 2 : 1, wildest = m_hard < 8 ? 4 : m_hard < 9 ? 3 : 2;
+            int wild = 1 + rng.below(wildest);
             while (m_steps < until - 260 || !rising) {
-                if (rng.chance(0.15f)) wild = 1 + rng.below(4);  // short zigzags or long lines
+                if (rng.chance(0.15f)) wild = 1 + rng.below(wildest);  // short zigzags or long lines
                 int const most = rising ? 9 - height : std::max(1, height - 1), least = rising && height == 0 ? 2 : 1;
                 struct Option { int tick, length; };
                 std::vector<Option> options;
@@ -1335,7 +1450,8 @@ namespace {
                 // Parts with wide slopes take turns with parts that are steep all the way.
                 std::vector<bool> gentle(n);
                 bool soft = rng.chance(0.6f);
-                for (int i = 0; i < n; soft = !soft) for (int length = 10 + rng.below(soft ? 14 : 8); length > 0 && i < n; --length) gentle[i++] = soft;
+                bool const wide = m_hard < 4;  // wide ones are for easy levels
+                for (int i = 0; i < n; soft = !soft) for (int length = 10 + rng.below(soft ? 14 : 8); length > 0 && i < n; --length) gentle[i++] = soft && wide;
                 std::vector<int> under, over;  // upside down for the ceiling
                 for (int corner : corners) under.push_back(corner - room), over.push_back(-corner - room);
                 under.resize(n + 1), over.resize(n + 1);
@@ -1343,11 +1459,14 @@ namespace {
                     for (auto const& p : terrain(top ? over : under, gentle)) {
                         int const c = first + p.column, low = std::min(p.from, p.to), width = p.wide ? 2 : 1;
                         if ((loose && (c / 6) % 3 == 2) || (top && c < first + 3)) continue;
+                        float const push = (top ? -low >= rows : low < 1) ? 0.f : (top ? -1 : 1) * kSqueeze[m_hard];
                         for (int i = 0; i < width; ++i) {
-                            if (top) for (int row = -low; row < rows; ++row) put(out, part::Block, c + i, (row + 0.5f) * kCell);
-                            else for (int row = 0; row < low; ++row) put(out, part::Block, c + i, (row + 0.5f) * kCell);
+                            if (top) for (int row = -low; row < rows; ++row) put(out, part::Block, c + i, (row + 0.5f) * kCell + push);
+                            else for (int row = 0; row < low; ++row) put(out, part::Block, c + i, (row + 0.5f) * kCell + push);
+                            // No slit along the floor and the ceiling
+                            if (push) put(out, part::Block, c + i, (top ? rows - 0.5f : 0.5f) * kCell);
                         }
-                        float const y = (top ? -low - 0.5f : low + 0.5f) * kCell;
+                        float const y = (top ? -low - 0.5f : low + 0.5f) * kCell + push;
                         if (p.from == p.to || y < 0 || y > rows * kCell) continue;
                         if (p.wide) out.push_back({part::SlopeWide, (c + 1) * kCell, y, top, p.to < p.from});
                         else put(out, part::Slope, c, y, top, p.to < p.from);
@@ -1404,7 +1523,7 @@ namespace {
                     if (energy[bar] < mean * 0.85f && speed > 0 && speed < 4 && on(part::Speeds[speed - 1], next)) --speed;
                 }
             }
-            bool const mini = next != Mode::Wave && on(part::Mini, next) && m_rng.chance(0.12f + m_tune.special * 0.3f);
+            bool const mini = next != Mode::Wave && on(part::Mini, next) && m_rng.chance((m_hard < 8 ? 0.12f : 0.3f) + m_tune.special * 0.3f);
             bool const dual = !m_noDual && next != Mode::Spider && next != Mode::Wave && on(part::Dual, next) && m_rng.chance(0.05f + m_tune.special * 0.3f);
             bool const wasDual = m_state.dual;
             std::vector<int> portals;

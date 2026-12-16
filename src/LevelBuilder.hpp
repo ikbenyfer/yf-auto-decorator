@@ -31,6 +31,7 @@ namespace yfad {
         /// The same for the parts in one form. A portal between two parts belongs to the part after it.
         std::array<std::set<int>, kModeCount> offIn;
         bool firework = true;      // orbs in the ship that are only there to look at; without it all of them are needed
+        bool rising = false;       // starts a few difficulties easier and ends at this one
         float space = 1;           // room between two parts: 1 = normal for the difficulty
         /// Clicks that have to be right to the frame, at 60, 120 and 240 frames per second
         std::array<int, 3> perfect {};

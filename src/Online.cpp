@@ -29,6 +29,9 @@ namespace {
         {"game-song", "Choose a main game song", std::nullopt},
         {"triggers", "Trigger effects", std::nullopt},
         {"themes", "New themes", std::nullopt},
+        {"route", "Show route", std::nullopt},
+        {"gets-harder", "Gets harder", std::nullopt},
+        {"random-name", "Random name", std::nullopt},
     }};
 
     struct State {

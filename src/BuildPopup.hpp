@@ -21,6 +21,9 @@ namespace yfad {
         int songID = 0;  // 0 = no song of your own
         bool triggers = true;          // effects with triggers, see Effects.hpp
         uint32_t effects = 0xffffffff; // which ones
+        bool route = false;            // dots that show one way through the level
+        bool rising = false;           // harder and harder
+        bool naming = false;           // a random name when the level has none
         int track = -1;  // song of a main level, or -1
     };
     /// Kept while the game runs and saved with the mod.
@@ -45,6 +48,7 @@ namespace yfad {
         void onSurprise(cocos2d::CCObject* sender);
         void onParts(cocos2d::CCObject* sender);
         void onEffects(cocos2d::CCObject* sender);
+        void onExtras(cocos2d::CCObject* sender);
         void onGameSong(cocos2d::CCObject* sender);
         void updateSong();
         void onRemove(cocos2d::CCObject* sender);

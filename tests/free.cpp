@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
             if (seed % 3 == 0) for (int id : switches) if (seed == 9 || pick.chance(0.5f)) c.off.insert(id);
             if (seed % 4 == 3) for (auto& off : c.offIn) for (int id : switches) if (pick.chance(0.3f)) off.insert(id);
             c.firework = seed % 2 == 1;
+            c.rising = seed % 6 == 4;
             c.space = seed % 5 == 3 ? 0.f : seed % 4 == 1 ? 0.5f : seed % 4 == 2 ? 3.f : 1.f;
             if (seed % 2 == 0) c.perfect = {2, 1, 1};
             if (seed == 7) c.perfect = {10, 5, 5};
@@ -115,9 +116,11 @@ int main(int argc, char** argv) {
                         int goal = -1;
                         float at = 0;
                         for (size_t i = next; i < sorted.size() && goal < 0; ++i) for (int m = 0; m < kModeCount; ++m) if (sorted[i].id == part::Modes[m]) goal = m, at = sorted[i].x + 20;
+                        sim.step(wrong, false);
+                        bool const spiked = wrong.dead;  // nobody can be there: the ceiling has spikes
                         while (wrong.x < at && !wrong.dead) sim.step(wrong, false);
-                        ++turned;
-                        if (wrong.dead || static_cast<int>(wrong.mode) != goal || wrong.flipped) ++stuck, std::printf("  upside down in form %d at %.0f: %s form %d, wanted %d\n", int(p.mode), wrong.x, wrong.dead ? "dead" : "alive", int(wrong.mode), goal);
+                        turned += !spiked;
+                        if (!spiked && (wrong.dead || static_cast<int>(wrong.mode) != goal || wrong.flipped)) ++stuck, std::printf("  upside down in form %d at %.0f: %s form %d, wanted %d\n", int(p.mode), wrong.x, wrong.dead ? "dead" : "alive", int(wrong.mode), goal);
                     }
                     sim.step(p, down);
                 }

@@ -7,6 +7,7 @@
 #include "PartsPopup.hpp"
 #include "SongPopup.hpp"
 #include "Effects.hpp"
+#include "ExtrasPopup.hpp"
 #include "EffectsPopup.hpp"
 #include <random>
 #include <thread>
@@ -40,6 +41,9 @@ namespace yfad {
             }
             o.coins = mod->getSavedValue<bool>("build-coins", true);
             o.firework = mod->getSavedValue<bool>("build-firework", true);
+            o.route = mod->getSavedValue<bool>("build-route", false);
+            o.rising = mod->getSavedValue<bool>("build-rising", false);
+            o.naming = mod->getSavedValue<bool>("build-naming", false);
             o.endAtSong = mod->getSavedValue<bool>("build-end-at-song", false);
             o.songID = static_cast<int>(mod->getSavedValue<int64_t>("build-song", 0));
             o.triggers = mod->getSavedValue<bool>("build-triggers", true);
@@ -81,6 +85,9 @@ namespace yfad {
         }
         mod->setSavedValue("build-coins", o.coins);
         mod->setSavedValue("build-firework", o.firework);
+        mod->setSavedValue("build-route", o.route);
+        mod->setSavedValue("build-rising", o.rising);
+        mod->setSavedValue("build-naming", o.naming);
         mod->setSavedValue("build-end-at-song", o.endAtSong);
         mod->setSavedValue<int64_t>("build-song", o.songID);
         mod->setSavedValue<int64_t>("build-track", o.track);
@@ -168,7 +175,8 @@ namespace yfad {
         };
         auto& o = buildOptions();
         bool const triggers = everything && online::allowed(online::Feature::Triggers);
-        float const top = triggers ? 84.f : 80.f, row = triggers ? 23.f : 26.f;
+        bool const extras = everything && ExtrasPopup::any();
+        float const top = triggers || extras ? 84.f : 80.f, row = triggers || extras ? 23.f : 26.f;
         if (everything) {
             constexpr std::array names {"Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Swing"};
             for (int i = 0; i < kModeCount; ++i) {
@@ -193,6 +201,14 @@ namespace yfad {
             auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onEffects));
             button->setPosition({168, top - 3 * row + up});
             button->setID("effects");
+            m_buttonMenu->addChild(button);
+        }
+        if (extras) {
+            auto sprite = ButtonSprite::create("Extras", "bigFont.fnt", "GJ_button_03.png", 0.6f);
+            sprite->setScale(0.4f);
+            auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onExtras));
+            button->setPosition({triggers ? 240.f : 54.f, top - 3 * row + up});
+            button->setID("extras");
             m_buttonMenu->addChild(button);
         }
 
@@ -476,7 +492,10 @@ namespace yfad {
             return this->setStatus(fmt::format("The song is only {:.0f} seconds long. Let it start earlier.", length), {255, 190, 90});
         }
         if (o.endAtSong) return this->work(static_cast<int>(std::min(left, 300.f)));
-        if (o.seconds > left + 2) return this->askLength(left);
+        if (o.seconds > left + 2) {
+            if (m_surprise) return this->work(static_cast<int>(left));  // a surprise asks nothing
+            return this->askLength(left);
+        }
         this->work(o.seconds);
     }
 
@@ -522,6 +541,7 @@ namespace yfad {
             config.offIn = o.off;
             config.firework = o.firework;
             if (o.triggers && online::allowed(online::Feature::Triggers)) config.effects = o.effects & kAllEffects;
+            config.rising = o.rising && online::allowed(online::Feature::GetsHarder);
             if (!o.coins) config.off.insert(part::Coin);
         }
         auto ready = editor::checkLevel(m_editor, config);
@@ -545,7 +565,7 @@ namespace yfad {
         m_busy = false;
         m_started = false;
         m_stop = nullptr;
-        Result<BuildResult> result = ready.isErr() ? Result<BuildResult>(Err(ready.unwrapErr())) : editor::placeLevel(m_editor, ready.unwrap(), std::move(built));
+        Result<BuildResult> result = ready.isErr() ? Result<BuildResult>(Err(ready.unwrapErr())) : editor::placeLevel(m_editor, ready.unwrap(), std::move(built), o.route && ready.unwrap().everything && online::allowed(online::Feature::Route));
         if (result.isErr()) {
             this->restoreSong();
             return this->setStatus(result.unwrapErr(), {255, 190, 90});
@@ -561,6 +581,9 @@ namespace yfad {
         if (auto const& made = result.unwrap().perfect; config.perfect != std::array<int, 3> {}) {
             message += fmt::format("\nFrame perfects: {} at 60, {} at 120, {} at 240 FPS", made[0], made[1], made[2]);
             if (made != config.perfect) message += "\n(there was no room for more)";
+        }
+        if (o.naming && online::allowed(online::Feature::RandomName)) {
+            if (auto name = editor::nameLevel(m_editor, config.seed, static_cast<int>(m_difficulty)); !name.empty()) message += fmt::format("\nName: {}", name);
         }
         Notification::create(message, NotificationIcon::Success, 4.f)->show();
         Ref<BuildPopup> keep(this);
@@ -584,6 +607,7 @@ namespace yfad {
         this->setStatus("Stopped.", {255, 190, 90});
     }
 
+    void BuildPopup::onExtras(CCObject*) { if (!m_busy) ExtrasPopup::open(); }
     void BuildPopup::onEffects(CCObject*) { if (!m_busy) EffectsPopup::open(); }
 
     void BuildPopup::onGameSong(CCObject*) {
