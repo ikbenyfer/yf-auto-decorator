@@ -1,7 +1,7 @@
 {
   "features": {
     "build-level": "player",
-    "auto-music": "beta",
+    "auto-music": "player",
     "beat-sync": "player"
   },
   "keys": [{
