@@ -6,7 +6,8 @@
     "deco-block": "player",
     "only-background": "player",
     "song-id": "player",
-    "deco-layer": "player"
+    "deco-layer": "player",
+    "no-hitbox": "player"
   },
   "keys": [{
     "id": "301673c4",
