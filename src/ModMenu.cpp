@@ -89,6 +89,10 @@ namespace {
             else if (auto const& update = online::knownUpdate()) self->setStatus("Version " + update->version + " is available.", kGood);
             else self->setStatus("");
         });
+        online::checkNormal([self = Ref<ModMenu>(this)](Result<std::optional<online::Update>> result) {
+            if (result.isOk()) self->m_normal = result.unwrap();
+            self->refresh();
+        });
         return true;
     }
 
@@ -105,6 +109,7 @@ namespace {
         button(m_row, this, online::restartNeeded() ? "Restart" : "Update", "GJ_button_01.png", width, {x, 38}, menu_selector(ModMenu::onUpdate), "update");
         button(m_row, this, "Insert Key", "GJ_button_02.png", width, {x + step, 38}, menu_selector(ModMenu::onKey), "insert-key");
         button(m_row, this, "Feedback", "GJ_button_03.png", width, {x + step * 2, 38}, menu_selector(ModMenu::onFeedback), "feedback");
+        if (m_normal && !online::restartNeeded()) button(m_row, this, "Leave Beta", "GJ_button_06.png", 78, {332, 112}, menu_selector(ModMenu::onNormal), "leave-beta");
         if (dev) button(m_row, this, "Dev Menu", "GJ_button_06.png", width, {x + step * 3, 38}, menu_selector(ModMenu::onDev), "dev-menu");
     }
 
@@ -124,16 +129,26 @@ namespace {
             if (result.isErr()) return self->setStatus(result.unwrapErr(), kBad);
             auto update = result.unwrap();
             if (!update) return self->setStatus("You have the newest version.", kGood);
-            self->m_busy = true;
-            self->setStatus("Downloading " + update->version + "...", kWait);
-            online::install(*update, [self](Result<std::string> done) {
-                self->m_busy = false;
-                if (done.isErr()) return self->setStatus(done.unwrapErr(), kBad);
-                self->refresh();
-                self->setStatus(done.unwrap(), kGood);
-                createQuickPopup("Update", done.unwrap(), "Later", "Restart", [](auto, bool now) { if (now) game::restart(true); });
-            });
+            self->install(*update);
         });
+    }
+
+    void ModMenu::install(online::Update const& update) {
+        m_busy = true;
+        this->setStatus("Downloading " + update.version + "...", kWait);
+        online::install(update, [self = Ref<ModMenu>(this)](Result<std::string> done) {
+            self->m_busy = false;
+            if (done.isErr()) return self->setStatus(done.unwrapErr(), kBad);
+            self->refresh();
+            self->setStatus(done.unwrap(), kGood);
+            createQuickPopup("Update", done.unwrap(), "Later", "Restart", [](auto, bool now) { if (now) game::restart(true); });
+        });
+    }
+
+    void ModMenu::onNormal(CCObject*) {
+        if (m_busy || !m_normal) return;
+        auto about = fmt::format("This puts back <cy>{}</c>, the normal version for all players. Your levels stay. With <cg>Update</c> you get the beta again.", m_normal->version);
+        createQuickPopup("Leave Beta", about, "Cancel", "Go back", [self = Ref<ModMenu>(this)](auto, bool yes) { if (yes) self->install(*self->m_normal); });
     }
 
     void ModMenu::onKey(CCObject*) { if (!m_busy) KeyPopup::open(this); }

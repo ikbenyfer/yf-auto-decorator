@@ -12,7 +12,7 @@ namespace yfad::online {
     // -------------------------------------------------------------- features
     /// Every feature is listed here. A new one starts without a rank, which means beta playtesters only,
     /// until it is opened for everybody in the dev menu.
-    enum class Feature : uint8_t { BuildLevel, AutoMusic, BeatSync, DecoBlock, OnlyBackground, NoHitbox, DecoLayer, SongId, Count };
+    enum class Feature : uint8_t { BuildLevel, AutoMusic, BeatSync, DecoBlock, OnlyBackground, NoHitbox, DecoLayer, SongId, NewBuilder, Count };
     struct FeatureInfo { char const* id; char const* name; std::optional<Rank> start; };
     std::span<FeatureInfo const> features();
     Rank needed(Feature feature);
@@ -52,6 +52,8 @@ namespace yfad::online {
     /// The newer version, or nothing when this is the newest. Beta playtesters and devs also get versions
     /// that are not for everybody yet (a pre-release on GitHub).
     void checkUpdate(geode::Function<void(geode::Result<std::optional<Update>>)> done);
+    /// The newest version for everybody, or nothing when the running one is not a beta version.
+    void checkNormal(geode::Function<void(geode::Result<std::optional<Update>>)> done);
     /// Downloads, checks and places it. It is used after a restart.
     void install(Update const& update, Done done);
     std::optional<Update> const& knownUpdate();

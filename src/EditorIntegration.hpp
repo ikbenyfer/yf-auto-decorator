@@ -26,7 +26,7 @@ namespace yfad {
         std::vector<GameObject*> findBuilt(LevelEditorLayer* layer);
         /// Builds a playable level. Only in a level without gameplay of its own; a level that was built
         /// before is replaced. Makes a backup first and can be undone in the editor.
-        geode::Result<BuildResult> buildLevel(LevelEditorLayer* layer, BuildConfig const& config);
+        geode::Result<BuildResult> buildLevel(LevelEditorLayer* layer, BuildConfig config);
         geode::Result<size_t> removeBuilt(LevelEditorLayer* layer);
 
         bool isPlaytesting(LevelEditorLayer* layer);

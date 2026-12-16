@@ -60,6 +60,7 @@ namespace yfad {
         geode::Toggler* m_levelColors = nullptr;
         geode::Toggler* m_noHitbox = nullptr;
         geode::TextInput* m_layer = nullptr;
+        geode::TextInput* m_backLayer = nullptr;
         geode::TextInput* m_seed = nullptr;
         cocos2d::CCLabelBMFont* m_styleName = nullptr;
         cocos2d::CCLabelBMFont* m_styleInfo = nullptr;

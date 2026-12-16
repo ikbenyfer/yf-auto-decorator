@@ -30,6 +30,12 @@ Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes 
 - **No hitbox**: decoreert ook blokken zonder hitbox. **Layer**: de editorlaag waar de decoratie op komt.
 - **Song ID** in Build Level: bouwt op de beat van een eigen nummer en downloadt het als dat nodig is.
 
+## Nieuwe levelbouwer (beta)
+
+Gebruikt elke orb, pad, portal en vorm, plus slopes, en maakt elke keer een ander level. Elke vorm is aan en uit te zetten, ook de cube. Het level begint met de vorm, mini en snelheid uit de levelinstellingen.
+
+Een beta-versie verlaten: rode knop in het hoofdmenu, dan **Leave Beta**.
+
 ## Feedback
 
 Iedereen kan in hetzelfde menu op **Feedback** klikken. De tekst komt als issue in deze repository (daar heb je een gratis GitHub-account voor nodig) en alle devs zien hem in het devmenu bij **Feedback**.

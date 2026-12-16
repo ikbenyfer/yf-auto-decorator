@@ -65,6 +65,7 @@ namespace yfad {
         int8_t zLayer = 0;      // raw values of the game's ZLayer enum
         int16_t zOrder = 0;
         bool highDetail = false;
+        bool backdrop = false;  // part of the background
         int8_t style = -1;      // its colours: a built-in style, or the palette of the menu
         uint8_t priority = 0;   // 0 = essential, higher is dropped first at the object limit
     };

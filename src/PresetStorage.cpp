@@ -66,6 +66,7 @@ namespace yfad {
             {"no-hitbox", c.noHitbox},
             {"only-background", c.onlyBackground},
             {"editor-layer", c.editorLayer},
+            {"background-layer", c.backgroundLayer},
             {"seed", std::to_string(c.seed)},
         });
     }
@@ -97,6 +98,7 @@ namespace yfad {
         c.noHitbox = json["no-hitbox"].asBool().unwrapOr(false);
         c.onlyBackground = json["only-background"].asBool().unwrapOr(false);
         c.editorLayer = std::clamp(static_cast<int>(json["editor-layer"].asInt().unwrapOr(0)), 0, 999);
+        c.backgroundLayer = std::clamp(static_cast<int>(json["background-layer"].asInt().unwrapOr(c.editorLayer)), 0, 999);
         c.seed = std::strtoull(json["seed"].asString().unwrapOr("1").c_str(), nullptr, 10);
         return Ok(c);
     }

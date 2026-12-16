@@ -3,7 +3,7 @@
 #include "Core.hpp"
 
 namespace yfad {
-    enum class Mode : uint8_t { Cube, Ship, Ball, Ufo, Wave, Count };
+    enum class Mode : uint8_t { Cube, Ship, Ball, Ufo, Wave, Robot, Spider, Swing, Count };
     constexpr int kModeCount = static_cast<int>(Mode::Count);
     enum class Difficulty : uint8_t {
         Easy, Normal, Hard, Harder, Insane, EasyDemon, MediumDemon, HardDemon, InsaneDemon, ExtremeDemon, Count
@@ -17,8 +17,12 @@ namespace yfad {
         uint64_t seed = 1;
         int seconds = 60;
         Difficulty difficulty = Difficulty::Normal;
-        std::array<bool, kModeCount> modes {true, true, true, true, true};  // the cube is always used
+        std::array<bool, kModeCount> modes {true, true, true, true, true};  // the first builder always uses the cube
         bool speedChanges = true;
+        bool everything = false;   // the new builder, with every orb, pad, portal and slope
+        Mode startMode = Mode::Cube;  // how the level starts; only for the new builder
+        int startSpeed = 0;
+        bool startMini = false;
         BeatMap beat;  // the clicks follow it; times count from the start of the level
     };
 
@@ -27,6 +31,8 @@ namespace yfad {
         int id = 0;
         float x = 0, y = 0;
         bool flipY = false, flipX = false;
+        float rot = 0;      // clockwise, in degrees: the way a dash orb points
+        float offset = 0;   // how much higher the exit of a teleport portal is
     };
 
     /// The button changes at the first physics step at or after x.
@@ -41,6 +47,7 @@ namespace yfad {
         float window = 0;                  // average time a click may be off, in seconds
         float offBeat = 0;                 // average distance from a click to a quarter beat, in seconds
         bool verified = false;             // the solution was played through in the simulator
+        float failedAt = 0;                // where it went wrong, for the tests
     };
 
     /// Physics of the game at its 240 steps per second, measured in 2.2091.
@@ -50,21 +57,48 @@ namespace yfad {
         struct State {
             double x = 0, y = 15, v = 0;
             Mode mode = Mode::Cube;
-            int speed = 0;          // 0 = normal, up to 3 = 4x
+            int speed = 0;          // 0 = normal, up to 3 = 4x, 4 = slow
             bool flipped = false, ground = true, dead = false, down = false;
             float usedPad = -1;
             std::array<float, 4> usedOrbs {-1, -1, -1, -1};
+            bool mini = false, dual = false;
+            bool dash = false;
+            double dashSlope = 0;
+            int boost = 0;          // steps the robot can still rise
+            float usedPortal = -1;
+            int ramp = 0;           // slopes under the player: 0, 1 or 3 steep ones, 2 = a wide one
+            double rampBase = 0;
         };
         explicit Simulator(std::vector<BuildObject> const& objects);
         void step(State& s, bool down) const;
         static double stepX(int speed);
     private:
-        struct Shape { float x, y, hw, hh; int id; bool flipX, flipY; };
+        struct Shape { float x, y, hw, hh; int id; bool flipX, flipY; float rot, offset; };
         std::vector<std::vector<Shape>> m_columns;  // per block of 30 units
         int m_first = 0;
     };
 
     constexpr float kFlyHeight = 300, kBallHeight = 240;
+
+    /// Every object the builders use
+    namespace part {
+        constexpr int Block = 1, Plank = 40, Spike = 8, Pit = 9, SmallSpike = 39, MiniSpike = 103;
+        constexpr int PadYellow = 35, PadPink = 140, PadRed = 1332, PadBlue = 67, PadSpider = 3005;
+        constexpr int OrbYellow = 36, OrbPink = 141, OrbRed = 1333, OrbBlue = 84, OrbGreen = 1022, OrbBlack = 1330,
+            OrbDash = 1704, OrbDashFlip = 1751, OrbSpider = 3004;
+        constexpr int Slope = 289, SlopeWide = 291;
+        constexpr int GravityDown = 10, GravityUp = 11, GravityFlip = 2926, Mirror = 45, MirrorEnd = 46,
+            Normal = 99, Mini = 101, Dual = 286, DualEnd = 287, Teleport = 747;
+        constexpr std::array<int, kModeCount> Modes {12, 13, 47, 111, 660, 745, 1331, 1933};
+        constexpr std::array<int, 5> Speeds {201, 202, 203, 1334, 200};
+    }
+    struct PartSize { float w, h; };
+    PartSize hitbox(int id);
+    /// Height of the ceiling, or nothing for a cube or robot on its own.
+    float ceilingOf(Mode mode, bool dual);
+    float halfOf(Mode mode, bool mini);
+
+    BuildResult buildEverything(BuildConfig const& config);
 
     class LevelBuilder {
     public:

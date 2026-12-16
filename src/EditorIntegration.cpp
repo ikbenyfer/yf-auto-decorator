@@ -280,13 +280,30 @@ namespace {
         return Ok(removed);
     }
 
-    Result<BuildResult> editor::buildLevel(LevelEditorLayer* layer, BuildConfig const& config) {
+    Result<BuildResult> editor::buildLevel(LevelEditorLayer* layer, BuildConfig config) {
         if (GenerationJob::isBusy()) return Err("A generation is already running.");
         if (isPlaytesting(layer)) return Err("Stop the playtest first.");
         auto settings = layer->m_levelSettings;
         if (settings->m_platformerMode) return Err("This does not work in platformer levels.");
-        if (settings->m_startMode != 0 || settings->m_startSpeed != Speed::Normal || settings->m_startMini || settings->m_startDual ||
-            settings->m_isFlipped || settings->m_mirrorMode || settings->m_twoPlayerMode) {
+        if (settings->m_startDual || settings->m_isFlipped || settings->m_mirrorMode || settings->m_twoPlayerMode) {
+            return Err("Switch off dual, flipped, mirror and two player mode at the start of the level first.");
+        }
+        if (config.everything) {
+            // The level starts the way its settings say. The order of the game is the same as that of Mode.
+            if (std::none_of(config.modes.begin(), config.modes.end(), [](bool on) { return on; })) return Err("Switch on at least one form, like the cube or the ship.");
+            config.startMode = settings->m_startMode >= 0 && settings->m_startMode < kModeCount ? static_cast<Mode>(settings->m_startMode) : Mode::Cube;
+            for (int i = 0; i < kModeCount && !config.modes[static_cast<size_t>(config.startMode)]; ++i) {
+                if (config.modes[i]) config.startMode = static_cast<Mode>(i);
+            }
+            switch (settings->m_startSpeed) {
+                case Speed::Fast: config.startSpeed = 1; break;
+                case Speed::Faster: config.startSpeed = 2; break;
+                case Speed::Fastest: config.startSpeed = 3; break;
+                case Speed::Slow: config.startSpeed = 4; break;
+                default: config.startSpeed = 0;
+            }
+            config.startMini = settings->m_startMini && config.startMode != Mode::Wave;
+        } else if (settings->m_startMode != 0 || settings->m_startSpeed != Speed::Normal || settings->m_startMini) {
             return Err("Set the start of the level to a normal cube at normal speed first.");
         }
         for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
@@ -311,7 +328,8 @@ namespace {
 
         std::string data;
         for (auto const& o : level.objects) {
-            data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{}{};", o.id, o.x, o.y, kBuiltGroup, kBuiltGroup + 1, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : ""));
+            data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{}{};", o.id, o.x, o.y, kBuiltGroup, kBuiltGroup + 1, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : "")
+                + (o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "") + (o.id == part::Teleport ? fmt::format(",54,{:.0f}", o.offset) : ""));
         }
         Ref<CCArray> created = layer->createObjectsFromString(data, true, true);
         if (!created || created->count() != level.objects.size()) {
@@ -319,6 +337,11 @@ namespace {
             return Err("The game did not accept all objects, so the level was not built.");
         }
         pushUndo(layer, created, UndoCommand::Paste);
+        if (config.everything) {
+            // Only different when the form it started with was switched off
+            settings->m_startMode = static_cast<int>(config.startMode);
+            settings->m_startMini = config.startMini;
+        }
         s_session.actions.clear();  // not a decoration
         layer->m_editorUI->updateButtons();
         log::info("Built a level: {:.0f} bpm, {:.1f} ms off the beat, difficulty {}, seed {}, {} objects, {:.0f} s, {} sections", config.beat.bpm(), level.offBeat * 1000, static_cast<int>(config.difficulty), config.seed,
@@ -481,7 +504,7 @@ namespace {
         if (o.flipY) s += ",5,1";
         if (o.sx != 1.f || o.sy != 1.f) s += fmt::format(",128,{:.4f},129,{:.4f}", o.sx, o.sy);
         if (o.highDetail) s += ",103,1";
-        if (m_config.editorLayer > 0) s += fmt::format(",20,{}", m_config.editorLayer);
+        if (int layer = o.backdrop ? m_config.backgroundLayer : m_config.editorLayer; layer > 0) s += fmt::format(",20,{}", layer);
         if (o.zLayer <= ZB3) s += ",64,1,67,1";  // the background does not fade in at the screen edge
         return s + ";";
     }

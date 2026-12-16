@@ -7,7 +7,7 @@
 namespace yfad {
     struct BuildOptions {
         int seconds = 60;
-        std::array<bool, kModeCount> modes {true, true, true, true, true};
+        std::array<bool, kModeCount> modes {true, true, true, true, true, true, true, true};
         bool speedChanges = true;
         bool decorate = true;
         bool music = true;

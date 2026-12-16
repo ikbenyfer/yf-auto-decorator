@@ -41,7 +41,7 @@ namespace {
             if (!active || ended) return;
             auto p = layer->m_player1;
             if (!p) return;
-            BotStep s {static_cast<float>(p->getPositionX()), static_cast<float>(p->getPositionY()), p->m_yVelocity, p->m_isOnGround, down};
+            BotStep s {static_cast<float>(p->getPositionX()), static_cast<float>(p->getPositionY()), p->m_yVelocity, p->m_isOnGround, down, p->m_isUpsideDown, p->m_isDashing, p->m_vehicleSize, layer->m_player2 ? static_cast<float>(layer->m_player2->getPositionY()) : 0.f};
             result.steps.push_back(s);
             result.x = s.x; result.y = s.y;
             if (result.steps.size() % 480 == 0) {
@@ -110,6 +110,8 @@ void devBuiltLevels() {
     for (int seed = first; seed < first + count; ++seed) for (int d = 0; d < kDifficultyCount; ++d) {
         BuildConfig config;
         config.seed = seed; config.seconds = seconds; config.difficulty = static_cast<Difficulty>(d);
+        config.everything = true;
+        config.modes.fill(true);
         auto song = GJGameLevel::create();
         song->m_audioTrack = music::pick(d, static_cast<float>(d), -1);
         config.beat = music::beatOf(song, 0);
@@ -117,7 +119,7 @@ void devBuiltLevels() {
         auto c = std::make_unique<Case>(Case {config, level, Simulator(level.objects)});
         BotRun run;
         run.track = song->m_audioTrack;
-        for (auto const& o : level.objects) run.objects += fmt::format("1,{},2,{},3,{}{};", o.id, o.x, o.y, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : ""));
+        for (auto const& o : level.objects) run.objects += fmt::format("1,{},2,{},3,{}{};", o.id, o.x, o.y, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : "") + (o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "") + (o.id == part::Teleport ? fmt::format(",54,{:.0f}", o.offset) : ""));
         run.input = [c = c.get()](BotStep const& s) {
             float off = std::abs(s.y - 90 - static_cast<float>(c->state.y));
             if (off > 0.5f && s.x < c->level.endX - 700) {
@@ -170,5 +172,74 @@ void devPhysics() {
         std::ofstream f(devOut() + "/phys_" + names[i] + ".csv");
         for (auto const& s : r.steps) f << s.x << "," << s.y << "," << s.vy << "," << s.ground << "," << s.down << "\n";
         log::info("{} steps {} died {} by {} at {} {}", names[i], r.steps.size(), r.died, r.killer, r.x, r.y);
+    }, [] { std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
+}
+
+// YFAD_DEV=elements : what every orb, pad and portal does. One file for each case.
+void devElements() {
+    static std::vector<std::string> names;
+    std::vector<BotRun> runs;
+    auto add = [&](std::string name, std::string objects, std::vector<std::pair<float, float>> holds) {
+        BotRun r;
+        r.objects = objects + "1,1,2,9000,3,810;";
+        r.input = [holds](BotStep const& s) { for (auto [a, b] : holds) if (s.x >= a && s.x < b) return true; return false; };
+        r.until = 1600;
+        runs.push_back(r);
+        names.push_back(name);
+    };
+    auto obj = [](int id, float x, float y, std::string extra = "") { return fmt::format("1,{},2,{},3,{}{};", id, x, y, extra); };
+    // A ceiling at 8 blocks, so upside down players land somewhere
+    std::string roof;
+    for (int c = 20; c < 70; ++c) roof += obj(1, c * 30 + 15, 255);
+    constexpr std::array speeds {201, 202, 203, 1334, 200};
+    auto floor = [&](int from, int to, int rows) { std::string out; for (int c = from; c < to; ++c) for (int r = 0; r < rows; ++r) out += obj(1, c * 30 + 15, r * 30 + 15); return out; };
+    // Up a hill, over a platform and down again; or over the edge without a platform
+    auto hill = [&](int rows, bool flat) {
+        std::string out;
+        for (int r = 0; r < rows; ++r) { out += obj(289, 915 + r * 30, 15 + r * 30) + floor(31 + r, 31 + rows, 1); if (r) for (int q = 1; q < r; ++q) out += obj(1, 915 + r * 30, 15 + q * 30); }
+        if (!flat) return out;
+        out += floor(30 + rows, 36 + rows, rows);
+        for (int r = 0; r < rows; ++r) { out += obj(289, (36 + rows + r) * 30 + 15, 15 + (rows - 1 - r) * 30, ",4,1"); for (int q = 0; q < rows - 1 - r; ++q) out += obj(1, (36 + rows + r) * 30 + 15, 15 + q * 30); }
+        return out;
+    };
+    auto wide = [&](bool flat) {
+        std::string out = obj(291, 930, 15);
+        if (flat) out += floor(32, 38, 1) + obj(291, 1170, 15, ",4,1");
+        return out;
+    };
+    for (int v = 0; v < 5; ++v) {
+        std::string start = obj(speeds[v], 150, 30), tag = fmt::format("_{}", v);
+        add("hill1" + tag, start + hill(1, true), {});
+        add("hill3" + tag, start + hill(3, true), {});
+        add("wide" + tag, start + wide(true), {});
+        add("edge1" + tag, start + hill(1, false), {});
+        add("edge3" + tag, start + hill(3, false), {});
+        add("edgew" + tag, start + wide(false), {});
+        if (v) {
+            add("robot_tap" + tag, start + obj(745, 500, 45), {{900, 902}});
+            add("robot_hold" + tag, start + obj(745, 500, 45), {{900, 1150}});
+            add("mini" + tag, start + obj(101, 300, 45), {{900, 905}});
+            add("orb1333" + tag, start + roof + obj(1333, 960, 60), {{900, 905}, {950, 960}});
+        }
+        if (v == 4) add("cube" + tag, start, {{900, 905}}), add("wave" + tag, start + obj(660, 500, 45), {{800, 850}});
+    }
+    std::string start;
+    add("hill3_jump", hill(3, true), {{940, 945}});
+    add("down3_jump", hill(3, true), {{1200, 1205}});
+    add("hill3_ball", obj(47, 500, 45) + hill(3, true), {});
+    add("edge3_ball", obj(47, 500, 45) + hill(3, false), {});
+    add("hill3_robot", obj(745, 500, 45) + hill(3, true), {});
+    add("hill3_spider", obj(1331, 500, 45) + hill(3, true), {});
+    add("hill3_mini", obj(101, 500, 45) + hill(3, true), {});
+    add("hill3_ship", obj(13, 400, 45) + hill(3, true), {});
+    add("spider_block", obj(1331, 500, 45) + floor(34, 50, 2) + obj(1, 1215, 195) + obj(1, 1245, 195), {{900, 905}, {1200, 1205}, {1300, 1305}, {1400, 1405}});
+    add("teleport", obj(747, 960, 45, ",54,90"), {});
+    for (int mode : {12, 13, 47, 111, 660, 745, 1331, 1933}) add(fmt::format("dual_{}", mode), obj(mode, 500, 45) + obj(286, 700, 45) + obj(287, 1300, 45), {{900, 950}, {1100, 1130}});
+    add("dual_floor", obj(286, 700, 45) + floor(30, 34, 1) + obj(287, 1300, 45), {{870, 890}});
+    CCScheduler::get()->setTimeScale(6);
+    botPlay(runs, [](size_t i, BotResult const& r) {
+        std::ofstream f(devOut() + "/el/" + names[i] + ".csv");
+        for (auto const& s : r.steps) if (s.x > 480) f << s.x << "," << s.y - 90 << "," << s.vy << "," << s.ground << "," << s.down << "," << s.flipped << "," << s.dash << "," << s.size << "," << (s.y2 ? s.y2 - 90 : 0) << "\n";
+        if (r.died) f << "died " << r.killer << "\n";
     }, [] { std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
 }

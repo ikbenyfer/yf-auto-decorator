@@ -37,7 +37,9 @@ namespace {
                 groundSurface();
                 gameplayHighlights();
             }
+            size_t first = out.size();
             if (background > 0.01f) drawScenes(*this, whole, cfg, root.fork(0xBAC));
+            for (size_t i = first; i < out.size(); ++i) out[i].backdrop = true;
             if (!cfg.onlyBackground) floating();
             splitLarge();
             return std::move(out);

@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-struct BotStep { float x, y; double vy; bool ground, down; };
+struct BotStep { float x, y; double vy; bool ground, down; bool flipped = false, dash = false; float size = 1; float y2 = 0; };
 struct BotRun {
     std::string objects;                                  // object strings, ground at y 90... as saved by the game
     std::function<bool(BotStep const&)> input;            // called every physics step: hold the button?
@@ -17,5 +17,6 @@ struct BotResult { std::vector<BotStep> steps; bool died = false, completed = fa
 /// Plays the runs one after another, calls done for each of them.
 void botPlay(std::vector<BotRun> runs, std::function<void(size_t, BotResult const&)> done, std::function<void()> finished);
 void devPhysics();
+void devElements();
 void devBuiltLevels();
 void devBuildTest();

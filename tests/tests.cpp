@@ -270,7 +270,7 @@ void testLevelBuilder() {
             c.seed = seed * 7919;
             c.difficulty = static_cast<Difficulty>(d);
             c.seconds = seed % 3 ? 30 : 90;
-            for (int m = 1; m < kModeCount; ++m) c.modes[m] = seed % 4 || (seed >> 2) % kModeCount == static_cast<uint64_t>(m);
+            for (int m = 1; m < 5; ++m) c.modes[m] = seed % 4 || (seed >> 2) % 5 == static_cast<uint64_t>(m);
             c.speedChanges = seed % 5 != 0;
             c.beat.period = 60.0 / (110 + seed * 37 % 90);
             c.beat.offset = seed % 7 * 0.1;
@@ -286,7 +286,7 @@ void testLevelBuilder() {
                 CHECK(o.y > 0 && o.y < 361, "%s: object %d at height %.0f", name, o.id, o.y);
                 CHECK(o.x > 300 && o.x < level.endX, "%s: object %d at %.0f", name, o.id, o.x);
                 CHECK(places.emplace(o.id, static_cast<int>(o.x), static_cast<int>(o.y)).second, "%s: object %d twice at %.0f %.0f", name, o.id, o.x, o.y);
-                for (int m = 1; m < kModeCount; ++m) CHECK(c.modes[m] || o.id != portals[m], "%s: mode %d is off", name, m);
+                for (int m = 1; m < 5; ++m) CHECK(c.modes[m] || o.id != portals[m], "%s: mode %d is off", name, m);
                 CHECK(c.speedChanges || (o.id != 202 && o.id != 203 && o.id != 1334), "%s: speeds are off", name);
             }
             if (seed <= 3) {

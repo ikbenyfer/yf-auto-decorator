@@ -74,6 +74,13 @@ namespace {
 
         void begin(float) {
             m_out.open(devOut() + "/deco.txt");
+            // YFAD_ROWS="12,3": the size of the build menu in the settings of the game
+            if (auto v = std::getenv("YFAD_ROWS")) {
+                int columns = 6, rows = 2;
+                std::sscanf(v, "%d,%d", &columns, &rows);
+                GameManager::sharedState()->setIntGameVariable("0049", columns);
+                GameManager::sharedState()->setIntGameVariable("0050", rows);
+            }
             m_level = GameLevelManager::get()->createNewLevel();
             m_level->m_levelName = "YFAD Deco";
             CCDirector::get()->replaceScene(LevelEditorLayer::scene(m_level, false));
@@ -162,13 +169,14 @@ namespace {
                 [this] {
                     shot("deco_background");
                     currentConfig().noHitbox = false;
-                    currentConfig().editorLayer = 0;
+                    currentConfig().editorLayer = currentConfig().backgroundLayer = 0;
                     press(m_popup, "generate");
                     whenIdle([this] {
                         check(front(5, 0, 11, 3) > 5, "generate decorates real blocks again");
                         check(!front(15, 2, 18, 4.5f), "squares without hitbox are left alone without the option");
                         currentConfig().noHitbox = true;
                         currentConfig().editorLayer = 7;
+                        currentConfig().backgroundLayer = 9;
                         press(m_popup, "generate");
                     });
                 },
@@ -177,7 +185,7 @@ namespace {
                         check(front(14, 2, 19, 5) > 5, "squares without hitbox are decorated with the option");
                         check(front(22, 0, 27, 3) > 5, "blocks with the hitbox off are decorated with the option");
                         auto objects = editor::findGenerated(layer());
-                        check(!objects.empty() && std::all_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 7; }), "all decoration is on layer 7");
+                        check(!objects.empty() && std::all_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 7 || o->m_editorLayer == 9; }) && std::any_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 7; }) && std::any_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 9; }), "decoration is on layer 7, the background on layer 9");
                         check(decoblock::count(layer()) == 27, "the Deco Blocks are still there");
                     });
                 },
@@ -191,12 +199,17 @@ namespace {
                     devScreenshot("deco_play");
                     layer()->m_editorUI->onStopPlaytest(nullptr);
                     // An empty level for the songs
-                    currentConfig().editorLayer = 0;
+                    currentConfig().editorLayer = currentConfig().backgroundLayer = 0;
                     m_popup->removeFromParent();
                     m_popup = nullptr;
                     editor::removeGenerated(layer());
                     while (layer()->m_objects->count()) layer()->removeObject(static_cast<GameObject*>(layer()->m_objects->objectAtIndex(0)), true);
                     buildOptions().songID = 999999999;
+                    // The level starts as a ship at double speed, and the cube is off.
+                    layer()->m_levelSettings->m_startMode = 1;
+                    layer()->m_levelSettings->m_startSpeed = Speed::Fast;
+                    buildOptions().modes.fill(true);
+                    buildOptions().modes[0] = false;
                     buildOptions().seconds = 30;
                     m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
                     later(0.4f);
@@ -212,9 +225,15 @@ namespace {
                 [this] { devScreenshot("deco_song"); waitForBuild(); },
                 [this] {
                     check(m_built && m_level->m_songID == 467339 && editor::findBuilt(layer()).size() > 50, "a level is built on a song id: " + m_song);
+                    auto built = editor::findBuilt(layer());
+                    check(std::none_of(built.begin(), built.end(), [](auto o) { return o->m_objectID == 12; }), "no cube portals without the cube");
+                    check(layer()->m_levelSettings->m_startMode == 1 && layer()->m_levelSettings->m_startSpeed == Speed::Fast, "the start stays as it was");
+                    view(900, 0, 0.35f);
                     check(m_song.find("BPM") != std::string::npos, "its beat was found");
-                    later(0.2f);
+                    later(0.6f);
                 },
+                [this] { devScreenshot("deco_built"); layer()->m_editorUI->onPlaytest(nullptr); later(0.5f); },
+                [this] { check(layer()->m_player1->m_isShip, "it starts as a ship"); devScreenshot("deco_start"); layer()->m_editorUI->onStopPlaytest(nullptr); later(0.2f); },
             };
             later(2.f);
         }

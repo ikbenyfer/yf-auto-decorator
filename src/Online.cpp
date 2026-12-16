@@ -25,6 +25,7 @@ namespace {
         {"no-hitbox", "Blocks without hitbox", std::nullopt},
         {"deco-layer", "Choose the layer", std::nullopt},
         {"song-id", "Build on a song ID", std::nullopt},
+        {"new-builder", "New level builder", std::nullopt},
     }};
 
     struct State {
@@ -399,38 +400,54 @@ namespace {
     std::optional<Update> const& knownUpdate() { return state().update; }
     bool restartNeeded() { return state().restart; }
 
-    void checkUpdate(geode::Function<void(Result<std::optional<Update>>)> done) {
-        // "latest" leaves out pre-releases, the list has them all.
-        bool early = rank() >= Rank::Beta;
-        auto url = fmt::format("https://api.github.com/repos/{}/releases{}", kRepo, early ? "?per_page=20" : "/latest");
-        async::spawn(request().get(url), [early, done = std::move(done)](web::WebResponse response) mutable {
-            if (response.code() == 404) return done(Ok(std::nullopt));  // nothing released yet
-            if (!response.ok()) return done(Err(response.code() == 403 ? "GitHub is busy. Try again in an hour." : "No connection with GitHub."));
-            auto json = response.json();
-            if (json.isErr() || json.unwrap().isArray() != early) return done(Err("GitHub gave an unexpected answer."));
-            std::vector<matjson::Value> releases;
-            if (early) for (auto const& release : json.unwrap()) releases.push_back(release);
-            else releases.push_back(json.unwrap());
+    namespace {
+        using Found = geode::Function<void(Result<std::optional<Update>>)>;
 
-            state().update.reset();
-            auto newest = Mod::get()->getVersion();
-            bool unfinished = false;
-            for (auto const& release : releases) {
-                auto version = VersionInfo::parse(release["tag_name"].asString().unwrapOr(""));
-                if (version.isErr() || version.unwrap() <= newest) continue;
-                unfinished = true;
-                if (release["assets"].isArray()) for (auto const& asset : release["assets"]) {
-                    if (asset["name"].asString().unwrapOr("") != kPackage) continue;
-                    auto digest = asset["digest"].asString().unwrapOr("");
-                    auto link = asset["browser_download_url"].asString().unwrapOr("");
-                    if (!digest.starts_with("sha256:") || !link.starts_with(fmt::format("https://github.com/{}/", kRepo))) break;
-                    newest = version.unwrap();
-                    state().update = Update {newest.toVString(), link, digest.substr(7)};
+        /// Reads the releases and gives the newest one that fits.
+        void findRelease(bool early, std::function<bool(VersionInfo const&)> fits, Found done) {
+            // "latest" leaves out pre-releases, the list has them all.
+            auto url = fmt::format("https://api.github.com/repos/{}/releases{}", kRepo, early ? "?per_page=20" : "/latest");
+            async::spawn(request().get(url), [early, fits = std::move(fits), done = std::move(done)](web::WebResponse response) mutable {
+                if (response.code() == 404) return done(Ok(std::nullopt));  // nothing released yet
+                if (!response.ok()) return done(Err(response.code() == 403 ? "GitHub is busy. Try again in an hour." : "No connection with GitHub."));
+                auto json = response.json();
+                if (json.isErr() || json.unwrap().isArray() != early) return done(Err("GitHub gave an unexpected answer."));
+                std::vector<matjson::Value> releases;
+                if (early) for (auto const& release : json.unwrap()) releases.push_back(release);
+                else releases.push_back(json.unwrap());
+
+                std::optional<Update> found;
+                std::optional<VersionInfo> newest;
+                bool unfinished = false;
+                for (auto const& release : releases) {
+                    auto version = VersionInfo::parse(release["tag_name"].asString().unwrapOr(""));
+                    if (version.isErr() || !fits(version.unwrap()) || (newest && version.unwrap() <= *newest)) continue;
+                    unfinished = true;
+                    if (release["assets"].isArray()) for (auto const& asset : release["assets"]) {
+                        if (asset["name"].asString().unwrapOr("") != kPackage) continue;
+                        auto digest = asset["digest"].asString().unwrapOr("");
+                        auto link = asset["browser_download_url"].asString().unwrapOr("");
+                        if (!digest.starts_with("sha256:") || !link.starts_with(fmt::format("https://github.com/{}/", kRepo))) break;
+                        newest = version.unwrap();
+                        found = Update {newest->toVString(), link, digest.substr(7)};
+                    }
                 }
-            }
-            if (!state().update && unfinished) return done(Err("The new version is not ready to download yet."));
-            done(Ok(state().update));
+                if (!found && unfinished) return done(Err("That version is not ready to download yet."));
+                done(Ok(std::move(found)));
+            });
+        }
+    }
+
+    void checkUpdate(Found done) {
+        auto newer = [](VersionInfo const& version) { return version > Mod::get()->getVersion(); };
+        findRelease(rank() >= Rank::Beta, newer, [done = std::move(done)](Result<std::optional<Update>> result) mutable {
+            state().update = result.isOk() ? result.unwrap() : std::nullopt;
+            done(std::move(result));
         });
+    }
+
+    void checkNormal(Found done) {
+        findRelease(false, [](VersionInfo const& version) { return version < Mod::get()->getVersion(); }, std::move(done));
     }
 
     void install(Update const& update, Done done) {

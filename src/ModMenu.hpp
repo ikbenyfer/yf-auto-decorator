@@ -16,6 +16,8 @@ namespace yfad {
 
     private:
         void onUpdate(cocos2d::CCObject* sender);
+        void onNormal(cocos2d::CCObject* sender);
+        void install(online::Update const& update);
         void onKey(cocos2d::CCObject* sender);
         void onDev(cocos2d::CCObject* sender);
         void onFeedback(cocos2d::CCObject* sender);
@@ -24,6 +26,7 @@ namespace yfad {
         cocos2d::CCLabelBMFont* m_player = nullptr;
         cocos2d::CCLabelBMFont* m_status = nullptr;
         cocos2d::CCMenu* m_row = nullptr;
+        std::optional<online::Update> m_normal;  // to go back to, when this is a beta version
         bool m_busy = false;
     };
 

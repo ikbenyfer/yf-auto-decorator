@@ -463,15 +463,20 @@ namespace yfad {
             m_noHitbox->setID("no-hitbox");
         }
         if (chooseLayer) {
-            text(m_mainLayer, "Layer", {390, 141}, 0.32f);
-            m_layer = TextInput::create(60.f, "0", "chatFont.fnt");
-            m_layer->setCommonFilter(CommonFilter::Uint);
-            m_layer->setMaxCharCount(3);
-            m_layer->setScale(0.7f);
-            m_layer->setPosition({456, 141});
-            m_layer->setID("layer");
-            m_layer->setCallback([](std::string const& value) { currentConfig().editorLayer = std::atoi(value.c_str()); });
-            m_mainLayer->addChild(m_layer);
+            auto number = [&](char const* name, float x, int GenerationConfig::* value, char const* id) {
+                text(m_mainLayer, name, {x, 141}, 0.28f);
+                auto input = TextInput::create(46.f, "0", "chatFont.fnt");
+                input->setCommonFilter(CommonFilter::Uint);
+                input->setMaxCharCount(3);
+                input->setScale(0.65f);
+                input->setPosition({x + 47, 141});
+                input->setID(id);
+                input->setCallback([value](std::string const& text) { currentConfig().*value = std::atoi(text.c_str()); });
+                m_mainLayer->addChild(input);
+                return input;
+            };
+            m_layer = number("Layer", 372, &GenerationConfig::editorLayer, "layer");
+            m_backLayer = number("BG lay", 438, &GenerationConfig::backgroundLayer, "background-layer");
         }
 
         text(m_mainLayer, "Seed", {290, 119}, 0.32f);
@@ -544,6 +549,7 @@ namespace yfad {
         m_levelColors->setToggled(c.levelColors);
         if (m_noHitbox) m_noHitbox->setToggled(c.noHitbox);
         if (m_layer) m_layer->setString(std::to_string(c.editorLayer));
+        if (m_backLayer) m_backLayer->setString(std::to_string(c.backgroundLayer));
         m_seed->setString(std::to_string(c.seed));
         int selected = c.custom ? kBuiltinStyles : c.style;
         for (int i = 0; i <= kBuiltinStyles; ++i) {
@@ -659,7 +665,7 @@ namespace yfad {
         config.maxObjects = static_cast<int>(Mod::get()->getSettingValue<int64_t>("max-objects"));
         config.noHitbox &= online::allowed(online::Feature::NoHitbox);
         config.onlyBackground &= online::allowed(online::Feature::OnlyBackground);
-        if (!online::allowed(online::Feature::DecoLayer)) config.editorLayer = 0;
+        if (!online::allowed(online::Feature::DecoLayer)) config.editorLayer = config.backgroundLayer = 0;
         return config;
     }
 

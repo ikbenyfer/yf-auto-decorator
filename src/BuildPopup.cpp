@@ -20,7 +20,9 @@ namespace yfad {
             o.seconds = static_cast<int>(mod->getSavedValue<int64_t>("build-seconds", 60));
             if (!ranges::contains(kLengths, o.seconds)) o.seconds = 60;
             auto modes = mod->getSavedValue<int64_t>("build-modes", (1 << kModeCount) - 1);
-            for (int i = 1; i < kModeCount; ++i) o.modes[i] = modes >> i & 1;
+            for (int i = 0; i < kModeCount; ++i) o.modes[i] = modes >> i & 1;
+            // Saved before the robot, spider and swing were there
+            if (!mod->getSavedValue<bool>("build-all-modes", false)) for (auto mode : {Mode::Robot, Mode::Spider, Mode::Swing}) o.modes[static_cast<size_t>(mode)] = true;
             o.speedChanges = mod->getSavedValue<bool>("build-speeds", true);
             o.decorate = mod->getSavedValue<bool>("build-decorate", true);
             o.music = mod->getSavedValue<bool>("build-music", true);
@@ -33,8 +35,9 @@ namespace yfad {
     static void storeOptions() {
         auto const& o = buildOptions();
         auto mod = Mod::get();
-        int64_t modes = 1;
-        for (int i = 1; i < kModeCount; ++i) if (o.modes[i]) modes |= int64_t {1} << i;
+        int64_t modes = 0;
+        mod->setSavedValue("build-all-modes", true);
+        for (int i = 0; i < kModeCount; ++i) if (o.modes[i]) modes |= int64_t {1} << i;
         mod->setSavedValue<int64_t>("build-seconds", o.seconds);
         mod->setSavedValue<int64_t>("build-modes", modes);
         mod->setSavedValue("build-speeds", o.speedChanges);
@@ -67,7 +70,8 @@ namespace yfad {
     bool BuildPopup::init(LevelEditorLayer* layer, Done done) {
         // One more row at the bottom for the song
         bool chooseSong = online::allowed(online::Feature::SongId);
-        float up = chooseSong ? 32.f : 0.f;
+        bool everything = online::allowed(online::Feature::NewBuilder);
+        float up = (chooseSong ? 32.f : 0.f) + (everything ? 24.f : 0.f);
         if (!Popup::init(kWidth, kHeight + up)) return false;
         m_editor = layer;
         m_done = std::move(done);
@@ -121,13 +125,23 @@ namespace yfad {
             text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f});
         };
         auto& o = buildOptions();
-        toggle("Ship", {30, 78 + up}, o.modes[static_cast<int>(Mode::Ship)], "ship");
-        toggle("Ball", {88, 78 + up}, o.modes[static_cast<int>(Mode::Ball)], "ball");
-        toggle("UFO", {146, 78 + up}, o.modes[static_cast<int>(Mode::Ufo)], "ufo");
-        toggle("Wave", {202, 78 + up}, o.modes[static_cast<int>(Mode::Wave)], "wave");
-        toggle("Speed changes", {30, 50 + up}, o.speedChanges, "speeds");
-        toggle("Decorate", {140, 50 + up}, o.decorate, "decorate");
-        toggle("Music", {216, 50 + up}, o.music, "music");
+        if (everything) {
+            constexpr std::array names {"Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Swing"};
+            for (int i = 0; i < kModeCount; ++i) {
+                std::string id = names[i];
+                for (auto& c : id) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                toggle(names[i], {30.f + (i % 4) * 60, (i < 4 ? 80.f : 54.f) + up}, o.modes[i], id.c_str());
+            }
+        } else {
+            toggle("Ship", {30, 78 + up}, o.modes[static_cast<int>(Mode::Ship)], "ship");
+            toggle("Ball", {88, 78 + up}, o.modes[static_cast<int>(Mode::Ball)], "ball");
+            toggle("UFO", {146, 78 + up}, o.modes[static_cast<int>(Mode::Ufo)], "ufo");
+            toggle("Wave", {202, 78 + up}, o.modes[static_cast<int>(Mode::Wave)], "wave");
+        }
+        float const options = 50 + up - (everything ? 22.f : 0.f);
+        toggle("Speed changes", {30, options}, o.speedChanges, "speeds");
+        toggle("Decorate", {140, options}, o.decorate, "decorate");
+        toggle("Music", {216, options}, o.music, "music");
 
         text(m_mainLayer, "Length", {330, 82 + up}, 0.35f, "bigFont.fnt", {0.5f, 0.5f});
         m_length = text(m_mainLayer, "", {330, 60 + up}, 0.5f, "goldFont.fnt", {0.5f, 0.5f});
@@ -276,6 +290,11 @@ namespace yfad {
         } else if (musicAllowed) {
             if (!music::hasCustomSong(level)) song = music::apply(level, currentConfig().style, static_cast<float>(m_difficulty));
             if (online::allowed(online::Feature::BeatSync)) config.beat = music::beatOf(m_editor);
+        }
+        config.everything = online::allowed(online::Feature::NewBuilder);
+        if (!config.everything) {
+            config.modes[static_cast<size_t>(Mode::Cube)] = true;
+            for (auto mode : {Mode::Robot, Mode::Spider, Mode::Swing}) config.modes[static_cast<size_t>(mode)] = false;
         }
         auto result = editor::buildLevel(m_editor, config);
         m_busy = false;

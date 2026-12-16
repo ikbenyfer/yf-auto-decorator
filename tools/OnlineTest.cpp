@@ -47,6 +47,15 @@ namespace {
         void begin(float) {
             m_out.open(devOut() + "/online.txt");
             using namespace online;
+            if (std::string(std::getenv("YFAD_DEV")) == "leave") {  // needs a beta version
+                m_steps = {
+                    [this] { m_menu = ModMenu::open(); later(4.f); },
+                    [this] { devScreenshot("leave_menu"); press(find("yf.auto-decorator/mod-menu"), "leave-beta"); later(0.6f); },
+                    [this] { devScreenshot("leave_ask"); if (auto p = CCDirector::get()->getRunningScene()->getChildByType<FLAlertLayer>(-1)) static_cast<CCMenuItem*>(p->m_button2->getParent())->activate(); later(8.f); },
+                    [this] { devScreenshot("leave_done"); check(restartNeeded(), "the normal version is in place"); later(0.1f); },
+                };
+                return later(0.1f);
+            }
             if (std::string(std::getenv("YFAD_DEV")) == "update") {
                 m_steps = {
                     [this] { checkUpdate([this](auto r) {
