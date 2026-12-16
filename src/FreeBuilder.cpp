@@ -1,5 +1,6 @@
 #include "LevelBuilder.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <set>
@@ -46,6 +47,18 @@ namespace {
         int width = 3, every = 4;
     };
 
+    Simulator::State startOf(BuildConfig const& config) {
+        Simulator::State s;
+        s.mode = config.startMode;
+        if (!config.modes[static_cast<size_t>(s.mode)]) {
+            for (int i = kModeCount; i-- > 0;) if (config.modes[i]) s.mode = static_cast<Mode>(i);
+        }
+        s.speed = config.startSpeed;
+        s.mini = config.startMini;
+        s.y = halfOf(s.mode, s.mini);
+        return s;
+    }
+
     class Builder {
     public:
         explicit Builder(BuildConfig const& config) : m_config(config), m_tune(kTuning[static_cast<size_t>(config.difficulty)]), m_rng(config.seed) {
@@ -67,16 +80,29 @@ namespace {
             int const restEarly = beats(restBars * 4 - space);
             int shortest = std::max(3, static_cast<int>(std::lround(6 * 240 / barSteps))) + std::max(0, restBars - 1);
             m_first = m_steps;
+            m_play.one = firstState();
             m_total = std::max(1, barStep(last) - m_steps);
             while (true) {
                 int length = shortest + m_rng.below(shortest);
                 if (last - bar - length < shortest) length = last - bar;
                 bool final = bar + length >= last;
-                section(mode, bar, bar + length - (final ? 0 : restBars), final ? 0 : restEarly);
+                // Every part is played right away by one or two players. When somebody crashes, only this part is made again.
+                for (int attempt = 0;; ++attempt) {
+                    auto before = *this;
+                    Mode const next = m_result.sections ? gate(mode, bar) : mode;
+                    section(next, bar, bar + length - (final ? 0 : restBars), final ? 0 : restEarly);
+                    if (playOn() || attempt >= 14 || m_config.stopped()) {
+                        mode = next;
+                        break;
+                    }
+                    *this = std::move(before);
+                    m_rng = Rng(m_rng.fork(attempt + 77).next());
+                    m_noDual = attempt >= 6;
+                }
+                m_noDual = false;
                 ++m_result.sections;
                 bar += length;
                 if (final || m_config.stopped()) break;
-                mode = gate(mode, bar);
             }
             rest(12);
             m_result.endX = m_cursor * kCell;
@@ -101,19 +127,13 @@ namespace {
         std::map<int, int> m_used;  // how often every orb, pad and portal was used
         std::vector<Mode> m_bag;    // ways of playing that still have their turn
         bool m_mirrored = false;
+        std::set<int> m_banned;     // times at which this part of the ship gets no orb
+        bool m_noOrbs = false;
+        bool m_noDual = false;
+        struct Play { Simulator::State one, two; bool both = false; size_t next = 0; } m_play;  // how far the level was checked
         int m_first = 0, m_total = 1;  // steps of the whole level
 
-        Simulator::State firstState() const {
-            Simulator::State s;
-            s.mode = m_config.startMode;
-            if (!m_config.modes[static_cast<size_t>(s.mode)]) {
-                for (int i = kModeCount; i-- > 0;) if (m_config.modes[i]) s.mode = static_cast<Mode>(i);
-            }
-            s.speed = m_config.startSpeed;
-            s.mini = m_config.startMini;
-            s.y = halfOf(s.mode, s.mini);
-            return s;
-        }
+        Simulator::State firstState() const { return startOf(m_config); }
 
         // ---------------------------------------------------------------- time
         int tickStep(int quarters) const { return static_cast<int>(std::lround((m_config.beat.offset + quarters * m_config.beat.period / 4) * 240)); }
@@ -168,7 +188,11 @@ namespace {
             return 1.f / (1 + (it == m_used.end() ? 0 : it->second));
         }
         /// Is this switched on? Nothing (0) never is.
-        bool on(int id) const { return id && !m_config.off.contains(id == part::SlopeWide ? int(part::Slope) : id); }
+        bool on(int id, Mode mode) const {
+            if (id == part::SlopeWide) id = part::Slope;
+            return id && !m_config.off.contains(id) && !m_config.offIn[static_cast<size_t>(mode)].contains(id);
+        }
+        bool on(int id) const { return on(id, m_state.mode); }
         /// A portal that turns the gravity, or 0
         int turner(Rng& rng, bool flipped) const {
             int plain = flipped ? part::GravityDown : part::GravityUp;
@@ -244,10 +268,45 @@ namespace {
             return s;
         }
 
+        /// Plays the level up to where it is built now, with both players. False when one of them crashes.
+        bool playOn() {
+            Objects near;
+            for (auto const& o : m_result.objects) if (o.x > m_play.one.x - 200) near.push_back(o);
+            if (near.empty()) return true;
+            Simulator sim(near);
+            auto& [one, two, both, next] = m_play;
+            while (one.x < (m_cursor - 2) * kCell) {
+                bool down = one.down;
+                while (next < m_result.solution.size() && m_result.solution[next].x <= one.x + 0.01f) down = m_result.solution[next++].down;
+                sim.step(one, down);
+                if (both) sim.step(two, down);
+                if (one.dual && !both) two = one, two.flipped = !one.flipped, two.ground = false, both = true;
+                if (!one.dual) both = false;
+                if (one.dead || (both && two.dead)) return false;
+            }
+            return true;
+        }
+
         void section(Mode mode, int from, int to, int extra) {
             m_style = drawStyle();
             if (mode == Mode::Wave) return wave(barStep(from), barStep(to) + extra);
-            if (mode == Mode::Ship || mode == Mode::Ufo || mode == Mode::Swing) return fly(barStep(from), barStep(to) + extra);
+            if (mode == Mode::Ship && !m_config.firework) {
+                // Orbs that turn out not to be needed are left out the next time.
+                m_banned.clear();
+                for (int round = 0; !m_config.stopped(); ++round) {
+                    auto before = *this;
+                    m_noOrbs = round == 12;
+                    auto useless = fly(barStep(from), barStep(to) + extra);
+                    if (useless.empty()) return;
+                    *this = std::move(before);
+                    m_banned.insert(useless.begin(), useless.end());
+                }
+                return;
+            }
+            if (mode == Mode::Ship || mode == Mode::Ufo || mode == Mode::Swing) {
+                fly(barStep(from), barStep(to) + extra);
+                return;
+            }
             while (from < to) {
                 int end = std::min(to, from + (to - from >= 3 && m_rng.chance(0.6f) ? 2 : 1));
                 phrase(barStep(end) + (end == to ? extra : 0));
@@ -810,7 +869,68 @@ namespace {
         // ---------------------------------------------------------------- ship, UFO and swing
         struct Sample { float x, y; };
 
-        void fly(int start, int until) {
+        /// Is there a way for the ship to get from here to there, whatever the player does?
+        static bool passes(Simulator const& sim, std::vector<Simulator::State> states, double to) {
+            while (!states.empty()) {
+                std::set<std::tuple<int, int, bool, bool>> seen;
+                std::vector<Simulator::State> next;
+                for (auto const& from : states) for (bool down : {false, true}) {
+                    auto t = from;
+                    for (int i = 0; i < 10 && !t.dead; ++i) sim.step(t, down);
+                    if (t.dead) continue;
+                    if (t.x >= to) return true;
+                    if (seen.emplace(static_cast<int>(std::floor(t.y / 3)), static_cast<int>(std::floor(t.v / 0.35)), t.flipped, t.dash).second) next.push_back(t);
+                }
+                states = std::move(next);
+            }
+            return false;
+        }
+
+        struct FlyOrb { float x; int tick; size_t at; };  // at: step of the path where it is clicked
+
+        /// Does a ship that does not click this orb always crash, and one that clicks a little early or late not?
+        bool needed(Objects const& objects, FlyOrb const& orb, std::vector<float> const& others, std::vector<Simulator::State> const& path) const {
+            float from = orb.x - 300, to = orb.x + 330;
+            for (float x : others) {
+                if (x < orb.x - 1) from = std::max(from, x + 40);
+                if (x > orb.x + 1) to = std::min(to, x - 40);
+            }
+            Objects without, with;
+            for (auto const& o : objects) {
+                if (o.x < from - 100 || o.x > to + 100) continue;
+                with.push_back(o);
+                if (std::abs(o.x - orb.x) > 0.5f || !isOrb(o.id)) without.push_back(o);
+            }
+            auto start = std::find_if(path.begin(), path.end(), [&](auto const& s) { return s.x >= from; });
+            if (start == path.end()) return false;
+            std::vector<Simulator::State> all;
+            for (int y = 16; y <= 284; y += 6) for (int v = -8; v <= 8; ++v) {
+                auto s = *start;
+                s.y = y, s.v = v, s.ground = s.down = s.dash = false;
+                all.push_back(s);
+            }
+            if (passes(Simulator(without), std::move(all), to)) return false;
+            Simulator const real(with);
+            int const slip = std::max(3, static_cast<int>(m_tune.slip * 120));
+            for (int late : {-slip, slip}) {
+                auto s = path[orb.at - std::min<size_t>(orb.at, late < 0 ? -late : 0)];
+                s.down = false;
+                for (int i = 0; i < late; ++i) real.step(s, false);
+                for (int i = 0; i < 9; ++i) real.step(s, true);
+                if (s.dead || !passes(real, {s}, to)) return false;
+            }
+            return true;
+        }
+        static bool isOrb(int id) {
+            for (int other : {part::OrbYellow, part::OrbPink, part::OrbRed, part::OrbBlue, part::OrbGreen, part::OrbBlack, part::OrbDash, part::OrbDashFlip, part::OrbSpider}) if (id == other) return true;
+            return false;
+        }
+
+        /// Returns the times of the orbs that are not needed, when that matters.
+        std::vector<int> fly(int start, int until) {
+            bool const strict = m_state.mode == Mode::Ship && !m_config.firework;
+            std::vector<Simulator::State> states;
+            std::vector<FlyOrb> strictOrbs;
             float const clear = m_tune.ship * (m_state.mode == Mode::Ship ? 1.f : 1.14f);
             auto& s = m_state;
             double const startX = s.x, speed = dx();
@@ -822,6 +942,7 @@ namespace {
             bool const ship = s.mode == Mode::Ship, swing = s.mode == Mode::Swing;
             auto step = [&](bool down) {
                 if (down != s.down) m_result.solution.push_back({static_cast<float>(s.x), down});
+                if (strict) states.push_back(s);
                 open.step(s, down);
                 ++m_steps;
                 path.push_back({static_cast<float>(s.x), static_cast<float>(s.y)});
@@ -879,7 +1000,7 @@ namespace {
                 open = world(out);
             };
             // A pad on the floor to start with, where nobody can miss it
-            int const padAt = !s.flipped && s.ground && rng.chance(m_style.pads + 0.15f) ? nextTick(std::max(start, m_steps) + 60, 4) : 0;
+            int const padAt = !strict && !s.flipped && s.ground && rng.chance(m_style.pads + 0.15f) ? nextTick(std::max(start, m_steps) + 60, 4) : 0;
             if (padAt && tickStep(padAt) < landing - beats(4)) {
                 while (m_steps < tickStep(padAt) && s.ground) step(false);
                 int id = choose(rng, std::array {part::PadYellow, part::PadPink, part::PadRed, swing || !back ? 0 : part::PadBlue});
@@ -893,9 +1014,12 @@ namespace {
                 }
             }
             // An orb: only when the path after it can stay in the middle
-            float const orbChance = std::min(0.45f, 0.06f + m_style.orbs * 0.5f);
+            float const orbChance = strict ? (m_noOrbs || s.dual ? 0.f : std::min(0.9f, 0.3f + m_style.orbs)) : std::min(0.45f, 0.06f + m_style.orbs * 0.5f);
+            float const tight = std::clamp(clear * 0.6f, 21.f, 30.f);  // around the orbs that are needed
             auto orb = [&](int tick) {
                 if (s.down || s.ground || s.y < 45 || s.y > kFlyHeight - 45) return false;
+                // The orb of the other player would be in the same place.
+                if (s.dual && std::abs(s.y - kFlyHeight / 2) < 45) return false;
                 for (int attempt = 0; attempt < 5; ++attempt) {
                     int id = choose(rng, std::array {part::OrbYellow, part::OrbPink, part::OrbRed, part::OrbBlack, back ? part::OrbBlue : 0, back ? part::OrbGreen : 0,
                         part::OrbDash, back ? part::OrbDashFlip : 0, back && m_hard >= 3 ? part::OrbSpider : 0});
@@ -931,6 +1055,62 @@ namespace {
                 }
                 return false;
             };
+            // An orb nobody can do without: the ship dives or climbs, and the orb throws it the other way at once.
+            auto throwOrb = [&](int tick) {
+                if (m_banned.contains(tick) || (!orbs.empty() && s.x < orbs.back() + 300) || (!portals.empty() && s.x < portals.back() + 120)) return false;
+                float const middle = kFlyHeight / 2;
+                for (int attempt = 0; attempt < 16; ++attempt) {
+                    bool const up = s.y > middle + 30 || (s.y > middle - 30 && rng.chance(0.5f));  // the way it throws
+                    bool const hold = up == s.flipped;                                             // to go the other way first
+                    bool const with = up != s.flipped;                                             // against gravity
+                    // The ship can do by itself what all other orbs do.
+                    int const spider = with && back && on(part::OrbSpider) ? int(part::OrbSpider) : 0;
+                    int id = spider && rng.chance(0.7f) ? spider : with ? choose(rng, std::array {part::OrbRed, part::OrbDash, back ? part::OrbDashFlip : 0, spider}) : on(part::OrbBlack) ? int(part::OrbBlack) : 0;
+                    if (!id) continue;
+                    int const at = tick + unit * (1 + rng.below(unit > 1 ? 6 : 12)), steps = tickStep(at) - m_steps;
+                    if (steps < 40 || at > nextTick(landing - beats(5), unit)) continue;
+                    int const gap = hold ? std::max(16, static_cast<int>(m_tune.slip * 2 * 240)) : 0;  // to let go before the click
+                    auto t = s;
+                    bool fine = true;
+                    for (int i = 0; i < steps && fine; ++i) empty.step(t, hold && i < steps - gap), fine = t.y > 40 && t.y < kFlyHeight - 40;
+                    if (!fine || t.ground || (up ? -t.v : t.v) < 3.4) continue;
+                    bool const dash = id == part::OrbDash || id == part::OrbDashFlip;
+                    BuildObject o {id, static_cast<float>(t.x) + 4, static_cast<float>(t.y)};
+                    if (id == part::OrbSpider && s.flipped) o.rot = 180;
+                    if (dash) o.rot = up ? -45.f : 45.f;
+                    int next = at + unit;
+                    while (tickStep(next) - tickStep(at) < 56) next += unit;
+                    int const after = tickStep(next) - tickStep(at);
+                    int const press = dash ? after - 4 : with && id != part::OrbSpider ? std::min(after - 4, 20 + rng.below(50)) : 9;
+                    out.push_back(o);
+                    auto world = this->world(out);
+                    auto rising = t, falling = t;
+                    float away = 0;  // further than the ship can get without the orb
+                    for (int i = 0; i < after; ++i) {
+                        world.step(t, i < press);
+                        empty.step(rising, true), empty.step(falling, false);
+                        away = std::max({away, static_cast<float>(t.y - std::max(rising.y, falling.y)), static_cast<float>(std::min(rising.y, falling.y) - t.y)});
+                    }
+                    fine = !t.dead && away > (id == part::OrbSpider ? 100 : 150);
+                    float const floor = id == part::OrbSpider ? 0.f : 24.f;
+                    if (t.y < floor || t.y > kFlyHeight - floor) fine = false;
+                    for (int k = next; fine && k < next + 4 * unit; k += unit) {
+                        int from = tickStep(k), length = tickStep(k + unit) - from, h = holdSteps(plan(plan, t, k, deep).second, length);
+                        for (int i = 0; i < length; ++i) {
+                            empty.step(t, i < h);
+                            if (t.y < floor || t.y > kFlyHeight - floor) fine = false;
+                        }
+                    }
+                    if (!fine) { out.pop_back(); continue; }
+                    for (int i = 0; i < steps; ++i) step(hold && i < steps - gap);
+                    open = world;
+                    orbs.push_back(o.x);
+                    strictOrbs.push_back({o.x, tick, states.size()});
+                    for (int i = 0; i < after; ++i) step(i < press);
+                    return true;
+                }
+                return false;
+            };
             while (m_steps < landing) {
                 int tick = nextTick(m_steps, unit);
                 while (m_steps < tickStep(tick)) step(false);
@@ -941,7 +1121,7 @@ namespace {
                     turnAt = m_steps + beats(4.f + rng.below(5));
                     continue;
                 }
-                if (m_steps < landing - beats(2) && rng.chance(orbChance) && orb(tick)) continue;
+                if (m_steps < landing - beats(2) && rng.chance(orbChance) && (strict ? throwOrb(tick) : orb(tick))) continue;
                 int length = tickStep(tick + unit) - m_steps, hold = holdSteps(plan(plan, s, tick, deep).second, length);
                 for (int i = 0; i < length; ++i) step(i < hold);
             }
@@ -1005,7 +1185,42 @@ namespace {
                     return top ? height - hi - 22 : lo - 22 - height;
                 });
             }
+            if (strict) {
+                // A tunnel around every orb: who does not click it cannot follow. And no way around the portals.
+                std::set<std::pair<int, int>> taken;
+                for (auto const& o : out) if (o.id == part::Block || o.id == part::Spike || o.id == part::Slope || o.id == part::SlopeWide) taken.emplace(static_cast<int>(std::floor(o.x / kCell)), static_cast<int>(std::floor(o.y / kCell)));
+                std::erase_if(out, [&](BuildObject const& o) {  // slopes would be in the way of the blocks
+                    if (o.id != part::Slope && o.id != part::SlopeWide) return false;
+                    bool const gone = std::any_of(orbs.begin(), orbs.end(), [&](float x) { return o.x > x - 360 && o.x < x + 360; });
+                    if (gone) taken.erase({static_cast<int>(std::floor(o.x / kCell)), static_cast<int>(std::floor(o.y / kCell))});
+                    return gone;
+                });
+                for (int c = first - 4; c < last; ++c) {
+                    float const x = (c + 0.5f) * kCell;
+                    float space = 0;
+                    for (float at : orbs) if (x > at - 330 && x < at + 300) space = std::max(tight, std::abs(x - at) < 18 ? 28.f : 0.f);
+                    for (float at : portals) if (std::abs(x - at) < 50) space = 52;
+                    auto [lo, hi] = range(c, c + 1);
+                    if (!space || lo > hi) continue;
+                    for (bool up : {false, true}) {
+                        float const room = std::floor((up ? kFlyHeight - hi - space : lo - space) / 5) * 5;
+                        auto place = [&](int id, float y) { put(out, id, c, up ? kFlyHeight - y : y, up && id == part::Plank); };
+                        for (int r = 0; (r + 1) * kCell <= room; ++r) {
+                            if (!taken.contains({c, up ? rows - 1 - r : r})) place(part::Block, (r + 0.5f) * kCell);
+                        }
+                        // The rest is half a block, right up to the edge of the tunnel.
+                        float const rest = std::fmod(std::max(room, 0.f), kCell);
+                        if (rest >= 5 && room >= 15) place(part::Plank, room - 7);
+                        if (rest > 19) place(part::Plank, room - rest + 7);
+                    }
+                }
+            }
+            std::vector<int> useless;
+            auto others = orbs;
+            others.insert(others.end(), portals.begin(), portals.end());
+            for (auto const& orb : strictOrbs) if (!needed(out, orb, others, states)) useless.push_back(orb.tick);
             commit(out);
+            return useless;
         }
 
         // ---------------------------------------------------------------- wave
@@ -1096,27 +1311,28 @@ namespace {
             if (m_config.speedChanges) {
                 int total = 0;
                 auto chances = m_tune.speeds;
-                for (int i = 0; i < 5; ++i) total += on(part::Speeds[i]) ? chances[i] : chances[i] = 0;
+                for (int i = 0; i < 5; ++i) total += on(part::Speeds[i], next) ? chances[i] : chances[i] = 0;
                 if (total) {
                     int pick = m_rng.below(total);
                     speed = 0;
                     while (pick >= chances[speed]) pick -= chances[speed++];
-                } else for (int i = 0; i < 5; ++i) if (on(part::Speeds[i])) speed = i;  // only one this difficulty never takes
+                } else for (int i = 0; i < 5; ++i) if (on(part::Speeds[i], next)) speed = i;  // only one this difficulty never takes
                 // Loud parts of the song are faster than quiet ones.
                 auto const& energy = m_config.beat.energy;
                 if (bar < static_cast<int>(energy.size())) {
                     float mean = 0;
                     for (float e : energy) mean += e / energy.size();
-                    if (energy[bar] > mean * 1.08f && speed == 4 && on(part::Speeds[0])) speed = 0;
-                    if (energy[bar] < mean * 0.85f && speed > 0 && speed < 4 && on(part::Speeds[speed - 1])) --speed;
+                    if (energy[bar] > mean * 1.08f && speed == 4 && on(part::Speeds[0], next)) speed = 0;
+                    if (energy[bar] < mean * 0.85f && speed > 0 && speed < 4 && on(part::Speeds[speed - 1], next)) --speed;
                 }
             }
-            bool const mini = next != Mode::Wave && on(part::Mini) && m_rng.chance(0.12f + m_tune.special * 0.3f);
-            bool const dual = next != Mode::Spider && on(part::Dual) && m_rng.chance(0.05f + m_tune.special * 0.3f);
+            bool const mini = next != Mode::Wave && on(part::Mini, next) && m_rng.chance(0.12f + m_tune.special * 0.3f);
+            bool const dual = !m_noDual && next != Mode::Spider && next != Mode::Wave && on(part::Dual, next) && m_rng.chance(0.05f + m_tune.special * 0.3f);
             bool const wasDual = m_state.dual;
             std::vector<int> portals;
             if (mini != m_state.mini) portals.push_back(mini ? part::Mini : part::Normal);
-            if (on(part::Mirror) && m_rng.chance(m_mirrored ? 0.6f : 0.12f)) portals.push_back(std::exchange(m_mirrored, !m_mirrored) ? part::MirrorEnd : part::Mirror);
+            bool const mirrors = on(part::Mirror, next);
+            if (mirrors ? m_rng.chance(m_mirrored ? 0.6f : 0.12f) : m_mirrored) portals.push_back(std::exchange(m_mirrored, !m_mirrored) ? part::MirrorEnd : part::Mirror);
             // The last one; the speed is inside it, so nobody can have the one without the other.
             portals.push_back(part::Modes[static_cast<size_t>(next)]);
             bool const faster = speed != m_state.speed;
@@ -1183,7 +1399,14 @@ namespace {
             if (m_state.down) m_result.solution.push_back({static_cast<float>(m_state.x), false});
             auto& s = m_state;
             // Something that became smaller comes down first.
-            for (int guard = 0; guard < 4000 && !s.dead && (s.x < (last + 2) * kCell || (!s.ground && s.mode != Mode::Wave)); ++guard) sim.step(s, false), ++m_steps;
+            // And two players are not ready before each of them is on a side.
+            Simulator::State twin;
+            bool two = false;
+            for (int guard = 0; guard < 4000 && !s.dead && (s.x < (last + 2) * kCell || (!s.ground && s.mode != Mode::Wave) || (two && !twin.dead && !twin.ground)); ++guard) {
+                sim.step(s, false), ++m_steps;
+                if (two) sim.step(twin, false);
+                if (s.dual && !two && s.x > (last - 2) * kCell) twin = s, twin.flipped = !s.flipped, twin.ground = false, two = true;
+            }
             m_cursor = static_cast<int>(std::ceil(s.x / kCell));
             while (s.x < m_cursor * kCell) sim.step(s, false), ++m_steps;
             for (auto const& o : out) {
@@ -1223,14 +1446,42 @@ namespace {
     };
 }
 
+    /// Who keeps holding after a dash orb would go on for ever. Behind the end of every dash a block stops it.
+    static void addDashStops(BuildResult& level, BuildConfig const& config) {
+        Simulator const sim(level.objects);
+        auto s = startOf(config);
+        struct Dash { float from = 0, to = 0, y = 0, slope = 0; float top = 0; };
+        std::vector<Dash> dashes;
+        size_t next = 0;
+        bool down = false;
+        while (s.x < level.endX && !s.dead) {
+            while (next < level.solution.size() && level.solution[next].x <= s.x + 0.01f) down = level.solution[next++].down;
+            bool const before = s.dash;
+            sim.step(s, down);
+            if (s.dash && !before) dashes.push_back({static_cast<float>(s.x)});
+            if (s.dash) {
+                auto& d = dashes.back();
+                d.to = static_cast<float>(s.x), d.y = static_cast<float>(s.y), d.slope = static_cast<float>(s.dashSlope), d.top = s.dual ? ceilingOf(s.mode, true) : 0;
+            }
+        }
+        for (size_t i = 0; i < dashes.size(); ++i) {
+            auto const& d = dashes[i];
+            float const x = d.to + 42;  // the first step after it is let go on time is free
+            if (i + 1 < dashes.size() && dashes[i + 1].from < x + 35) continue;
+            for (bool twin : {false, true}) {
+                if (twin && d.top <= 0) continue;
+                float const middle = d.y + d.slope * 42;
+                for (float y : {middle - 30, middle, middle + 30}) {
+                    if (y >= 0 && y <= 330) level.objects.push_back({part::DashStop, x, twin ? std::max(0.f, d.top - y) : y});
+                }
+            }
+        }
+    }
+
     /// Three coins on the way through the level, so they can always be taken.
     static void addCoins(BuildResult& level, BuildConfig const& config) {
         Simulator const sim(level.objects);
-        Simulator::State s;
-        s.mode = config.startMode;
-        s.speed = config.startSpeed;
-        s.mini = config.startMini;
-        s.y = halfOf(s.mode, s.mini);
+        auto s = startOf(config);
         struct Spot { float score = -1, x = 0, y = 0; };
         std::array<Spot, 3> best;
         size_t next = 0;
@@ -1244,7 +1495,7 @@ namespace {
             if (step % 8) continue;
             for (int i = 0; i < 3; ++i) {
                 float const away = std::abs(static_cast<float>(s.x) - aim[i]);
-                if (away > level.endX * 0.06f) continue;
+                if (away > level.endX * 0.12f) continue;
                 // In the air is nicer than on the floor.
                 float const score = (s.ground ? 0 : 2) + std::min(std::abs(static_cast<float>(s.y) - 15) / 100, 1.5f) - away / level.endX * 10 + 1;
                 if (score <= best[i].score) continue;
@@ -1261,14 +1512,20 @@ namespace {
     BuildResult buildEverything(BuildConfig const& config) {
         BuildResult result;
         auto missing = [&](BuildResult const& r) { int n = 0; for (int i = 0; i < 3; ++i) n += config.perfect[i] - r.perfect[i]; return n; };
+        auto const start = std::chrono::steady_clock::now();
         for (uint64_t i = 0; i < 12; ++i) {
             auto next = config;
             next.seed = Rng(config.seed).fork(i).next();
             auto other = Builder(next).run();
             if (!i || (other.verified && (!result.verified || missing(other) < missing(result)))) result = std::move(other);
             // A few more tries when there was no place for all frame perfect clicks
-            if (result.verified && (!missing(result) || i >= 2)) break;
+            if (result.verified && (!missing(result) || i >= 2 || std::chrono::steady_clock::now() - start > std::chrono::seconds(12))) break;
             if (config.stopped()) break;
+        }
+        if (result.verified) {
+            addDashStops(result, config);
+            // The game ends a level at its last object, so there is one where the level should end.
+            result.objects.push_back({part::DashStop, result.endX, 45});
         }
         if (result.verified && !config.off.contains(part::Coin)) addCoins(result, config);
         return result;

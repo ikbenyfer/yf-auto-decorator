@@ -11,7 +11,11 @@ namespace yfad {
         bool speedChanges = true;
         bool decorate = true;
         bool music = true;
-        std::set<int> off;  // orbs, pads and portals that are not used
+        std::array<std::set<int>, kModeCount> off;  // orbs, pads and portals that are not used in every form
+        bool coins = true;
+        bool firework = true;          // orbs in the ship that are not needed
+        bool endAtSong = false;        // as long as the song
+        float songOffset = 0;          // where the song starts, in seconds; belongs to the level
         float space = 1;               // between two forms; 1 = normal
         std::array<int, 3> perfect {}; // frame perfect clicks at 60, 120 and 240 FPS
         int songID = 0;  // 0 = no song of your own
@@ -40,6 +44,10 @@ namespace yfad {
         void onRemove(cocos2d::CCObject* sender);
         void start(Difficulty difficulty);
         void run(float);
+        void chooseSong(float atLeast);
+        void askLength(float left);
+        void restoreSong();
+        void work(int seconds);
         void getSong(int id);
         void waitForSong(float);
         void songFailed(std::string const& why);
@@ -65,5 +73,8 @@ namespace yfad {
         std::shared_ptr<std::atomic<bool>> m_stop;  // of the level that is being built
         int m_oldTrack = 0, m_oldSong = 0;
         std::string m_songName;
+        BeatMap m_beat;
+        float m_oldOffset = 0;
+        bool m_started = false;  // the song of the level was changed
     };
 }

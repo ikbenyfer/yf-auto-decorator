@@ -38,6 +38,8 @@ In Build Level kies je verder de lengte (bijvoorbeeld `1:30`, hoogstens 5 minute
 
 **Surprise Me** bouwt een level met alles willekeurig. Elk level krijgt 3 coins op de route; uit te zetten bij **Orbs & Portals**.
 
+Bij **Orbs & Portals** kies je bovenin een vorm, zodat je orbs, pads en portals per vorm uitzet. Zonder **Ship Firework** staan er in de ship alleen orbs die je moet raken. **End at song** maakt het level zo lang als de song, en je kunt kiezen bij welke seconde de song begint.
+
 **Deco Spikes** staan naast de Deco Blocks. Met **Spikes** aan krijgen gewone spikes ook de stijl; hun vorm en hitbox blijven gelijk.
 
 Een beta-versie verlaten: rode knop in het hoofdmenu, dan **Leave Beta**.

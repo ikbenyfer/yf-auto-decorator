@@ -62,6 +62,15 @@ namespace yfad {
         // Upside down: the ball is on the ceiling, or on its way
         std::vector<BuildObject> const ball {{part::Modes[2], 220, 45}};
         out.push_back({"turn_orb", {ball[0], {part::OrbSpider, 604, 52, false, false, 180}}, {{560.f, 565.f}, {600.f, 605.f}}});
+        // A dash that is held for too long, and the block that has to end it
+        for (int m : {0, 1, 2}) for (bool stop : {false, true}) {
+            std::vector<BuildObject> objects;
+            if (m) objects.push_back({part::Modes[m], 220, 45});
+            objects.push_back({part::PadYellow, 500, 2});
+            objects.push_back({part::OrbDash, 560, 75});
+            if (stop) for (float y : {45.f, 75.f, 105.f}) objects.push_back({part::DashStop, 760, y});
+            out.push_back({std::string(modes[m]) + (stop ? "_dashstop" : "_dashlong"), objects, {{545.f, 1100.f}}});
+        }
         for (int id : pads) out.push_back({"ceiling_p" + std::to_string(id), {ball[0], {id, 900, 240 - hitbox(id).h / 2, true}}, {{560.f, 565.f}}});
         return out;
     }

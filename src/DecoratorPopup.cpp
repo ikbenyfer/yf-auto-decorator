@@ -389,10 +389,14 @@ namespace yfad {
             m_styleMenu->addChild(button);
             m_styleButtons.push_back(button);
         }
-        m_styleName = text(m_mainLayer, "", {20, 117}, 0.42f, "goldFont.fnt");
-        m_styleInfo = text(m_mainLayer, "", {20, 104}, 0.55f, "chatFont.fnt");
-        text(m_mainLayer, "Colours:", {20, 92}, 0.5f, "chatFont.fnt");
+        m_styleName = text(m_mainLayer, "", {20, 118}, 0.42f, "goldFont.fnt");
+        m_styleInfo = text(m_mainLayer, "", {20, 106}, 0.55f, "chatFont.fnt");
     }
+
+    // What the colours of the palette are for; the last two are the sky and the ground of the level.
+    static constexpr std::array kColourNames {"Blocks", "Tiles", "Lines", "Detail", "Accent", "Glow", "Scenery", "Haze", "Sky", "Ground"};
+    static constexpr std::array kColourInfo {"inside of blocks and spikes", "tiles inside the blocks", "lines around blocks and spikes", "small details and lights", "eye-catchers",
+        "glow around blocks", "shapes in the background", "mist in the background", "the sky", "the ground"};
 
     void DecoratorPopup::rebuildSwatches() {
         if (m_swatches) m_swatches->removeFromParent();
@@ -400,6 +404,7 @@ namespace yfad {
         m_swatches->setPosition({0, 0});
         m_mainLayer->addChild(m_swatches);
         auto const& palette = currentConfig().palette;
+        text(m_swatches, "Colours", {20, 91}, 0.28f);
         for (int i = 0; i < kPaletteRoles + 2; ++i) {
             RGB color = i < kPaletteRoles ? palette.roles[i] : i == kPaletteRoles ? palette.sky : palette.ground;
             auto box = CCSprite::create();
@@ -411,8 +416,10 @@ namespace yfad {
             box->addChild(inner);
             auto button = CCMenuItemSpriteExtra::create(box, this, menu_selector(DecoratorPopup::onColor));
             button->setTag(i);
-            button->setPosition({67.f + i * 16.5f + (i >= kPaletteRoles ? 5 : 0), 92});
+            float const x = 76.f + i * 21;
+            button->setPosition({x, 93.5f});
             m_swatches->addChild(button);
+            text(m_swatches, kColourNames[i], {x, 82}, 0.45f, "chatFont.fnt", {0.5f, 0.5f})->limitLabelWidth(20.5f, 0.45f, 0.1f);
         }
     }
 
@@ -632,6 +639,7 @@ namespace yfad {
             self->makeCustom();
         });
         popup->show();
+        this->setStatus(fmt::format("{}: {}.", kColourNames[index], kColourInfo[index]));
     }
 
     void DecoratorPopup::onObjects(CCObject*) {

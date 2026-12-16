@@ -30,7 +30,14 @@ namespace yfad {
             o.speedChanges = mod->getSavedValue<bool>("build-speeds", true);
             o.decorate = mod->getSavedValue<bool>("build-decorate", true);
             o.music = mod->getSavedValue<bool>("build-music", true);
-            for (auto const& id : utils::string::split(mod->getSavedValue<std::string>("build-off", ""), ",")) if (int n = std::atoi(id.c_str())) o.off.insert(n);
+            for (int m = 0; m < kModeCount; ++m) {
+                // Version 1.6.2 had one list for all forms.
+                auto list = mod->getSavedValue<std::string>(fmt::format("build-off-{}", m), mod->getSavedValue<std::string>("build-off", ""));
+                for (auto const& id : utils::string::split(list, ",")) if (int n = std::atoi(id.c_str())) o.off[m].insert(n);
+            }
+            o.coins = mod->getSavedValue<bool>("build-coins", true);
+            o.firework = mod->getSavedValue<bool>("build-firework", true);
+            o.endAtSong = mod->getSavedValue<bool>("build-end-at-song", false);
             o.songID = static_cast<int>(mod->getSavedValue<int64_t>("build-song", 0));
             return o;
         }();
@@ -60,9 +67,14 @@ namespace yfad {
         mod->setSavedValue("build-music", o.music);
         mod->setSavedValue<double>("build-space", o.space);
         for (int i = 0; i < 3; ++i) mod->setSavedValue<int64_t>(fmt::format("build-perfect-{}", 60 << i), o.perfect[i]);
-        std::string off;
-        for (int id : o.off) off += fmt::format("{},", id);
-        mod->setSavedValue("build-off", off);
+        for (int m = 0; m < kModeCount; ++m) {
+            std::string off;
+            for (int id : o.off[m]) off += fmt::format("{},", id);
+            mod->setSavedValue(fmt::format("build-off-{}", m), off);
+        }
+        mod->setSavedValue("build-coins", o.coins);
+        mod->setSavedValue("build-firework", o.firework);
+        mod->setSavedValue("build-end-at-song", o.endAtSong);
         mod->setSavedValue<int64_t>("build-song", o.songID);
     }
 
@@ -164,12 +176,12 @@ namespace yfad {
         toggle("Music", {216, options}, o.music, "music");
 
         if (everything) {
-            text(m_mainLayer, "Length", {272, 84 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            text(m_mainLayer, "Length", {272, 88 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
             auto length = TextInput::create(62.f, "1:30", "chatFont.fnt");
             length->setFilter("0123456789:");
             length->setMaxCharCount(4);
             length->setScale(0.75f);
-            length->setPosition({336, 84 + up});
+            length->setPosition({336, 88 + up});
             length->setID("length");
             length->setString(fmt::format("{}:{:02}", o.seconds / 60, o.seconds % 60));
             length->setCallback([this](std::string const& value) {
@@ -177,10 +189,23 @@ namespace yfad {
                 this->updateLength();
             });
             m_mainLayer->addChild(length);
-            m_length = text(m_mainLayer, "", {364, 84 + up}, 0.35f, "goldFont.fnt", {0, 0.5f});
+            m_length = text(m_mainLayer, "", {364, 88 + up}, 0.35f, "goldFont.fnt", {0, 0.5f});
 
-            text(m_mainLayer, "Space", {272, 64 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
-            auto percent = text(m_mainLayer, "", {400, 64 + up}, 0.28f, "bigFont.fnt", {1, 0.5f});
+            // The song
+            o.songOffset = layer->m_levelSettings->m_songOffset;
+            toggle("End at song", {278, 71 + up}, o.endAtSong, "end-at-song");
+            auto offset = TextInput::create(62.f, "Start 0 s", "chatFont.fnt");
+            offset->setCommonFilter(CommonFilter::Float);
+            offset->setMaxCharCount(5);
+            offset->setScale(0.7f);
+            offset->setPosition({380, 71 + up});
+            offset->setID("song-offset");
+            if (o.songOffset > 0) offset->setString(fmt::format("{:g}", o.songOffset));
+            offset->setCallback([](std::string const& value) { buildOptions().songOffset = std::clamp(static_cast<float>(std::atof(value.c_str())), 0.f, 600.f); });
+            m_mainLayer->addChild(offset);
+
+            text(m_mainLayer, "Space", {272, 53 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            auto percent = text(m_mainLayer, "", {400, 53 + up}, 0.28f, "bigFont.fnt", {1, 0.5f});
             auto slider = SliderNode::create([percent](SliderNode*, float value) {
                 buildOptions().space = value / 100;
                 percent->setString(fmt::format("{:.0f}%", value).c_str());
@@ -190,19 +215,19 @@ namespace yfad {
             slider->setSnapStep(10);
             slider->setContentSize({56, 10});
             slider->setAnchorPoint({0.5f, 0.5f});
-            slider->setPosition({338, 64 + up});
+            slider->setPosition({338, 53 + up});
             slider->setID("space");
             slider->setValue(o.space * 100);
             percent->setString(fmt::format("{:.0f}%", o.space * 100).c_str());
             m_mainLayer->addChild(slider);
 
-            text(m_mainLayer, "Frame perfects at 60 / 120 / 240 FPS", {334, 47 + up}, 0.5f, "chatFont.fnt", {0.5f, 0.5f})->limitLabelWidth(128, 0.5f, 0.1f);
+            text(m_mainLayer, "Frame perfects at 60 / 120 / 240 FPS", {334, 38 + up}, 0.5f, "chatFont.fnt", {0.5f, 0.5f})->limitLabelWidth(128, 0.5f, 0.1f);
             for (int i = 0; i < 3; ++i) {
                 auto input = TextInput::create(50.f, "0", "chatFont.fnt");
                 input->setCommonFilter(CommonFilter::Uint);
                 input->setMaxCharCount(2);
-                input->setScale(0.7f);
-                input->setPosition({292.f + i * 42, 34 + up});
+                input->setScale(0.6f);
+                input->setPosition({292.f + i * 42, 27 + up});
                 input->setID(fmt::format("perfect-{}", 60 << i));
                 if (o.perfect[i]) input->setString(std::to_string(o.perfect[i]));
                 input->setCallback([i](std::string const& value) { buildOptions().perfect[i] = std::clamp(std::atoi(value.c_str()), 0, 99); });
@@ -210,9 +235,9 @@ namespace yfad {
             }
 
             auto sprite = ButtonSprite::create("Orbs & Portals", "bigFont.fnt", "GJ_button_05.png", 0.6f);
-            sprite->setScale(0.42f);
+            sprite->setScale(0.4f);
             auto parts = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onParts));
-            parts->setPosition({334, 13 + up});
+            parts->setPosition({334, 11 + up});
             parts->setID("parts");
             m_buttonMenu->addChild(parts);
         } else {
@@ -369,52 +394,104 @@ namespace yfad {
         Popup::onExit();
     }
 
+    /// The song comes first, because the level is built on its beat. A song the user picked stays.
+    void BuildPopup::chooseSong(float atLeast) {
+        auto const& o = m_surprise ? *m_surprise : buildOptions();
+        auto level = m_editor->m_level;
+        int ownSong = online::allowed(online::Feature::SongId) ? o.songID : 0;
+        bool const other = atLeast > 0;  // the one of the user is too short
+        m_songName.clear();
+        m_beat = {};
+        if (ownSong > 0 && !other) {
+            level->m_songID = ownSong;
+            m_songName = music::titleOf(ownSong);
+            m_beat = music::beatOf(m_editor);
+        } else if (other || (o.music && online::allowed(online::Feature::AutoMusic))) {
+            float const seconds = other ? atLeast : o.endAtSong ? 0.f : o.seconds + m_editor->m_levelSettings->m_songOffset;
+            if (other || !music::hasCustomSong(level)) m_songName = music::apply(level, currentConfig().style, static_cast<float>(m_difficulty), online::allowed(online::Feature::NewBuilder) ? seconds : 0);
+            if (online::allowed(online::Feature::BeatSync)) m_beat = music::beatOf(m_editor);
+        }
+    }
+
     void BuildPopup::run(float) {
+        auto const& o = m_surprise ? *m_surprise : buildOptions();
+        auto level = m_editor->m_level;
+        auto settings = m_editor->m_levelSettings;
+        m_oldTrack = level->m_audioTrack;
+        m_oldSong = level->m_songID;
+        m_oldOffset = settings->m_songOffset;
+        m_started = true;
+        bool const everything = online::allowed(online::Feature::NewBuilder);
+        if (everything) settings->m_songOffset = buildOptions().songOffset;
+        this->chooseSong(0);
+        float const length = everything ? music::lengthOf(level) : 0;
+        if (length <= 0) return this->work(o.seconds);  // not known
+        // The level itself goes on for a moment after the last part.
+        float const left = length - settings->m_songOffset - 3;
+        if (left < 10) {
+            this->restoreSong();
+            m_busy = m_started = false;
+            return this->setStatus(fmt::format("The song is only {:.0f} seconds long. Let it start earlier.", length), {255, 190, 90});
+        }
+        if (o.endAtSong) return this->work(static_cast<int>(std::min(left, 300.f)));
+        if (o.seconds > left + 2) return this->askLength(left);
+        this->work(o.seconds);
+    }
+
+    /// The level would go on when the song is over.
+    void BuildPopup::askLength(float left) {
+        auto const& o = m_surprise ? *m_surprise : buildOptions();
+        float const needed = o.seconds + m_editor->m_levelSettings->m_songOffset + 3;
+        bool const others = music::longest() >= needed;
+        auto time = [](float s) { return fmt::format("{}:{:02}", static_cast<int>(s) / 60, static_cast<int>(s) % 60); };
+        auto message = fmt::format("The level would be <cy>{}</c>, but the song only lasts <cy>{}</c>.", time(static_cast<float>(o.seconds)), time(left));
+        if (!others) message += "\nNo song of the game is that long. Use <cg>Song ID</c> for a longer one.";
+        createQuickPopup("Song too short", message, "Shorter", others ? "Other song" : "Cancel", [self = Ref<BuildPopup>(this), left, needed, others](auto, bool second) {
+            if (!self->m_busy) return;
+            if (!second) return self->work(static_cast<int>(left));
+            if (!others) return self->stop();
+            self->chooseSong(needed);
+            self->work((self->m_surprise ? *self->m_surprise : buildOptions()).seconds);
+        });
+    }
+
+    void BuildPopup::restoreSong() {
+        m_editor->m_level->m_audioTrack = m_oldTrack;
+        m_editor->m_level->m_songID = m_oldSong;
+        m_editor->m_levelSettings->m_songOffset = m_oldOffset;
+    }
+
+    void BuildPopup::work(int seconds) {
         auto const& o = m_surprise ? *m_surprise : buildOptions();
         BuildConfig config;
         config.seed = std::random_device {}();
-        config.seconds = o.seconds;
+        config.seconds = seconds;
         config.difficulty = m_difficulty;
         config.modes = o.modes;
         config.speedChanges = o.speedChanges;
-        config.off = o.off;
-        // The song comes first, because the level is built on its beat. A song the user picked stays.
-        auto level = m_editor->m_level;
-        int oldTrack = level->m_audioTrack, oldSong = level->m_songID;
-        std::string song;
-        bool musicAllowed = o.music && online::allowed(online::Feature::AutoMusic);
-        int ownSong = online::allowed(online::Feature::SongId) ? o.songID : 0;
-        if (ownSong > 0) {
-            level->m_songID = ownSong;
-            song = music::titleOf(ownSong);
-            config.beat = music::beatOf(m_editor);
-        } else if (musicAllowed) {
-            if (!music::hasCustomSong(level)) song = music::apply(level, currentConfig().style, static_cast<float>(m_difficulty));
-            if (online::allowed(online::Feature::BeatSync)) config.beat = music::beatOf(m_editor);
-        }
+        config.beat = m_beat;
         config.everything = online::allowed(online::Feature::NewBuilder);
         if (!config.everything) {
             config.modes[static_cast<size_t>(Mode::Cube)] = true;
             for (auto mode : {Mode::Robot, Mode::Spider, Mode::Swing}) config.modes[static_cast<size_t>(mode)] = false;
-        }
-        else {
+        } else {
             config.space = o.space;
             config.perfect = o.perfect;
+            config.offIn = o.off;
+            config.firework = o.firework;
+            if (!o.coins) config.off.insert(part::Coin);
         }
-        m_oldTrack = oldTrack;
-        m_oldSong = oldSong;
-        m_songName = song;
         auto ready = editor::checkLevel(m_editor, config);
         if (ready.isErr()) return this->place(ready, {});
         // A long level takes a while, so the game goes on in the meantime.
         m_stop = std::make_shared<std::atomic<bool>>(false);
-        auto work = std::move(ready).unwrap();
-        work.stop = m_stop;
+        auto job = std::move(ready).unwrap();
+        job.stop = m_stop;
         this->retain();
-        std::thread([this, work = std::move(work)]() mutable {
-            auto level = LevelBuilder::build(work);
-            queueInMainThread([this, work = std::move(work), level = std::move(level)]() mutable {
-                if (!work.stopped() && this->isRunning()) this->place(Ok(std::move(work)), std::move(level));
+        std::thread([this, job = std::move(job)]() mutable {
+            auto level = LevelBuilder::build(job);
+            queueInMainThread([this, job = std::move(job), level = std::move(level)]() mutable {
+                if (!job.stopped() && this->isRunning()) this->place(Ok(std::move(job)), std::move(level));
                 this->release();
             });
         }).detach();
@@ -422,13 +499,12 @@ namespace yfad {
 
     void BuildPopup::place(Result<BuildConfig> const& ready, BuildResult built) {
         auto const& o = buildOptions();
-        auto level = m_editor->m_level;
         m_busy = false;
+        m_started = false;
         m_stop = nullptr;
         Result<BuildResult> result = ready.isErr() ? Result<BuildResult>(Err(ready.unwrapErr())) : editor::placeLevel(m_editor, ready.unwrap(), std::move(built));
         if (result.isErr()) {
-            level->m_audioTrack = m_oldTrack;
-            level->m_songID = m_oldSong;
+            this->restoreSong();
             return this->setStatus(result.unwrapErr(), {255, 190, 90});
         }
         auto const& config = ready.unwrap();
@@ -456,9 +532,9 @@ namespace yfad {
         if (m_stop) {
             *m_stop = true;
             m_stop = nullptr;
-            m_editor->m_level->m_audioTrack = m_oldTrack;
-            m_editor->m_level->m_songID = m_oldSong;
         }
+        if (!m_waiting && m_started) this->restoreSong();
+        m_started = false;
         m_waiting = 0;
         this->unscheduleAllSelectors();
         m_busy = false;

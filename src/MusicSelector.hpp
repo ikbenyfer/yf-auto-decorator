@@ -5,7 +5,7 @@
 namespace yfad::music {
     /// Picks one of the game's own songs for a style and an energy from 0 (easy) to 9 (extreme demon).
     /// They are always available, nothing is downloaded. Never picks the same song twice in a row.
-    int pick(int style, float energy, int current);
+    int pick(int style, float energy, int current, float atLeast = 0);
 
     /// How busy the level in the editor is, on the same scale.
     float energyOf(LevelEditorLayer* layer);
@@ -22,5 +22,10 @@ namespace yfad::music {
     std::string titleOf(int songID);
 
     /// Sets the song of the level and returns its title.
-    std::string apply(GJGameLevel* level, int style, float energy);
+    std::string apply(GJGameLevel* level, int style, float energy, float atLeast = 0);
+
+    /// Seconds the song of a level lasts, or 0 when that is not known (not downloaded).
+    float lengthOf(GJGameLevel* level);
+    /// The longest song that comes with the game, in seconds
+    float longest();
 }

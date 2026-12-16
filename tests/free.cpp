@@ -15,7 +15,8 @@ int main(int argc, char** argv) {
     int seeds = argc > 1 ? std::atoi(argv[1]) : 10, bad = 0;
     std::map<int, int> all;
     std::map<int, std::map<int, int>> where;
-    int turned = 0, stuck = 0;
+    int turned = 0, stuck = 0, shipOrbs = 0, uselessOrbs = 0;
+    float dull = 0, shortest = 1e9f, longest = 0;
     for (int d = 0; d < kDifficultyCount; ++d) {
         std::array<int, 3> wanted {}, made {};
         double slowest = 0, total = 0;
@@ -33,6 +34,8 @@ int main(int argc, char** argv) {
             constexpr std::array switches {36, 141, 1333, 84, 1022, 1330, 1704, 1751, 3004, 35, 140, 1332, 67, 3005, 10, 11, 2926, 101, 286, 45, 747, 289, 200, 201, 202, 203, 1334};
             Rng pick(seed * 31 + d);
             if (seed % 3 == 0) for (int id : switches) if (seed == 9 || pick.chance(0.5f)) c.off.insert(id);
+            if (seed % 4 == 3) for (auto& off : c.offIn) for (int id : switches) if (pick.chance(0.3f)) off.insert(id);
+            c.firework = seed % 2 == 1;
             c.space = seed % 5 == 3 ? 0.f : seed % 4 == 1 ? 0.5f : seed % 4 == 2 ? 3.f : 1.f;
             if (seed % 2 == 0) c.perfect = {2, 1, 1};
             if (seed == 7) c.perfect = {10, 5, 5};
@@ -55,6 +58,10 @@ int main(int argc, char** argv) {
                 if (o.y < 0 || o.y > 361) std::printf("  object %d at height %.0f\n", o.id, o.y), ++bad;
                 if (!c.modes[0] && o.id == 12) std::printf("  a cube portal without the cube\n"), ++bad;
             }
+            float lastThing = 0;
+            for (auto const& o : l.objects) if (o.x < l.endX - 1) lastThing = std::max(lastThing, o.x);
+            dull = std::max(dull, (l.endX - lastThing) / l.endX * l.seconds);
+            shortest = std::min(shortest, l.seconds), longest = std::max(longest, l.seconds);
             int const coins = static_cast<int>(std::count_if(l.objects.begin(), l.objects.end(), [](auto const& o) { return o.id == part::Coin; }));
             if (coins != (c.off.contains(part::Coin) ? 0 : 3)) std::printf("  seed %d: %d coins\n", seed, coins), ++bad;
             if (d == 5 && seed <= 2) for (int i = 0; i < kModeCount; ++i) std::printf("%d", int(kinds.count(part::Modes[i])));
@@ -73,7 +80,34 @@ int main(int argc, char** argv) {
                 bool down = false;
                 while (p.x < l.endX && !p.dead) {
                     while (click < l.solution.size() && l.solution[click].x <= p.x + 0.01f) down = l.solution[click++].down;
-                    for (; next < sorted.size() && sorted[next].x < p.x; ++next) if (isExtra(sorted[next].id)) ++where[static_cast<int>(p.mode)][sorted[next].id];
+                    for (; next < sorted.size() && sorted[next].x < p.x; ++next) {
+                        int const id = sorted[next].id;
+                        if (isExtra(id) && c.offIn[static_cast<int>(p.mode)].contains(id)) std::printf("  seed %d: %d is switched off in form %d\n", seed, id, int(p.mode)), ++bad;
+                        if (isExtra(id)) ++where[static_cast<int>(p.mode)][id];
+                        if (!isExtra(id) || c.firework || p.mode != Mode::Ship) continue;
+                        // Somebody who flies in any other way, but does not click this orb
+                        ++shipOrbs;
+                        auto rest = sorted;
+                        std::erase_if(rest, [&](auto const& o) { return std::abs(o.x - sorted[next].x) < 0.5f && isExtra(o.id); });
+                        std::erase_if(rest, [&](auto const& o) { return std::abs(o.x - sorted[next].x) > 900; });
+                        Simulator without(rest);
+                        Rng dice(seed);
+                        int through = 0;
+                        for (int player = 0; player < 400; ++player) {
+                            auto t = p;
+                            t.x -= 60;
+                            t.y += dice.range(-12, 12), t.v += dice.range(-2, 2), t.down = false;  // what is possible in the tunnel
+                            float const chance = dice.unit();
+                            int const every = 6 + dice.below(40);
+                            bool hold = dice.chance(chance);
+                            for (int i = 0; !t.dead && t.x < sorted[next].x + 330; ++i) {
+                                if (i % every == 0) hold = dice.chance(chance);
+                                without.step(t, hold);
+                            }
+                            through += !t.dead;
+                        }
+                        if (through) ++uselessOrbs, std::printf("  seed %d: %d of 400 get past orb %d at %.0f without it\n", seed, through, id, sorted[next].x);
+                    }
                     auto it = column.upper_bound(static_cast<int>(p.x + 40));
                     if (it != column.end() && it->first < p.x + 42 && it->second >= 3 && !p.dual) {
                         auto wrong = p;
@@ -105,7 +139,9 @@ int main(int argc, char** argv) {
         for (auto [id, n] : ids) std::printf("%d:%d ", id, n);
     }
     std::printf("\nupside down at the portals: %d times, %d stuck", turned, stuck);
-    bad += stuck;
+    std::printf("\nlevels of 60 s: %.1f to %.1f s, at most %.1f s empty at the end", shortest, longest, dull);
+    std::printf("\norbs the ship needs: %d, %d not needed", shipOrbs, uselessOrbs);
+    bad += stuck + uselessOrbs;
     std::printf("\n%d wrong\n", bad);
     return bad != 0;
 }

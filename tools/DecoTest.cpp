@@ -2,6 +2,7 @@
 // real editor. Needs YFAD_RANK=beta. Results go to YFAD_OUT/deco.txt, screenshots to YFAD_OUT/deco_*.ppm
 #include "../src/BuildPopup.hpp"
 #include "../src/PartsPopup.hpp"
+#include "../src/MusicSelector.hpp"
 #include "../src/DecoBlock.hpp"
 #include "../src/DecoratorPopup.hpp"
 #include "../src/EditorIntegration.hpp"
@@ -276,10 +277,39 @@ namespace {
                     later(0.4f);
                 },
                 [this] { devScreenshot("deco_options"); m_parts = PartsPopup::open(); later(1.2f); },
-                [this] { devScreenshot("deco_parts"); m_parts->removeFromParent(); m_build->build(Difficulty::ExtremeDemon); later(1.f); },
+                [this] {
+                    devScreenshot("deco_parts");
+                    press(m_parts, "mode-1");
+                    auto& off = buildOptions().off;
+                    off = {};
+                    static_cast<CCMenuItem*>(m_parts->getChildByIDRecursive("all-off"))->activate();
+                    check(off[1].contains(part::OrbYellow) && !off[0].contains(part::OrbYellow), "orbs are switched off for the ship only");
+                    later(0.5f);
+                },
+                [this] {
+                    devScreenshot("deco_parts_ship");
+                    static_cast<CCMenuItem*>(m_parts->getChildByIDRecursive("all-on"))->activate();
+                    check(buildOptions().off[1].empty(), "and on again");
+                    buildOptions().endAtSong = false;
+                    m_parts->removeFromParent();
+                    m_build->build(Difficulty::ExtremeDemon);
+                    later(2.5f);
+                },
+                [this] {  // five minutes is longer than every song of the game
+                    devScreenshot("deco_song");
+                    auto alert = CCScene::get()->getChildByType<FLAlertLayer>(-1);
+                    check(alert && alert->m_button1 && alert != m_build, "a song that is too short gives a choice");
+                    if (alert && alert != m_build) static_cast<CCMenuItem*>(alert->m_button2->getParent())->activate();
+                    later(0.4f);
+                },
+                [this] {
+                    check(!m_built && layer()->m_levelSettings->m_songOffset == 0, "cancelled");
+                    buildOptions().endAtSong = true;
+                    buildOptions().songOffset = 5; m_build->build(Difficulty::ExtremeDemon); later(1.f); },
                 [this] { devScreenshot("deco_building"); m_build->stop(); later(0.2f); },
                 [this] {
                     check(!m_built && editor::findBuilt(layer()).empty(), "Remove Level stops the building");
+                    check(layer()->m_levelSettings->m_songOffset == 0, "the song is as it was");
                     buildOptions().seconds = 60;
                     m_waited = 0;
                     m_build->build(Difficulty::Insane);
@@ -288,6 +318,13 @@ namespace {
                 [this] { waitForBuild(); },
                 [this] {
                     check(m_built && editor::findBuilt(layer()).size() > 50, "a level is built after stopping one");
+                    float end = 0;
+                    for (auto o : editor::findBuilt(layer())) end = std::max(end, o->getPositionX());
+                    auto song = music::lengthOf(layer()->m_level);
+                    float time = layer()->timeForPos({end, 0}, 0, 0, false, 0);
+                    check(song > 30 && time + 5 <= song && time + 5 > song - 25, fmt::format("the level ends with the song: {:.1f} + 5 of {:.1f} s", time, song));
+                    check(layer()->m_levelSettings->m_songOffset == 5, "the song starts later");
+                    buildOptions().endAtSong = false;
                     view(1500, 0, 0.35f);
                     later(0.6f);
                 },
@@ -297,13 +334,13 @@ namespace {
                     auto coins = std::count_if(built.begin(), built.end(), [](auto o) { return o->m_objectID == part::Coin; });
                     check(coins == 3, fmt::format("{} coins", coins));
                     for (auto o : built) if (o->m_objectID == part::Coin) { view(o->getPositionX() - 250, 0, 0.8f); break; }
-                    editor::removeBuilt(layer());
+                    (void)editor::removeBuilt(layer());
                     layer()->undoLastAction();
                     later(0.5f);
                 },
                 [this] {
                     devScreenshot("deco_coin");
-                    editor::removeBuilt(layer());
+                    (void)editor::removeBuilt(layer());
                     m_built = false;
                     m_waited = 0;
                     auto before = buildOptions().modes;

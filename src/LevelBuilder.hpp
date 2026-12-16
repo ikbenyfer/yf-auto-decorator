@@ -27,6 +27,9 @@ namespace yfad {
         int startSpeed = 0;
         bool startMini = false;
         std::set<int> off;         // orbs, pads, portals and slopes the new builder does not use
+        /// The same for the parts in one form. A portal between two parts belongs to the part after it.
+        std::array<std::set<int>, kModeCount> offIn;
+        bool firework = true;      // orbs in the ship that are only there to look at; without it all of them are needed
         float space = 1;           // room between two parts: 1 = normal for the difficulty
         /// Clicks that have to be right to the frame, at 60, 120 and 240 frames per second
         std::array<int, 3> perfect {};
@@ -99,7 +102,8 @@ namespace yfad {
             OrbDash = 1704, OrbDashFlip = 1751, OrbSpider = 3004;
         constexpr int Slope = 289, SlopeWide = 291;
         constexpr int GravityDown = 10, GravityUp = 11, GravityFlip = 2926, Mirror = 45, MirrorEnd = 46,
-            Normal = 99, Mini = 101, Dual = 286, DualEnd = 287, Teleport = 747, Coin = 1329;
+            Normal = 99, Mini = 101, Dual = 286, DualEnd = 287, Teleport = 747, Coin = 1329,
+            DashStop = 1829;  // the S block: ends a dash, cannot be seen while playing
         constexpr std::array<int, kModeCount> Modes {12, 13, 47, 111, 660, 745, 1331, 1933};
         constexpr std::array<int, 5> Speeds {201, 202, 203, 1334, 200};
     }

@@ -42,15 +42,46 @@ namespace {
     }
 }
 
-    int pick(int style, float energy, int current) {
+    static float lengthOfFile(std::string path) {
+        if (path.empty()) return 0;
+        path = CCFileUtils::get()->fullPathForFilename(path.c_str(), false);
+        static std::map<std::string, float> known;
+        if (auto it = known.find(path); it != known.end()) return it->second;
+        auto system = FMODAudioEngine::sharedEngine()->m_system;
+        FMOD::Sound* sound = nullptr;
+        unsigned int length = 0;
+        if (!system || system->createSound(path.c_str(), FMOD_OPENONLY | FMOD_CREATESTREAM | FMOD_ACCURATETIME, nullptr, &sound) != FMOD_OK || !sound) return 0;
+        if (sound->getLength(&length, FMOD_TIMEUNIT_MS) != FMOD_OK) length = 0;
+        sound->release();
+        return known[path] = length / 1000.f;
+    }
+
+    static float lengthOfTrack(int track) { return lengthOfFile(LevelTools::getAudioFileName(track)); }
+
+    float lengthOf(GJGameLevel* level) {
+        if (!hasCustomSong(level)) return lengthOfTrack(level->m_audioTrack);
+        auto manager = MusicDownloadManager::sharedState();
+        return manager->isSongDownloaded(level->m_songID) ? lengthOfFile(manager->pathForSong(level->m_songID)) : 0;
+    }
+
+    float longest() {
+        float most = 0;
+        for (auto const& song : kSongs) most = std::max(most, lengthOfTrack(song.track));
+        return most;
+    }
+
+    /// With atLeast only songs of that many seconds count, or the longest one when there are none.
+    int pick(int style, float energy, int current, float atLeast) {
+        if (atLeast > 0) atLeast = std::min(atLeast, longest());
         int mood = moodOf(style);
         std::mt19937 random {std::random_device {}()};
         std::uniform_real_distribution<float> noise(0, 1.5f);
         int best = 0;
         float lowest = 1e9f;
         for (auto const& song : kSongs) {
-            if (song.track == current) continue;
-            float cost = std::abs(song.energy - energy) + (song.moods & mood ? 0 : 2.f) + noise(random);
+            if (song.track == current && atLeast <= 0) continue;
+            if (atLeast > 0 && lengthOfTrack(song.track) < atLeast - 0.01f) continue;
+            float cost = std::abs(song.energy - energy) + (song.moods & mood ? 0 : 2.f) + (song.track == current ? 3.f : 0.f) + noise(random);
             if (cost < lowest) lowest = cost, best = song.track;
         }
         return best;
@@ -148,8 +179,8 @@ namespace {
         return name.empty() ? fmt::format("song {}", songID) : name;
     }
 
-    std::string apply(GJGameLevel* level, int style, float energy) {
-        int track = pick(style, energy, hasCustomSong(level) ? -1 : level->m_audioTrack);
+    std::string apply(GJGameLevel* level, int style, float energy, float atLeast) {
+        int track = pick(style, energy, hasCustomSong(level) ? -1 : level->m_audioTrack, atLeast);
         level->m_songID = 0;
         level->m_audioTrack = track;
         std::string title = LevelTools::getAudioTitle(track);

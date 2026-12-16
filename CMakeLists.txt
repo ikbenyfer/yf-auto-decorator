@@ -3,7 +3,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(YFAutoDecorator VERSION 1.6.2)
+project(YFAutoDecorator VERSION 1.6.3)
 
 # In-game object dump + self test. Never enable this for a release build.
 option(YFAD_DEVTOOLS "Build the in-game developer tools" OFF)
