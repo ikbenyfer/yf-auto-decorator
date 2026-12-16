@@ -10,5 +10,11 @@
     "hash": "872d7a77724dbc2d89494b9a66e2590ced65642c8832e39507c0a4e4dca463d8",
     "owner": "",
     "enabled": true
+  }, {
+    "id": "75a5e2e5",
+    "rank": "dev",
+    "hash": "f5f9022a5f7e29194392a2df0becc73ba35a2193ddec312e5ec3d205966dd3e9",
+    "owner": "",
+    "enabled": true
   }]
 }
