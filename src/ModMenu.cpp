@@ -232,7 +232,7 @@ namespace {
         m_input->setID("feedback-input");
         m_mainLayer->addChild(m_input);
         text(m_mainLayer, "Your browser opens with this text. You can write more there", {180, 72}, 0.55f, "chatFont.fnt");
-        m_status = text(m_mainLayer, "and send it with a free GitHub account. Everybody can read it.", {180, 59}, 0.55f, "chatFont.fnt");
+        m_status = text(m_mainLayer, "and send it with a free GitHub account. Everybody can read it and see your player name.", {180, 59}, 0.55f, "chatFont.fnt");
         button(m_buttonMenu, this, "Next", "GJ_button_01.png", 100, {180, 30}, menu_selector(FeedbackPopup::onSend), "send");
         this->rebuild();
         return true;
@@ -329,7 +329,9 @@ namespace {
             } else if (m_tab == 2) {
                 auto const& item = m_feedback[i];
                 text(m_list, item.title, {28, y + 5}, 0.6f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(230, 0.6f, 0.1f);
-                text(m_list, item.date + "  " + item.author, {28, y - 7}, 0.45f, "chatFont.fnt", {0, 0.5f})->setOpacity(150);
+                auto by = text(m_list, fmt::format("{}  -  {}  -  {}", item.author, online::rankName(item.rank), item.date), {28, y - 7}, 0.5f, "chatFont.fnt", {0, 0.5f});
+                by->limitLabelWidth(230, 0.5f, 0.1f);
+                by->setColor(rankColor(item.rank));
                 button(m_listMenu, this, "Read", "GJ_button_02.png", 55, {300, y}, menu_selector(DevMenu::onReadFeedback), fmt::format("read-{}", i).c_str(), 0.6f)->setTag(i);
                 button(m_listMenu, this, "Done", "GJ_button_01.png", 55, {363, y}, menu_selector(DevMenu::onCloseFeedback), fmt::format("done-{}", i).c_str(), 0.6f)->setTag(i);
             } else {
@@ -397,7 +399,7 @@ namespace {
         auto i = static_cast<size_t>(sender->getTag());
         if (i >= m_feedback.size()) return;
         auto const& item = m_feedback[i];
-        FLAlertLayer::create(nullptr, "Feedback", item.title + "\n\n" + item.body, "OK", nullptr, 400.f)->show();
+        FLAlertLayer::create(nullptr, "Feedback", fmt::format("From {} ({})\n\n{}\n\n{}", item.author, online::rankName(item.rank), item.title, item.body), "OK", nullptr, 400.f)->show();
     }
 
     void DevMenu::onCloseFeedback(CCObject* sender) {

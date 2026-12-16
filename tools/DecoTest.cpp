@@ -1,6 +1,7 @@
 // YFAD_DEV=deco : tries the Deco Block, Only Background, blocks without hitbox, the layer and song ids in the
 // real editor. Needs YFAD_RANK=beta. Results go to YFAD_OUT/deco.txt, screenshots to YFAD_OUT/deco_*.ppm
 #include "../src/BuildPopup.hpp"
+#include "../src/PartsPopup.hpp"
 #include "../src/DecoBlock.hpp"
 #include "../src/DecoratorPopup.hpp"
 #include "../src/EditorIntegration.hpp"
@@ -22,7 +23,9 @@ namespace {
         Ref<GJGameLevel> m_level;
         Ref<DecoratorPopup> m_popup;
         Ref<BuildPopup> m_build;
+        Ref<PartsPopup> m_parts;
         std::string m_decoString, m_song;
+        unsigned int m_count = 0;
         bool m_built = false;
 
         void check(bool ok, std::string const& text) { m_out << (ok ? "ok    " : "FAIL  ") << text << std::endl; if (!ok) ++m_failed; }
@@ -127,8 +130,10 @@ namespace {
                     cell(693, 47, 0, mark); cell(211, 48, 0, mark); cell(693, 48, 1, mark); cell(211, 49, 0, mark); cell(211, 49, 1, mark);
                     cell(693, 50, 1, mark + ",4,1"); cell(40, 50, 3, mark); cell(40, 51, 3, mark);
                     s += "1,694,2,1560,3,15,4,1" + mark + ";";
+                    cell(191, 54, 0, mark); cell(191, 55, 0, mark); s += "1,198,2,1695,3,6.75" + mark + ";";
+                    cell(8, 58, 0); cell(8, 59, 0, ",6,180"); cell(8, 60, 1, ",6,90"); s += "1,39,2,1845,3,6.75;1,103,2,1875,3,9.5;"; cell(8, 63, 0, ",6,30"); cell(8, 64, 0, ",5,1");
                     layer()->createObjectsFromString(s, true, true);
-                    check(decoblock::count(layer()) == 27, fmt::format("{} Deco Blocks are recognised after loading", decoblock::count(layer())));
+                    check(decoblock::count(layer()) == 30, fmt::format("{} Deco Blocks are recognised after loading", decoblock::count(layer())));
                     view(130, 0, 0.4f);
                     later(0.8f);
                 },
@@ -153,7 +158,7 @@ namespace {
                     press(find("yf.auto-decorator/deco-style-popup"), "style-4");
                     int styled = 0;
                     for (auto o : CCArrayExt<GameObject*>(layer()->m_objects)) styled += decoblock::is(o) && decoblock::styleOf(o) == 4 && std::string(o->getSaveString(layer())).find("9944") != std::string::npos;
-                    check(styled == 9, fmt::format("{} Deco Blocks have a style of their own", styled));
+                    check(styled == 12, fmt::format("{} Deco Blocks have a style of their own", styled));
                     layer()->m_editorUI->deselectAll();
                     press(m_popup, "only-background");
                     whenIdle([this] {
@@ -161,6 +166,7 @@ namespace {
                         check(all > 100, fmt::format("only background: {} objects", all));
                         check(front(29, 0, 36, 5) > 5, "Deco Blocks are decorated");
                         check(front(47, 0, 53, 2) > 5 && front(50, 3, 52, 4) > 2, fmt::format("Deco Slopes and Half Blocks are decorated ({}, {})", front(47, 0, 53, 2), front(50, 3, 52, 4)));
+                        check(front(54, 0, 57, 1) > 5 && !front(58, 0, 65, 2), fmt::format("Deco Spikes are decorated, other spikes are not ({}, {})", front(54, 0, 57, 1), front(58, 0, 65, 2)));
                         check(front(40, 0, 41, 3) > 0, "a Deco Block on a real block decorates it");
                         check(!front(4, 0, 11.5f, 5) && !front(13, 0, 28, 6), fmt::format("other blocks are left alone ({}, {})", front(4, 0, 11.5f, 5), front(13, 0, 28, 6)));
                         m_popup->setVisible(false);
@@ -172,6 +178,7 @@ namespace {
                     currentConfig().editorLayer = currentConfig().backgroundLayer = 0;
                     press(m_popup, "generate");
                     whenIdle([this] {
+                        check(front(58, 0, 65, 2) > 20, "generate decorates spikes");
                         check(front(5, 0, 11, 3) > 5, "generate decorates real blocks again");
                         check(!front(15, 2, 18, 4.5f), "squares without hitbox are left alone without the option");
                         currentConfig().noHitbox = true;
@@ -186,11 +193,17 @@ namespace {
                         check(front(22, 0, 27, 3) > 5, "blocks with the hitbox off are decorated with the option");
                         auto objects = editor::findGenerated(layer());
                         check(!objects.empty() && std::all_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 7 || o->m_editorLayer == 9; }) && std::any_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 7; }) && std::any_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 9; }), "decoration is on layer 7, the background on layer 9");
-                        check(decoblock::count(layer()) == 27, "the Deco Blocks are still there");
+                        check(decoblock::count(layer()) == 30, "the Deco Blocks are still there");
                     });
                 },
                 [this] {
-                    shot("deco_all");
+                    view(1600, 0, 1.f);
+                    layer()->m_editorUI->setVisible(false);
+                    later(0.4f);
+                },
+                [this] {
+                    shot("deco_spikes");
+                    view(130, 0, 0.4f);
                     layer()->m_editorUI->setVisible(true);
                     layer()->m_editorUI->onPlaytest(nullptr);
                     later(0.6f);
@@ -234,8 +247,73 @@ namespace {
                 },
                 [this] { devScreenshot("deco_built"); layer()->m_editorUI->onPlaytest(nullptr); later(0.5f); },
                 [this] { check(layer()->m_player1->m_isShip, "it starts as a ship"); devScreenshot("deco_start"); layer()->m_editorUI->onStopPlaytest(nullptr); later(0.2f); },
+                // The game makes a second portal for a teleport portal.
+                [this] {
+                    BuildConfig config;
+                    config.everything = true;
+                    config.modes = {true};
+                    for (config.seed = 1; config.seed < 60; ++config.seed) {
+                        auto level = LevelBuilder::build(config);
+                        if (std::any_of(level.objects.begin(), level.objects.end(), [](auto const& o) { return o.id == part::Teleport; })) break;
+                    }
+                    check(editor::buildLevel(layer(), config).isOk(), fmt::format("a level with a teleport portal, seed {}", config.seed));
+                    auto built = editor::findBuilt(layer());
+                    m_out << "portals 747: " << std::count_if(built.begin(), built.end(), [](auto o) { return o->m_objectID == 747; }) << " 749: " << std::count_if(built.begin(), built.end(), [](auto o) { return o->m_objectID == 749; }) << std::endl;
+                    later(0.3f);
+                },
+                [this] { m_count = layer()->m_objects->count(); check(editor::removeBuilt(layer()).isOk(), "it is removed"); later(0.2f); },
+                [this] { check(layer()->m_objects->count() == 0, fmt::format("nothing is left: {}", layer()->m_objects->count())); layer()->undoLastAction(); later(0.2f); },
+                [this] { check(layer()->m_objects->count() == m_count, fmt::format("undo brings back {} of {}", layer()->m_objects->count(), m_count)); editor::removeBuilt(layer()); later(0.2f); },
+                // Remove Level in the middle of a generation made the game crash.
+                [this] { removeHalfway(0); },
+                [this] {
+                    m_built = false;
+                    buildOptions().songID = 0;
+                    buildOptions().modes.fill(true);
+                    buildOptions().seconds = 300;
+                    buildOptions().perfect = {3, 2, 1};
+                    m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
+                    later(0.4f);
+                },
+                [this] { devScreenshot("deco_options"); m_parts = PartsPopup::open(); later(0.4f); },
+                [this] { devScreenshot("deco_parts"); m_parts->removeFromParent(); m_build->build(Difficulty::ExtremeDemon); later(1.f); },
+                [this] { devScreenshot("deco_building"); m_build->stop(); later(0.2f); },
+                [this] {
+                    check(!m_built && editor::findBuilt(layer()).empty(), "Remove Level stops the building");
+                    buildOptions().seconds = 60;
+                    m_waited = 0;
+                    m_build->build(Difficulty::Insane);
+                    later(0.5f);
+                },
+                [this] { waitForBuild(); },
+                [this] {
+                    check(m_built && editor::findBuilt(layer()).size() > 50, "a level is built after stopping one");
+                    view(1500, 0, 0.35f);
+                    later(0.6f);
+                },
+                [this] { devScreenshot("deco_perfect"); later(0.1f); },
             };
             later(2.f);
+        }
+        void removeHalfway(int round) {
+            if (round == 6) return later(0.1f);
+            if (editor::findBuilt(layer()).empty()) {
+                BuildConfig config;
+                config.everything = true;
+                config.seconds = 30;
+                config.modes.fill(true);
+                config.seed = round + 5;
+                check(editor::buildLevel(layer(), config).isOk(), "a level to remove");
+            }
+            auto job = GenerationJob::start(layer(), currentConfig(), [](size_t, size_t) {}, [this](JobResult const& r) { m_out << "generation: " << r.placed << " " << r.error << std::endl; });
+            check(job != nullptr, "the generation started");
+            m_steps.insert(m_steps.begin() + m_step, [this, round] {
+                check(GenerationJob::isBusy(), "it is still running");
+                check(editor::removeBuilt(layer()).isOk() && !GenerationJob::isBusy(), "Remove Level stops the generation");
+                check(editor::findBuilt(layer()).empty() && editor::findGenerated(layer()).empty(), "and everything is gone");
+                removeHalfway(round + 1);
+            });
+            later(0.05f + 0.03f * round);
         }
         void waitForBuild() {
             if (m_built || (m_waited += 0.5f) > 60) return later(0.1f);

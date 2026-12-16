@@ -139,6 +139,7 @@ class $modify(MenuLayer) {
             if (env("YFAD_DEV") == "phys") { devPhysics(); return true; }
             if (env("YFAD_DEV") == "online" || env("YFAD_DEV") == "update" || env("YFAD_DEV") == "leave") { devOnlineTest(); return true; }
             if (env("YFAD_DEV") == "elements") { devElements(); return true; }
+            if (env("YFAD_DEV") == "orbs") { devOrbs(); return true; }
             if (env("YFAD_DEV") == "deco") { devDecoTest(); return true; }
             if (env("YFAD_DEV") == "build") { devBuildTest(); return true; }
             if (env("YFAD_DEV") == "bot") { devBuiltLevels(); return true; }

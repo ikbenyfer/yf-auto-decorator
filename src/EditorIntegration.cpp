@@ -139,7 +139,12 @@ namespace {
         if (objects.empty()) return 0;
         layer->m_editorUI->deselectAll();
         auto array = CCArray::createWithCapacity(objects.size());
-        for (auto object : objects) array->addObject(object);
+        // A teleport portal takes the second portal, which the game made for it, with it. Removing that one again crashes the game.
+        std::unordered_set<GameObject*> linked;
+        for (auto object : objects) {
+            if (auto portal = typeinfo_cast<TeleportPortalObject*>(object); portal && portal->m_orangePortal) linked.insert(portal->m_orangePortal);
+        }
+        for (auto object : objects) if (!linked.contains(object)) array->addObject(object);
         // The game stores the undo step before it deletes, so the objects stay alive.
         pushUndo(layer, array, UndoCommand::DeleteMulti);
         for (auto object : CCArrayExt<GameObject*>(array)) layer->removeObject(object, true);
@@ -199,7 +204,11 @@ namespace {
                 o.h = rect.size.height;
             }
 
-            if (loose) {
+            o.px = object->getPositionX();
+            o.py = object->getPositionY() - kGroundY;
+            if (o.deco && decoblock::isSpike(o.id)) {
+                o.kind = ObjKind::Hazard;
+            } else if (loose) {
                 bool slope = object->m_objectID == 693 || object->m_objectID == 694 || object->m_objectType == GameObjectType::Slope || object->m_savedObjectType == GameObjectType::Slope;
                 o.kind = slope ? ObjKind::Slope : ObjKind::Solid;
             }
@@ -213,6 +222,7 @@ namespace {
     }
 
     editor::RemoveResult editor::removeGenerated(LevelEditorLayer* layer) {
+        GenerationJob::stop();  // it still holds on to what it placed
         // Once removed by hand there is no single generation left to undo.
         s_session.actions.clear();
         s_session.hasGeneration = false;
@@ -272,6 +282,7 @@ namespace {
         if (auto backup = BackupManager::create(layer); backup.isErr()) {
             return Err("The backup failed, so nothing was changed: " + backup.unwrapErr());
         }
+        GenerationJob::stop();
         PreviewSystem::clear();
         removeGenerated(layer);
         auto removed = removeObjects(layer, findBuilt(layer));
@@ -281,6 +292,12 @@ namespace {
     }
 
     Result<BuildResult> editor::buildLevel(LevelEditorLayer* layer, BuildConfig config) {
+        auto ready = checkLevel(layer, std::move(config));
+        if (ready.isErr()) return Err(ready.unwrapErr());
+        return placeLevel(layer, ready.unwrap(), LevelBuilder::build(ready.unwrap()));
+    }
+
+    Result<BuildConfig> editor::checkLevel(LevelEditorLayer* layer, BuildConfig config) {
         if (GenerationJob::isBusy()) return Err("A generation is already running.");
         if (isPlaytesting(layer)) return Err("Stop the playtest first.");
         auto settings = layer->m_levelSettings;
@@ -321,7 +338,12 @@ namespace {
             return Err("Groups 9959 and 9960 are in use by this level.");
         }
 
-        auto level = LevelBuilder::build(config);
+        return Ok(std::move(config));
+    }
+
+    Result<BuildResult> editor::placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level) {
+        if (isPlaytesting(layer)) return Err("Stop the playtest first.");
+        auto settings = layer->m_levelSettings;
         if (!level.verified) return Err("No playable level came out of this. Please try again.");
         auto removed = removeBuilt(layer);  // also makes the backup
         if (removed.isErr()) return Err(removed.unwrapErr());
@@ -355,6 +377,12 @@ namespace {
 
     // -------------------------------------------------------------------- job
     bool GenerationJob::isBusy() { return s_job != nullptr; }
+
+    void GenerationJob::stop() {
+        if (!s_job || s_job->m_finished) return;
+        s_job->m_result.error = "The generation was stopped.";
+        s_job->finish();
+    }
 
     GenerationJob* GenerationJob::start(LevelEditorLayer* layer, GenerationConfig const& config, Progress progress, Done done) {
         if (s_job || !layer) return nullptr;

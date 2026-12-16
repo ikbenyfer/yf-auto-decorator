@@ -1,5 +1,6 @@
 #include "Bot.hpp"
 #include "LevelBuilder.hpp"
+#include "../tests/OrbCases.hpp"
 #include "MusicSelector.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -242,4 +243,29 @@ void devElements() {
         for (auto const& s : r.steps) if (s.x > 480) f << s.x << "," << s.y - 90 << "," << s.vy << "," << s.ground << "," << s.down << "," << s.flipped << "," << s.dash << "," << s.size << "," << (s.y2 ? s.y2 - 90 : 0) << "\n";
         if (r.died) f << "died " << r.killer << "\n";
     }, [] { std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
+}
+
+// YFAD_DEV=orbs : every orb and pad in every way of playing that is not the cube
+void devOrbs() {
+    static std::vector<std::string> names;
+    std::vector<BotRun> runs;
+    // Several copies of the game can share the work (YFAD_SHARD = which one of three).
+    auto shard = std::getenv("YFAD_SHARD");
+    int number = 0;
+    for (auto const& c : yfad::orbCases()) {
+        if (std::ifstream(devOut() + "/el2/" + c.name + ".csv") || (shard && number++ % 3 != std::atoi(shard))) continue;
+        BotRun r;
+        for (auto const& o : c.objects) r.objects += fmt::format("1,{},2,{},3,{}{}{};", o.id, o.x, o.y, o.flipY ? ",5,1" : "", o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "");
+        r.objects += "1,1,2,9000,3,810;";
+        r.input = [c](BotStep const& s) { return c.held(s.x); };
+        r.until = 1000;
+        runs.push_back(r);
+        names.push_back(c.name);
+    }
+    CCScheduler::get()->setTimeScale(6);
+    botPlay(runs, [](size_t i, BotResult const& r) {
+        std::ofstream f(devOut() + "/el2/" + names[i] + ".csv");
+        for (auto const& s : r.steps) if (s.x > 480) f << s.x << "," << s.y - 90 << "," << s.vy << "," << s.ground << "," << s.down << "," << s.flipped << "," << s.dash << "," << s.size << "," << (s.y2 ? s.y2 - 90 : 0) << "\n";
+        if (r.died) f << "died " << r.killer << "\n";
+    }, [] { std::ofstream(devOut() + "/done" + std::string(std::getenv("YFAD_SHARD") ? std::getenv("YFAD_SHARD") : "") + ".txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
 }

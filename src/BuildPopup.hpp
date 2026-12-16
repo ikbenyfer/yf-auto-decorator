@@ -11,6 +11,9 @@ namespace yfad {
         bool speedChanges = true;
         bool decorate = true;
         bool music = true;
+        std::set<int> off;  // orbs, pads and portals that are not used
+        float space = 1;               // between two forms; 1 = normal
+        std::array<int, 3> perfect {}; // frame perfect clicks at 60, 120 and 240 FPS
         int songID = 0;  // 0 = no song of your own
     };
     /// Kept while the game runs and saved with the mod.
@@ -23,6 +26,7 @@ namespace yfad {
         using Done = std::function<void(bool decorate, std::string const& song)>;
         static BuildPopup* open(LevelEditorLayer* layer, Done done);
         void build(Difficulty difficulty);
+        void stop();
 
     protected:
         bool init(LevelEditorLayer* layer, Done done);
@@ -31,6 +35,7 @@ namespace yfad {
     private:
         void onDifficulty(cocos2d::CCObject* sender);
         void onLength(cocos2d::CCObject* sender);
+        void onParts(cocos2d::CCObject* sender);
         void onRemove(cocos2d::CCObject* sender);
         void start(Difficulty difficulty);
         void run(float);
@@ -42,6 +47,7 @@ namespace yfad {
         void downloadSongFailed(int id, GJSongError error) override;
         void onExit() override;
         void setStatus(std::string const& text, cocos2d::ccColor3B color = {255, 255, 255});
+        void place(geode::Result<BuildConfig> const& config, BuildResult level);
         void updateLength();
 
         LevelEditorLayer* m_editor = nullptr;
@@ -54,5 +60,8 @@ namespace yfad {
         float m_waited = 0;
         bool m_asked = false;     // the download itself was started
         bool m_busy = false;
+        std::shared_ptr<std::atomic<bool>> m_stop;  // of the level that is being built
+        int m_oldTrack = 0, m_oldSong = 0;
+        std::string m_songName;
     };
 }

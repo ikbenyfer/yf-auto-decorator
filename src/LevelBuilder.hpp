@@ -1,4 +1,7 @@
 #pragma once
+#include <atomic>
+#include <memory>
+#include <set>
 #include "Beat.hpp"
 #include "Core.hpp"
 
@@ -23,6 +26,12 @@ namespace yfad {
         Mode startMode = Mode::Cube;  // how the level starts; only for the new builder
         int startSpeed = 0;
         bool startMini = false;
+        std::set<int> off;         // orbs, pads, portals and slopes the new builder does not use
+        float space = 1;           // room between two parts: 1 = normal for the difficulty
+        /// Clicks that have to be right to the frame, at 60, 120 and 240 frames per second
+        std::array<int, 3> perfect {};
+        std::shared_ptr<std::atomic<bool>> stop;  // set from another thread to give up
+        bool stopped() const { return stop && *stop; }
         BeatMap beat;  // the clicks follow it; times count from the start of the level
     };
 
@@ -47,6 +56,7 @@ namespace yfad {
         float window = 0;                  // average time a click may be off, in seconds
         float offBeat = 0;                 // average distance from a click to a quarter beat, in seconds
         bool verified = false;             // the solution was played through in the simulator
+        std::array<int, 3> perfect {};     // frame perfect clicks that were made, at 60, 120 and 240 FPS
         float failedAt = 0;                // where it went wrong, for the tests
     };
 
@@ -63,6 +73,7 @@ namespace yfad {
             std::array<float, 4> usedOrbs {-1, -1, -1, -1};
             bool mini = false, dual = false;
             bool dash = false;
+            bool fast = false;      // a red or black one can go faster than the ship, UFO and swing do
             double dashSlope = 0;
             int boost = 0;          // steps the robot can still rise
             float usedPortal = -1;

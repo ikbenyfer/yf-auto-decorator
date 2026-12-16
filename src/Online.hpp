@@ -61,9 +61,11 @@ namespace yfad::online {
 
     // -------------------------------------------------------------- feedback
     // Feedback is an issue in the repository, so every dev sees the same list.
-    struct Feedback { int number = 0; std::string title, body, author, date; };
+    /// The name and rank are what the mod wrote below the text; without a name it is the GitHub account.
+    struct Feedback { int number = 0; std::string title, body, author, date; Rank rank = Rank::Player; };
     /// The page where a player sends it. The mod itself cannot send, that would need a token in the file.
     std::string feedbackUrl(std::string const& kind, std::string const& text);
+    /// That of beta playtesters comes first, then the newest.
     void readFeedback(geode::Function<void(geode::Result<std::vector<Feedback>>)> done);
     void closeFeedback(int number, Done done);
 }

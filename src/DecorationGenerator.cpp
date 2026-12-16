@@ -33,6 +33,7 @@ namespace {
             structures();
             platforms();
             slopes();
+            spikes();
             if (!cfg.onlyBackground) {
                 groundSurface();
                 gameplayHighlights();
@@ -653,6 +654,37 @@ namespace {
                 p0.x += o.x; p1.x += o.x; p0.y += o.y; p1.y += o.y;
                 line(p0, p1, {-outward.x, -outward.y}, style.lineWidth, Role::Line, 20, 0);
                 if (glow > 0.02f && glowDepth() >= 4) outerGlow(p0, p1, outward, glowDepth());
+            }
+        }
+
+        /// Draws spikes in the style. The shape stays exactly the same, so it is still clear what is dangerous.
+        void spikes() {
+            static std::set<int> const ids {8, 39, 103, 392, 177, 178, 179, 216, 217, 218, 458, 191, 198};
+            for (auto const& o : a.hazards) {
+                if (!ids.contains(o.id) || (!o.deco && (!cfg.spikes || decorated(o)))) continue;
+                float const w = o.rawW / 2, h = o.rawH / 2, t = std::min(style.lineWidth, std::min(w, h) * 0.2f);
+                if (w < 1 || h < 1) continue;
+                float rad = o.rot * kPi / 180.f, cs = std::cos(rad), sn = std::sin(rad);
+                auto turned = [&](float x, float y) {  // object -> level space, rotation is clockwise
+                    if (o.flipX) x = -x;
+                    if (o.flipY) y = -y;
+                    return Vec {x * cs + y * sn, -x * sn + y * cs};
+                };
+                auto at = [&](float x, float y) { auto v = turned(x, y); return Vec {o.px + v.x, o.py + v.y}; };
+                auto half = [&](float scale, Role role, int order, uint8_t priority) {  // both halves of a triangle
+                    for (bool right : {false, true}) {
+                        float const y = -h + h * scale + (scale < 1 ? t * 1.6f : 0);
+                        auto& f = put(kSlope, at((right ? 1 : -1) * w * scale / 2, y), w * scale / 30, h * 2 * scale / 30, role, ZT1, order, priority);
+                        f.rot = o.rot;
+                        f.flipX = o.flipX != right;
+                        f.flipY = o.flipY;
+                    }
+                };
+                half(1, Role::Fill, 8, 0);
+                float const len = std::hypot(w, 2 * h);
+                for (float side : {-1.f, 1.f}) line(at(side * w, -h), at(0, h), turned(-side * 2 * h / len, -w / len), t, Role::Line, 20, 0);
+                line(at(-w, -h), at(w, -h), turned(0, 1), t, Role::Line, 20, 1);
+                if (detail > 0.15f && o.rawH > 18) half(0.45f, Role::Detail, 15, 2);
             }
         }
 

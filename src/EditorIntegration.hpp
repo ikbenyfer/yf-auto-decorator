@@ -27,6 +27,9 @@ namespace yfad {
         /// Builds a playable level. Only in a level without gameplay of its own; a level that was built
         /// before is replaced. Makes a backup first and can be undone in the editor.
         geode::Result<BuildResult> buildLevel(LevelEditorLayer* layer, BuildConfig config);
+        /// The same in three steps, because the middle one (LevelBuilder::build) may run on another thread.
+        geode::Result<BuildConfig> checkLevel(LevelEditorLayer* layer, BuildConfig config);
+        geode::Result<BuildResult> placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level);
         geode::Result<size_t> removeBuilt(LevelEditorLayer* layer);
 
         bool isPlaytesting(LevelEditorLayer* layer);
@@ -48,6 +51,8 @@ namespace yfad {
 
         static GenerationJob* start(LevelEditorLayer* layer, GenerationConfig const& config, Progress progress, Done done);
         static bool isBusy();
+        /// Stops a running job. What it placed already stays, so it can be removed like the rest.
+        static void stop();
 
         void update(float dt) override;
         void onExit() override;

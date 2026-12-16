@@ -61,15 +61,21 @@ namespace {
             int last = bar + std::max(3, static_cast<int>((total - barStep(bar)) / barSteps));
             // The first part starts the way the level starts.
             advance({}, static_cast<int>(xAt(barStep(bar) - 40) / kCell));
-            int shortest = std::max(3, static_cast<int>(std::lround(6 * 240 / barSteps)));
+            // Rest before the portals, in beats
+            float const space = std::clamp((m_hard < 5 ? 4.f : 2.f) * m_config.space, 0.f, 12.f);
+            int const restBars = static_cast<int>(std::ceil(space / 4));
+            int const restEarly = beats(restBars * 4 - space);
+            int shortest = std::max(3, static_cast<int>(std::lround(6 * 240 / barSteps))) + std::max(0, restBars - 1);
+            m_first = m_steps;
+            m_total = std::max(1, barStep(last) - m_steps);
             while (true) {
                 int length = shortest + m_rng.below(shortest);
                 if (last - bar - length < shortest) length = last - bar;
                 bool final = bar + length >= last;
-                section(mode, bar, bar + length - (final ? 0 : 1), final || m_hard < 5 ? 0 : beats(2));
+                section(mode, bar, bar + length - (final ? 0 : restBars), final ? 0 : restEarly);
                 ++m_result.sections;
                 bar += length;
-                if (final) break;
+                if (final || m_config.stopped()) break;
                 mode = gate(mode, bar);
             }
             rest(12);
@@ -95,6 +101,7 @@ namespace {
         std::map<int, int> m_used;  // how often every orb, pad and portal was used
         std::vector<Mode> m_bag;    // ways of playing that still have their turn
         bool m_mirrored = false;
+        int m_first = 0, m_total = 1;  // steps of the whole level
 
         Simulator::State firstState() const {
             Simulator::State s;
@@ -133,7 +140,7 @@ namespace {
                 auto o = objects[i];
                 o.y = top - o.y;
                 if (o.id != part::Block) o.flipY = !o.flipY;
-                o.rot = -o.rot;
+                o.rot = o.id == part::OrbSpider ? 180 - o.rot : -o.rot;
                 if (std::abs(o.y - objects[i].y) > 1 || o.id != part::Block) objects.push_back(o);
             }
             return objects;
@@ -160,13 +167,21 @@ namespace {
             auto it = m_used.find(id);
             return 1.f / (1 + (it == m_used.end() ? 0 : it->second));
         }
+        /// Is this switched on? Nothing (0) never is.
+        bool on(int id) const { return id && !m_config.off.contains(id == part::SlopeWide ? int(part::Slope) : id); }
+        /// A portal that turns the gravity, or 0
+        int turner(Rng& rng, bool flipped) const {
+            int plain = flipped ? part::GravityDown : part::GravityUp;
+            if (!on(plain) && !on(part::GravityFlip)) return 0;
+            return on(part::GravityFlip) && (!on(plain) || rng.chance(0.4f)) ? part::GravityFlip : plain;
+        }
         template <size_t N>
         int choose(Rng& rng, std::array<int, N> const& ids) const {
             float total = 0;
-            for (int id : ids) total += id ? fresh(id) : 0;
+            for (int id : ids) total += on(id) ? fresh(id) : 0;
             float pick = rng.unit() * total;
-            for (int id : ids) if (id && (pick -= fresh(id)) <= 0) return id;
-            for (int id : ids) if (id) return id;
+            for (int id : ids) if (on(id) && (pick -= fresh(id)) <= 0) return id;
+            for (int id : ids) if (on(id)) return id;
             return 0;
         }
 
@@ -252,11 +267,11 @@ namespace {
             int const from = m_steps;
             for (int part = 0; part < 2; ++part) {
                 for (int end : part ? std::vector<int> {from + (until - from) / 2, until} : std::vector<int> {until}) {
-                    int const wanted = part ? 1 : m_hard < 4 ? 5 : 6 + 3 * (m_hard - 3);
+                    int const wanted = part ? 1 : m_hard < 4 ? (m_state.mode == Mode::Spider ? 12 : 8) : 6 + 3 * (m_hard - 3);
                     float best = -1;
                     uint64_t chosen = 0;
                     int found = 0;
-                    for (int attempt = 0; attempt < (found ? 160 : 420) && found < wanted; ++attempt) {
+                    for (int attempt = 0; attempt < (found ? 160 : 420) && found < wanted && !m_config.stopped(); ++attempt) {
                         uint64_t theme = m_rng.next();
                         float score = 0;
                         if (!tryPhrase(theme, end, &score)) continue;
@@ -282,13 +297,16 @@ namespace {
             Mode const mode = m_state.mode;
             bool const cube = mode == Mode::Cube, ball = mode == Mode::Ball, spider = mode == Mode::Spider, robot = mode == Mode::Robot;
             bool const dual = m_state.dual;
+            // A spider has nothing to wait for: it is on the other side at once. So more clicks, and less in the air.
+            float const tail = m_tune.tail * (spider ? 0.4f : 1.f), calm = spider ? 0.3f : 1.f;
             double const dx = this->dx();
             int const slip = std::max(2, static_cast<int>(std::round(m_tune.slip * 240)));
             float const late = static_cast<float>(slip * dx);
             float const edge = m_hard >= 4 ? 13.f : 0.f;
             float const natural = ceilingOf(mode, dual);
             int const rows = natural > 0 ? static_cast<int>(natural / kCell) : 8;
-            bool const strip = cube && !dual && (m_style.corridor || rng.chance(0.25f));  // a ceiling of blocks
+            bool const jumper = cube || robot;
+            bool const strip = jumper && !dual && (m_style.corridor || rng.chance(0.25f));  // a ceiling of blocks
             bool const two = ball || spider || strip;                                    // gravity can change here
             int const end = static_cast<int>(xAt(until - slip - 3) / kCell);
             if (end - m_cursor < 4) return false;
@@ -345,33 +363,34 @@ namespace {
                 if (!s.ground || s.flipped != next.top || std::abs(feet - next.level * kCell) > 0.5) return false;
                 bool home = !next.top && next.level == 0;
                 int at = nextTick(now + slip + 1, m_tune.unit);
-                if (rng.chance(0.3f)) at += m_tune.unit * (1 + rng.below(m_hard < 5 ? 2 : 1));
+                if (!spider && rng.chance(0.3f)) at += m_tune.unit * (1 + rng.below(m_hard < 5 ? 2 : 1));
                 int jump = tickStep(at);
-                bool last = home && !first && until - now <= beats(m_tune.tail);
+                bool last = home && !first && until - now <= beats(tail);
                 if (!last && until - jump < 75) {
                     if (!home || first) return false;
                     last = true;
                 }
                 // What happens at the end of this platform
                 Way way = Way::Jump;
-                bool const ending = until - jump < beats(m_tune.tail) + 150;
-                if (!last && cube) {
+                bool const ending = until - jump < beats(tail) + 150;
+                if (!last) {
                     float roll = rng.unit();
-                    if (s.flipped && ending) way = rng.chance(0.5f) ? Way::Pad : Way::Portal;
-                    else if ((roll -= m_style.pads) < 0) way = Way::Pad;
-                    else if ((roll -= m_style.ramps) < 0 && !s.flipped && !s.mini && !dual) way = Way::Ramp;
-                    else if ((roll -= m_style.portals * 0.5f) < 0) way = strip && rng.chance(0.75f) ? Way::Portal : Way::Warp;
-                    if (way == Way::Portal && !strip) way = Way::Jump;
-                    if (way == Way::Warp && (s.flipped || dual)) way = Way::Jump;
+                    if (jumper && s.flipped && ending) way = rng.chance(0.5f) ? Way::Pad : Way::Portal;
+                    else if ((roll -= m_style.pads * calm) < 0) way = Way::Pad;
+                    else if ((roll -= m_style.ramps) < 0 && cube && !s.flipped && !s.mini && !dual && on(part::Slope)) way = Way::Ramp;
+                    else if ((roll -= m_style.portals * 0.5f * calm) < 0) way = two && (!jumper || rng.chance(0.75f)) ? Way::Portal : Way::Warp;
+                    if (way == Way::Portal && !two) way = Way::Jump;
+                    if (way == Way::Warp && (s.flipped || dual || !cube)) way = Way::Jump;
                 }
                 int item = 0;
                 if (way == Way::Pad) {
-                    bool turn = strip && (s.flipped || !ending);
-                    item = s.flipped && ending ? (rng.chance(0.6f) ? part::PadBlue : part::PadSpider)
+                    bool turn = two && (s.flipped || !ending);
+                    item = jumper && s.flipped && ending ? choose(rng, std::array {part::PadBlue, part::PadSpider})
                         : choose(rng, std::array {part::PadYellow, part::PadPink, part::PadRed, turn ? part::PadBlue : 0, turn ? part::PadSpider : 0});
                 }
-                if (way == Way::Portal) item = rng.chance(0.4f) ? part::GravityFlip : s.flipped ? part::GravityDown : part::GravityUp;
-                if (way == Way::Warp) item = part::Teleport;
+                if (way == Way::Portal) item = turner(rng, s.flipped);
+                if (way == Way::Warp) item = on(part::Teleport) ? part::Teleport : 0;
+                if (way != Way::Ramp && !item) way = Way::Jump;  // it is switched off
                 double x = s.x + (jump - now) * dx;
                 int rampAt = 0, rampWide = 0;
                 if (last) next.to = end;
@@ -409,7 +428,7 @@ namespace {
                 auto catcher = [&](double from) {
                     bool top = !s.flipped;
                     int level = top ? rows - rng.below(3) : rng.below(std::min(3, m_style.levels + 1));
-                    if (until - now < beats(m_tune.tail) + 100 && !top) level = 0;
+                    if (until - now < beats(tail) + 100 && !top) level = 0;
                     Ledge l {static_cast<int>((from - late - half() - 4) / kCell), 0, level, top, false};
                     size_t mark = out.size();
                     for (int c = l.from; c <= static_cast<int>((from + late + half() + 8) / kCell) + 1; ++c) fill(c, l.level, l.top);
@@ -417,8 +436,9 @@ namespace {
                     return std::pair {l, mark};
                 };
                 std::pair<Ledge, size_t> caught;
-                if (spider || spiderPad) {
-                    if (until - jump < 170 && !s.flipped) return false;
+                bool const across = (spider && way == Way::Jump) || spiderPad;
+                if (across) {
+                    if (until - jump < (spider ? 100 : 170) && !s.flipped) return false;
                     caught = catcher(x);
                 }
                 bool const wasFlipped = s.flipped;
@@ -440,7 +460,7 @@ namespace {
                     if (s.ground && !spiderPad) return false;
                     if ((item == part::PadBlue || spiderPad || way == Way::Portal) && s.flipped == wasFlipped) return false;
                 }
-                if (spider || spiderPad) {
+                if (across) {
                     out.resize(caught.second);
                     if (!s.ground) return false;
                     expected = s.x;
@@ -450,18 +470,19 @@ namespace {
 
                 // In the air
                 bool landed = false, air = false;
-                for (int n = 0; cube && n < 7 && !landed; ++n) {
+                for (int n = 0; n < 7 && !landed; ++n) {
                     bool const portal = !dual && rng.chance(m_style.portals * 0.45f), orb = !portal && rng.chance(m_style.orbs);
                     if (!portal && !orb) break;
                     auto before = s;
                     int then = now;
                     size_t mark = out.size();
-                    bool const soon = until - now < beats(m_tune.tail) + 170;
+                    bool const soon = until - now < beats(tail) + 170;
                     auto undo = [&] { s = before; now = then; out.resize(mark); sim = world(out); };
                     if (portal) {
-                        if (!run(15 + rng.below(50)) || s.ground || s.y < 50 || s.y > (strip ? rows * kCell - 45 : 240)) { undo(); break; }
-                        int id = strip && !soon && rng.chance(0.6f) ? (rng.chance(0.4f) ? part::GravityFlip : s.flipped ? part::GravityDown : part::GravityUp)
-                            : strip && s.flipped ? part::GravityDown : s.mini ? part::Normal : part::Mini;
+                        if (!run(15 + rng.below(50)) || s.ground || s.y < 50 || s.y > (two ? rows * kCell - 45 : 240)) { undo(); break; }
+                        int id = two && !soon && rng.chance(0.6f) ? turner(rng, s.flipped)
+                            : two && s.flipped ? turner(rng, true) : !on(part::Mini) ? 0 : s.mini ? part::Normal : part::Mini;
+                        if (!id) { undo(); break; }
                         auto old = s;
                         inPath(id);
                         if (!run(2) || (old.flipped == s.flipped && old.mini == s.mini)) { undo(); break; }
@@ -472,11 +493,13 @@ namespace {
                     int moment = nextTick(now + std::max(static_cast<int>(70 / dx), 28), m_tune.unit) + m_tune.unit * rng.below(m_tune.unit == 1 ? 3 : 2);
                     if (until - tickStep(moment) < 110) break;
                     if (!run(tickStep(moment) - now)) { undo(); break; }
-                    if (s.ground || s.y < 48 || s.y > (strip ? rows * kCell - 48 : 235)) { undo(); break; }
-                    bool turn = strip && (!soon || s.flipped);
+                    if (s.ground || s.y < 48 || s.y > (two ? rows * kCell - 48 : 235)) { undo(); break; }
+                    bool turn = two && (!soon || s.flipped);
                     int id = choose(rng, std::array {part::OrbYellow, part::OrbPink, part::OrbRed, part::OrbBlack, part::OrbDash,
                         turn ? part::OrbBlue : 0, turn ? part::OrbGreen : 0, turn ? part::OrbDashFlip : 0, turn ? part::OrbSpider : 0});
+                    if (!id) { undo(); break; }
                     BuildObject o {id, static_cast<float>(s.x) + 4, static_cast<float>(s.y)};
+                    if (id == part::OrbSpider && s.flipped) o.rot = 180;  // it points to where it goes
                     float hold = 12;
                     int length = 0;
                     if (id == part::OrbDash || id == part::OrbDashFlip) {
@@ -484,7 +507,7 @@ namespace {
                         int stop = nextTick(now + 34, m_tune.unit) + m_tune.unit * rng.below(m_tune.unit == 4 ? 1 : 3);
                         length = tickStep(stop) - now;
                         if (until - tickStep(stop) < 110 || length > 170) { undo(); break; }
-                        float goal = rng.range(60, strip ? rows * kCell - 60 : 200);
+                        float goal = rng.range(60, two ? rows * kCell - 60 : 200);
                         float angle = std::atan2(goal - static_cast<float>(s.y), static_cast<float>(length * dx)) * 180 / 3.14159265f;
                         o.rot = -std::round(std::clamp(angle, -45.f, 45.f));
                         hold = static_cast<float>(length * dx);
@@ -522,12 +545,12 @@ namespace {
                     int side = t.flipped ? 1 : -1, floor = t.flipped ? rows : 0;
                     double a = before + side * half(), b = t.y + side * half();
                     int lowest = t.flipped ? rows - 3 : 0;
-                    int highest = t.flipped ? rows : ball || dual ? std::min(3, m_style.levels) : std::max(m_style.levels, way == Way::Ramp ? ledges.back().level + 1 : 0);
+                    int highest = t.flipped ? rows : ball || spider || dual ? std::min(3, m_style.levels) : std::max(m_style.levels, way == Way::Ramp ? ledges.back().level + 1 : 0);
                     for (int level = lowest; level <= highest; ++level) {
                         double height = level * kCell, margin = level == floor ? 0.01 : 0;
                         bool crossed = t.flipped ? a < height && b >= height - margin : a > height && b <= height + margin;
                         if (!crossed || since < 26) continue;
-                        if (until - time < beats(m_tune.tail) && (level != 0 || t.flipped) && !(two && t.flipped && until - time > 150)) continue;
+                        if (until - time < beats(tail) && (level != 0 || t.flipped) && !(two && t.flipped && until - time > 150)) continue;
                         options.push_back({level, t.x});
                     }
                     if (t.ground) break;
@@ -535,7 +558,7 @@ namespace {
                 if (options.empty()) return false;
                 auto pick = options[rng.below(static_cast<int>(options.size()))];
                 bool plain = false;
-                if (ball) {
+                if (ball || spider) {
                     if (rng.chance(0.5f)) pick = options.back();
                 } else if (!air && way == Way::Jump && rng.chance(m_style.plain)) {
                     for (auto const& o : options) if (o.level == ledges.back().level) pick = o, plain = true;
@@ -631,12 +654,12 @@ namespace {
                     if (previous) {
                         bool wall = !top && l.level > previous->level && l.from == previous->to;
                         if (!gap(previous->to, l.from, previous->level, l.level, l.plain) && !wall && !two) return false;
-                    } else if (two && l.from > m_cursor + 2 && m_hard >= 2) {
-                        gap(std::max(m_cursor + (strip ? 1 : 0), l.from - (m_hard >= 5 ? 99 : 5)), l.from, ground, l.level, false);
+                    } else if (two && l.from > m_cursor + 2 && (m_hard >= 2 || spider)) {
+                        gap(std::max(m_cursor + (strip ? 1 : 0), l.from - (m_hard >= 5 || spider ? 99 : 5)), l.from, ground, l.level, false);
                     }
                     previous = &l;
                 }
-                if (two && previous && previous->to < end) gap(previous->to, std::min(end - (strip ? 1 : 0), previous->to + (m_hard >= 5 ? 99 : 6)), previous->level, ground, false);
+                if (two && previous && previous->to < end) gap(previous->to, std::min(end - (strip ? 1 : 0), previous->to + (m_hard >= 5 || spider ? 99 : 6)), previous->level, ground, false);
             }
             if (!two && !dual && m_style.roof) {
                 for (size_t i = 0; i < ledges.size();) {
@@ -650,7 +673,7 @@ namespace {
             }
             if (!everyRoute(world(out))) return false;
             balance();
-            if (m_style.smooth) {
+            if (m_style.smooth && on(part::Slope)) {
                 size_t mark = out.size();
                 smooth(out, rng, room);
                 if (out.size() > mark) {
@@ -666,9 +689,31 @@ namespace {
                 without.erase(without.begin() + i);
                 if (play(final, without)) return false;
             }
+            // Frame perfect clicks, spread over the level
+            std::vector<int> frames(clicks.size(), 0);  // steps a click may take; 0 = it is not one of those
+            if (!score && !dual) {
+                int made = 0, wanted = 0;
+                for (int i = 0; i < 3; ++i) made += m_result.perfect[i], wanted += m_config.perfect[i];
+                int due = static_cast<int>(std::ceil(wanted * std::min(1.f, (until - m_first) / (0.8f * m_total))));
+                std::vector<size_t> order;
+                for (size_t i = 0; i < clicks.size(); ++i) if (needed[i]) order.push_back(i);
+                for (size_t i = order.size(); i-- > 1;) std::swap(order[i], order[rng.below(static_cast<int>(i) + 1)]);
+                for (size_t i : order) {
+                    if (made >= due) break;
+                    int kind = rng.below(3);
+                    while (m_result.perfect[kind] >= m_config.perfect[kind]) kind = (kind + 1) % 3;
+                    int const steps = 4 >> kind;  // of the 240 in a second
+                    if (!tighten(out, clicks, i, steps, ledges, end)) continue;
+                    frames[i] = steps;
+                    ++m_result.perfect[kind];
+                    ++made;
+                }
+                final = world(out);
+            }
             float space = 0;
             int const stride = score ? 4 : 1;  // a rough measure is enough to compare
             if (!score || m_hard >= 4) for (size_t i = 0; i < clicks.size(); ++i) {
+                if (frames[i]) { space += frames[i] / 240.f; continue; }
                 int side[2] {slip, slip};
                 for (int d : {0, 1}) while (side[d] < 48 && shifted(final, i, static_cast<float>((d ? 1 : -1) * (side[d] + stride) * dx))) side[d] += stride;
                 space += (side[0] + side[1]) / 480.f;
@@ -677,7 +722,12 @@ namespace {
                 // Demons take the busiest and tightest of many phrases.
                 float news = 0, n = static_cast<float>(clicks.size()), tight = 0.015f + space / n;
                 for (int id : kinds) news += fresh(id);
-                *score = (m_hard < 4 ? 1 : n * n / (tight * tight)) * (0.6f + news) * rng.range(0.8f, 1.2f);
+                // A long time with nothing to do is dull.
+                float longest = 0, previous = static_cast<float>(m_state.x);
+                for (auto const& c : clicks) longest = std::max(longest, c.x - previous), previous = c.x;
+                longest = std::max(longest, end * kCell - previous);
+                float busy = 1 / (0.5f + longest / static_cast<float>(dx) / 240);
+                *score = (m_hard < 4 ? (spider ? n * n : std::sqrt(n)) : n * n / (tight * tight)) * busy * (0.6f + news) * rng.range(0.8f, 1.2f);
                 return true;
             }
             if (!advance(out, end, clicks)) return false;
@@ -685,6 +735,54 @@ namespace {
             m_result.clicks += static_cast<int>(clicks.size());
             m_result.window += space;
             return true;
+        }
+
+        /// Puts a spike right behind and right before a click, so it only works in so many steps.
+        bool tighten(Objects& out, std::vector<Click> const& clicks, size_t click, int steps, std::vector<Ledge> const& ledges, int end) const {
+            double const dx = this->dx(), at = clicks[click].x;
+            auto works = [&](Simulator const& sim, int shift) {
+                auto route = clicks;
+                route[click].x += static_cast<float>(shift * dx);
+                auto s = m_state;
+                while (s.x < end * kCell) {
+                    sim.step(s, held(route, s.x));
+                    if (s.dead) return false;
+                }
+                return s.ground && !s.flipped && s.y < 15.5;
+            };
+            // The click can be anywhere in its frame, this one is in the middle.
+            int const first = -(steps - 1) / 2, last = first + steps - 1;
+            size_t const mark = out.size();
+            auto limit = [&](double from, double to, int dies, bool landing) {
+                for (double x = from; (to > from ? x < to : x > to); x += to > from ? 0.4 : -0.4) {
+                    Ledge const* under = nullptr;
+                    for (auto const& l : ledges) if (x >= l.from * kCell - 4 && x <= l.to * kCell + 4) under = &l;
+                    // Next to the platform it gets a little one of its own.
+                    bool const loose = !under;
+                    if (loose) for (auto const& l : ledges) {
+                        if (landing ? !under && l.from * kCell > x : l.from * kCell <= at) under = &l;
+                    }
+                    if (!under) continue;
+                    float surface = under->level * kCell;
+                    if (loose && (under->top || under->level > 0)) out.push_back({part::Plank, static_cast<float>(x), surface + (under->top ? 7.f : -7.f), under->top});
+                    out.push_back({part::Spike, static_cast<float>(x), surface + (under->top ? -15.f : 15.f), under->top});
+                    auto sim = world(out);
+                    if (!works(sim, dies) && works(sim, first) && works(sim, last)) return true;
+                    out.resize(out.size() - (loose && (under->top || under->level > 0) ? 2 : 1));
+                }
+                return false;
+            };
+            // Too late: a spike just after the click. Too early: one just before the landing.
+            if (limit(at + 12, at + 75, last + 1, false) && limit(at + 40, at + 420, first - 1, true)) {
+                auto sim = world(out);
+                bool fine = !works(sim, first - 1) && !works(sim, last + 1);
+                for (int i = first; i <= last; ++i) fine = fine && works(sim, i);
+                // Further away it has to stay impossible too.
+                for (int i = 2; fine && i < 14; ++i) fine = !works(sim, first - i) && !works(sim, last + i);
+                if (fine) return true;
+            }
+            out.resize(mark);
+            return false;
         }
 
         /// Slopes in the corners between blocks, where the player does not come.
@@ -770,31 +868,87 @@ namespace {
                 return best;
             };
             // Gravity portals on the way
-            std::vector<float> portals;
-            int turnAt = !swing && !s.dual && rng.chance(0.35f + m_style.portals) ? start + beats(3.f + rng.below(6)) : until;
+            std::vector<float> portals, orbs;
+            // Who turns upside down has to be able to turn back at the end.
+            bool const back = swing || on(part::GravityDown) || on(part::GravityFlip);
+            int turnAt = !swing && back && !s.dual && rng.chance(0.35f + m_style.portals) ? start + beats(3.f + rng.below(6)) : until;
             auto portal = [&](int id) {
                 float x = static_cast<float>(s.x) + hitbox(id).w / 2 + halfOf(s.mode, s.mini) + static_cast<float>(speed) * 0.5f;
                 out.push_back({id, x, std::round(static_cast<float>(s.y))});
                 portals.push_back(x);
                 open = world(out);
             };
+            // A pad on the floor to start with, where nobody can miss it
+            int const padAt = !s.flipped && s.ground && rng.chance(m_style.pads + 0.15f) ? nextTick(std::max(start, m_steps) + 60, 4) : 0;
+            if (padAt && tickStep(padAt) < landing - beats(4)) {
+                while (m_steps < tickStep(padAt) && s.ground) step(false);
+                int id = choose(rng, std::array {part::PadYellow, part::PadPink, part::PadRed, swing || !back ? 0 : part::PadBlue});
+                if (id) {
+                auto size = hitbox(id);
+                if (s.ground) {
+                    out.push_back({id, static_cast<float>(s.x + size.w / 2 + halfOf(s.mode, s.mini) + speed * 0.5), size.h / 2});
+                    open = world(out);
+                    for (int i = 0; i < 12; ++i) step(false);
+                }
+                }
+            }
+            // An orb: only when the path after it can stay in the middle
+            float const orbChance = std::min(0.45f, 0.06f + m_style.orbs * 0.5f);
+            auto orb = [&](int tick) {
+                if (s.down || s.ground || s.y < 45 || s.y > kFlyHeight - 45) return false;
+                for (int attempt = 0; attempt < 5; ++attempt) {
+                    int id = choose(rng, std::array {part::OrbYellow, part::OrbPink, part::OrbRed, part::OrbBlack, back ? part::OrbBlue : 0, back ? part::OrbGreen : 0,
+                        part::OrbDash, back ? part::OrbDashFlip : 0, back && m_hard >= 3 ? part::OrbSpider : 0});
+                    if (!id) return false;
+                    BuildObject o {id, static_cast<float>(s.x) + 4, static_cast<float>(s.y)};
+                    int next = tick + unit, hold = 9;
+                    if (id == part::OrbSpider && s.flipped) o.rot = 180;
+                    if (id == part::OrbDash || id == part::OrbDashFlip) {
+                        while (tickStep(next) - m_steps < 40) next += unit;
+                        hold = tickStep(next) - m_steps - 4;
+                        float angle = std::atan2(rng.range(low, high) - static_cast<float>(s.y), static_cast<float>(hold * speed)) * 180 / 3.14159265f;
+                        o.rot = -std::round(std::clamp(angle, -45.f, 45.f));
+                    }
+                    while (tickStep(next) - m_steps <= hold) next += unit;
+                    out.push_back(o);
+                    auto with = world(out);
+                    auto t = s;
+                    for (int i = 0, n = tickStep(next) - m_steps; i < n; ++i) with.step(t, i < hold);
+                    bool fine = !t.dead;
+                    float floor = id == part::OrbSpider ? 0.f : 24.f;
+                    for (int k = next; fine && k < next + 4 * unit; k += unit) {
+                        int at = tickStep(k), length = tickStep(k + unit) - at, h = holdSteps(plan(plan, t, k, deep).second, length);
+                        for (int i = 0; i < length; ++i) {
+                            empty.step(t, i < h);
+                            if (t.y < floor || t.y > kFlyHeight - floor) fine = false;
+                        }
+                    }
+                    if (!fine) { out.pop_back(); continue; }
+                    open = with;
+                    orbs.push_back(o.x);
+                    for (int n = tickStep(next) - m_steps, i = 0; i < n; ++i) step(i < hold);
+                    return true;
+                }
+                return false;
+            };
             while (m_steps < landing) {
                 int tick = nextTick(m_steps, unit);
                 while (m_steps < tickStep(tick)) step(false);
                 if (m_steps >= landing) break;
                 if (m_steps >= turnAt && m_steps < landing - beats(4) && s.y > low && s.y < high) {
-                    portal(rng.chance(0.4f) ? part::GravityFlip : s.flipped ? part::GravityDown : part::GravityUp);
+                    if (int id = turner(rng, s.flipped)) portal(id);
                     step(false);
                     turnAt = m_steps + beats(4.f + rng.below(5));
                     continue;
                 }
+                if (m_steps < landing - beats(2) && rng.chance(orbChance) && orb(tick)) continue;
                 int length = tickStep(tick + unit) - m_steps, hold = holdSteps(plan(plan, s, tick, deep).second, length);
                 for (int i = 0; i < length; ++i) step(i < hold);
             }
             // The last part leads back to the floor, through the next portal.
             if (s.flipped) {
                 if (swing) for (int i = 0; i < 10; ++i) step(true);
-                else portal(part::GravityDown);
+                else portal(on(part::GravityDown) ? part::GravityDown : part::GravityFlip);
             }
             for (int guard = 0; (m_steps < until || !s.ground) && guard < 3000; ++guard) step(false);
             m_cursor = static_cast<int>(std::ceil(s.x / kCell));
@@ -814,6 +968,7 @@ namespace {
                 if (lo > hi) return;
                 float space = clear;
                 for (float x : portals) if (x > from * kCell - 45 && x < to * kCell + 45) space = std::max(space, 52.f);
+                for (float x : orbs) if (x > from * kCell - 20 && x < to * kCell + 20) space = std::max(space, 34.f);
                 for (bool up : {false, true}) {
                     float room = up ? kFlyHeight - hi - space : lo - space;
                     int n = std::clamp(static_cast<int>(std::floor(room / kCell)), 0, rows);
@@ -843,7 +998,7 @@ namespace {
                 // Sometimes the part opens up, or closes
                 if (rng.chance(0.12f)) tunnel = !tunnel, c = std::max(c, to + 4);
             }
-            if (m_style.smooth) {
+            if (m_style.smooth && on(part::Slope)) {
                 smooth(out, rng, [&](int c, float height, bool top) {
                     auto [lo, hi] = range(c, c + 1);
                     if (lo > hi || c < first || c >= last) return 0.f;
@@ -914,10 +1069,10 @@ namespace {
                 int floor = low - room, ceiling = high + room;
                 if (loose && (c / 6) % 3 == 2) continue;
                 for (int row = 0; row < floor; ++row) put(out, part::Block, c, (row + 0.5f) * kCell);
-                if (floor >= 0 && !s.dual) put(out, part::Slope, c, (floor + 0.5f) * kCell, false, b < a);
+                if (floor >= 0 && !s.dual && on(part::Slope)) put(out, part::Slope, c, (floor + 0.5f) * kCell, false, b < a);
                 if (c < first + 3) continue;
                 for (int row = ceiling; row < rows; ++row) put(out, part::Block, c, (row + 0.5f) * kCell);
-                if (ceiling <= rows && !s.dual) put(out, part::Slope, c, (ceiling - 0.5f) * kCell, true, b > a);
+                if (ceiling <= rows && !s.dual && on(part::Slope)) put(out, part::Slope, c, (ceiling - 0.5f) * kCell, true, b > a);
             }
             commit(out);
         }
@@ -940,48 +1095,91 @@ namespace {
             int speed = m_state.speed;
             if (m_config.speedChanges) {
                 int total = 0;
-                for (int chance : m_tune.speeds) total += chance;
-                int pick = m_rng.below(total);
-                speed = 0;
-                while (pick >= m_tune.speeds[speed]) pick -= m_tune.speeds[speed++];
+                auto chances = m_tune.speeds;
+                for (int i = 0; i < 5; ++i) total += on(part::Speeds[i]) ? chances[i] : chances[i] = 0;
+                if (total) {
+                    int pick = m_rng.below(total);
+                    speed = 0;
+                    while (pick >= chances[speed]) pick -= chances[speed++];
+                } else for (int i = 0; i < 5; ++i) if (on(part::Speeds[i])) speed = i;  // only one this difficulty never takes
                 // Loud parts of the song are faster than quiet ones.
                 auto const& energy = m_config.beat.energy;
                 if (bar < static_cast<int>(energy.size())) {
                     float mean = 0;
                     for (float e : energy) mean += e / energy.size();
-                    if (energy[bar] > mean * 1.08f && speed == 4) speed = 0;
-                    if (energy[bar] < mean * 0.85f && speed > 0 && speed < 4) --speed;
+                    if (energy[bar] > mean * 1.08f && speed == 4 && on(part::Speeds[0])) speed = 0;
+                    if (energy[bar] < mean * 0.85f && speed > 0 && speed < 4 && on(part::Speeds[speed - 1])) --speed;
                 }
             }
-            bool const mini = next != Mode::Wave && m_rng.chance(0.12f + m_tune.special * 0.3f);
-            bool const dual = m_rng.chance(0.05f + m_tune.special * 0.3f);
+            bool const mini = next != Mode::Wave && on(part::Mini) && m_rng.chance(0.12f + m_tune.special * 0.3f);
+            bool const dual = next != Mode::Spider && on(part::Dual) && m_rng.chance(0.05f + m_tune.special * 0.3f);
+            bool const wasDual = m_state.dual;
             std::vector<int> portals;
-            if (m_state.dual) portals.push_back(part::DualEnd);
-            int speedAt = 99;
-            if (speed != m_state.speed) speedAt = static_cast<int>(portals.size()), portals.push_back(part::Speeds[speed]);
             if (mini != m_state.mini) portals.push_back(mini ? part::Mini : part::Normal);
-            if (m_rng.chance(m_mirrored ? 0.6f : 0.12f)) portals.push_back(std::exchange(m_mirrored, !m_mirrored) ? part::MirrorEnd : part::Mirror);
-            int const modePortal = part::Modes[static_cast<size_t>(next)];
-            if (next != current) portals.push_back(modePortal);
-            if (dual) portals.push_back(part::Dual);
-            if (portals.empty()) return next;
+            if (on(part::Mirror) && m_rng.chance(m_mirrored ? 0.6f : 0.12f)) portals.push_back(std::exchange(m_mirrored, !m_mirrored) ? part::MirrorEnd : part::Mirror);
+            // The last one; the speed is inside it, so nobody can have the one without the other.
+            portals.push_back(part::Modes[static_cast<size_t>(next)]);
+            bool const faster = speed != m_state.speed;
+            // Somebody can come out of these upside down with other clicks than the builder made.
+            bool const turns = (current == Mode::Ball || current == Mode::Spider || current == Mode::Swing) && on(part::GravityDown);
+            if (next == current && !faster && !dual && !wasDual && portals.size() == 1) return next;
 
-            // The last one is at the first beat of the next part.
             constexpr int apart = 3;
-            int const n = static_cast<int>(portals.size());
-            double after = speedAt < n ? (n - 1 - speedAt) * apart * kCell : 0;
-            double way = (barStep(bar) - m_steps - after / Simulator::stepX(speed)) * dx() + after + 32;
-            int last = static_cast<int>(std::lround((m_state.x + std::max(way, 120.0 + (n - 1) * apart * kCell)) / kCell - 0.5));
-            Objects out;
-            for (int i = 0; i < n; ++i) {
-                int c = last - (n - 1 - i) * apart;
-                put(out, portals[i], c, i == speedAt ? 30.f : 45.f);
-                // A wall above the portal, so it cannot be missed
-                if (portals[i] == modePortal && next != current) for (int k = c; k <= c + 1; ++k) for (int r = 3; r < 10; ++r) put(out, part::Block, k, (r + 0.5f) * kCell);
+            int const n = static_cast<int>(portals.size()), tail = dual ? apart : 0;
+            // Room to fall from the ceiling to the floor before the wall, and for two players to become one
+            std::vector<float> heights;  // from the floor to the ceiling
+            for (float y = 45, top = ceilingOf(current, false); y < top + 1; y += 75) heights.push_back(std::min(y, top - 30));
+            int fall = 0;
+            if (turns) {
+                Objects only;
+                for (float y : heights) only.push_back({part::GravityDown, 0, y});
+                Simulator sim(only);
+                auto wrong = m_state;
+                wrong.dual = wrong.down = false;
+                wrong.flipped = wrong.ground = true;
+                wrong.v = 0;
+                wrong.x = -60;
+                wrong.y = ceilingOf(current, false) - halfOf(current, wrong.mini);
+                for (int i = 0; i < 900 && (wrong.flipped || !wrong.ground); ++i) sim.step(wrong, false);
+                fall = static_cast<int>(std::ceil(wrong.x / kCell)) + 2;
             }
+            int const before = fall + (wasDual ? 4 : 0) + 2;
+            if (m_config.space < 0.05f) {
+                // Straight into the next form: everything in one place and from the floor to the ceiling
+                int const c = m_cursor + 1;
+                Objects out;
+                std::vector<float> all = heights;
+                for (float y = all.empty() ? 45 : all.back() + 75; y < 340; y += 75) all.push_back(y);
+                for (float y : all) {
+                    for (int id : portals) put(out, id, c, y);
+                    if (faster) put(out, part::Speeds[speed], c, y);
+                    if (turns) put(out, part::GravityDown, c, y);
+                }
+                if (wasDual) put(out, part::DualEnd, c, 45);
+                if (dual) put(out, part::Dual, c + 2, 45);
+                return pass(out, c + (dual ? 2 : 0), wasDual, next);
+            }
+            double way = (barStep(bar) - m_steps) * dx() + 32;
+            int last = static_cast<int>(std::lround((m_state.x + way) / kCell - 0.5));
+            last = std::max(last, m_cursor + before + (n - 1) * apart);
+            int const first = last - (n - 1) * apart;
+            Objects out;
+            if (wasDual) put(out, part::DualEnd, first - 4 - (turns ? fall : 0), 45);
+            // These do nothing for who is the right way up.
+            if (turns) for (float y : heights) put(out, part::GravityDown, first - fall, y);
+            for (int i = 0; i < n; ++i) put(out, portals[i], first + i * apart, 45);
+            if (faster) for (float y : {30.f, 62.f}) put(out, part::Speeds[speed], last, y);
+            if (dual) put(out, part::Dual, last + tail, 45);
+            // One wall above all of them, so none can be missed
+            for (int k = first - 1; k <= last + tail + 1; ++k) for (int r = 3; r < 10; ++r) put(out, part::Block, k, (r + 0.5f) * kCell);
+            return pass(out, last + tail, wasDual, next);
+        }
+
+        /// Puts the portals down and goes through them.
+        Mode pass(Objects const& out, int last, bool wasDual, Mode next) {
             m_state.dual = false;  // the portals are for both players, but stand there only once
             auto sim = world(out);
-            m_state.dual = portals[0] == part::DualEnd;
+            m_state.dual = wasDual;
             if (m_state.down) m_result.solution.push_back({static_cast<float>(m_state.x), false});
             auto& s = m_state;
             // Something that became smaller comes down first.
@@ -1027,11 +1225,15 @@ namespace {
 
     BuildResult buildEverything(BuildConfig const& config) {
         BuildResult result;
+        auto missing = [&](BuildResult const& r) { int n = 0; for (int i = 0; i < 3; ++i) n += config.perfect[i] - r.perfect[i]; return n; };
         for (uint64_t i = 0; i < 12; ++i) {
             auto next = config;
             next.seed = Rng(config.seed).fork(i).next();
-            result = Builder(next).run();
-            if (result.verified) break;
+            auto other = Builder(next).run();
+            if (!i || (other.verified && (!result.verified || missing(other) < missing(result)))) result = std::move(other);
+            // A few more tries when there was no place for all frame perfect clicks
+            if (result.verified && (!missing(result) || i >= 2)) break;
+            if (config.stopped()) break;
         }
         return result;
     }

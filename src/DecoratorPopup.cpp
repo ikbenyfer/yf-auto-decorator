@@ -454,10 +454,15 @@ namespace yfad {
             return toggler;
         };
         m_symmetry = toggle("Symmetry", 299, extraRow ? 162 : 147, &GenerationConfig::symmetry);
-        m_levelColors = toggle("Full sky", 399, extraRow ? 162 : 147, &GenerationConfig::levelColors);
+        bool const spikes = online::allowed(online::Feature::NewBuilder);
+        m_levelColors = toggle("Full sky", spikes ? 377 : 399, extraRow ? 162 : 147, &GenerationConfig::levelColors);
         m_symmetry->setID("symmetry");
         m_levelColors->setID("recolor");
 
+        if (spikes) {
+            m_spikes = toggle("Spikes", 448, extraRow ? 162 : 147, &GenerationConfig::spikes);
+            m_spikes->setID("spikes");
+        }
         if (noHitbox) {
             m_noHitbox = toggle("No hitbox", 299, 141, &GenerationConfig::noHitbox);
             m_noHitbox->setID("no-hitbox");
@@ -548,6 +553,7 @@ namespace yfad {
         m_symmetry->setToggled(c.symmetry);
         m_levelColors->setToggled(c.levelColors);
         if (m_noHitbox) m_noHitbox->setToggled(c.noHitbox);
+        if (m_spikes) m_spikes->setToggled(c.spikes);
         if (m_layer) m_layer->setString(std::to_string(c.editorLayer));
         if (m_backLayer) m_backLayer->setString(std::to_string(c.backgroundLayer));
         m_seed->setString(std::to_string(c.seed));
@@ -663,6 +669,7 @@ namespace yfad {
     GenerationConfig DecoratorPopup::usableConfig() {
         auto config = currentConfig();
         config.maxObjects = static_cast<int>(Mod::get()->getSettingValue<int64_t>("max-objects"));
+        config.spikes &= online::allowed(online::Feature::NewBuilder);
         config.noHitbox &= online::allowed(online::Feature::NoHitbox);
         config.onlyBackground &= online::allowed(online::Feature::OnlyBackground);
         if (!online::allowed(online::Feature::DecoLayer)) config.editorLayer = config.backgroundLayer = 0;

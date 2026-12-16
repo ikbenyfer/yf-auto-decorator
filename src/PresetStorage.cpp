@@ -64,6 +64,7 @@ namespace yfad {
             {"symmetry", c.symmetry},
             {"level-colors", c.levelColors},
             {"no-hitbox", c.noHitbox},
+            {"spikes", c.spikes},
             {"only-background", c.onlyBackground},
             {"editor-layer", c.editorLayer},
             {"background-layer", c.backgroundLayer},
@@ -96,6 +97,7 @@ namespace yfad {
         c.symmetry = json["symmetry"].asBool().unwrapOr(true);
         c.levelColors = json["level-colors"].asBool().unwrapOr(true);
         c.noHitbox = json["no-hitbox"].asBool().unwrapOr(false);
+        c.spikes = json["spikes"].asBool().unwrapOr(true);
         c.onlyBackground = json["only-background"].asBool().unwrapOr(false);
         c.editorLayer = std::clamp(static_cast<int>(json["editor-layer"].asInt().unwrapOr(0)), 0, 999);
         c.backgroundLayer = std::clamp(static_cast<int>(json["background-layer"].asInt().unwrapOr(c.editorLayer)), 0, 999);

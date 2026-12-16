@@ -74,6 +74,7 @@ class $modify(DecoratorEditorUI, EditorUI) {
         auto bar = m_createButtonBars ? typeinfo_cast<EditButtonBar*>(m_createButtonBars->firstObject()) : nullptr;
         if (!bar || !bar->m_buttonArray) return;
         for (auto const& kind : yfad::decoblock::kKinds) {
+            if (yfad::decoblock::isSpike(kind.id) && !yfad::online::allowed(yfad::online::Feature::NewBuilder)) continue;
             auto button = this->getCreateBtn(kind.id, 4);
             auto image = button ? button->getNormalImage() : nullptr;
             if (!image) continue;

@@ -229,16 +229,17 @@ namespace yfad {
     /// Tells whether an object shares a cell with one of the chosen Deco Blocks.
     template <class F>
     static auto below(std::vector<ObjInfo> const& objects, F&& chosen) {
-        std::set<std::pair<int, int>> marked;
+        std::set<std::tuple<int, int, bool>> marked;  // a Deco Spike is for spikes, all others are for blocks
         for (auto const& o : objects) {
             if (!chosen(o)) continue;
-            marked.insert({cellOf(o.x - o.w / 2 + 1), cellOf(o.y)});
-            marked.insert({cellOf(o.x + o.w / 2 - 1), cellOf(o.y)});
+            marked.insert({cellOf(o.x - o.w / 2 + 1), cellOf(o.y), o.kind == ObjKind::Hazard});
+            marked.insert({cellOf(o.x + o.w / 2 - 1), cellOf(o.y), o.kind == ObjKind::Hazard});
         }
         return [marked = std::move(marked)](ObjInfo const& o) {
-            if (marked.empty() || (o.kind != ObjKind::Solid && o.kind != ObjKind::Slope) || o.deco || o.dynamic || o.w > 1000 || o.h > 1000) return false;
+            bool const spike = o.kind == ObjKind::Hazard;
+            if (marked.empty() || (o.kind != ObjKind::Solid && o.kind != ObjKind::Slope && !spike) || o.deco || o.dynamic || o.w > 1000 || o.h > 1000) return false;
             for (int c = cellOf(o.x - o.w / 2 + 1); c <= cellOf(o.x + o.w / 2 - 1); ++c) {
-                for (int r = cellOf(o.y - o.h / 2 + 1); r <= cellOf(o.y + o.h / 2 - 1); ++r) if (marked.contains({c, r})) return true;
+                for (int r = cellOf(o.y - o.h / 2 + 1); r <= cellOf(o.y + o.h / 2 - 1); ++r) if (marked.contains({c, r, spike})) return true;
             }
             return false;
         };

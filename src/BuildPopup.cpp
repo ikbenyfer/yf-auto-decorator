@@ -4,7 +4,9 @@
 #include "EditorIntegration.hpp"
 #include "MusicSelector.hpp"
 #include "Online.hpp"
+#include "PartsPopup.hpp"
 #include <random>
+#include <thread>
 
 using namespace geode::prelude;
 
@@ -18,7 +20,9 @@ namespace yfad {
             BuildOptions o;
             auto mod = Mod::get();
             o.seconds = static_cast<int>(mod->getSavedValue<int64_t>("build-seconds", 60));
-            if (!ranges::contains(kLengths, o.seconds)) o.seconds = 60;
+            o.seconds = std::clamp(o.seconds, 10, 300);
+            o.space = std::clamp(static_cast<float>(mod->getSavedValue<double>("build-space", 1)), 0.f, 3.f);
+            for (int i = 0; i < 3; ++i) o.perfect[i] = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>(fmt::format("build-perfect-{}", 60 << i), 0)), 0, 99);
             auto modes = mod->getSavedValue<int64_t>("build-modes", (1 << kModeCount) - 1);
             for (int i = 0; i < kModeCount; ++i) o.modes[i] = modes >> i & 1;
             // Saved before the robot, spider and swing were there
@@ -26,10 +30,21 @@ namespace yfad {
             o.speedChanges = mod->getSavedValue<bool>("build-speeds", true);
             o.decorate = mod->getSavedValue<bool>("build-decorate", true);
             o.music = mod->getSavedValue<bool>("build-music", true);
+            for (auto const& id : utils::string::split(mod->getSavedValue<std::string>("build-off", ""), ",")) if (int n = std::atoi(id.c_str())) o.off.insert(n);
             o.songID = static_cast<int>(mod->getSavedValue<int64_t>("build-song", 0));
             return o;
         }();
         return options;
+    }
+
+    /// "1:30", "90" (seconds) or "2" (minutes); 5 minutes at most
+    static std::optional<int> readLength(std::string const& value) {
+        auto at = value.find(':');
+        int seconds = 0;
+        if (at != std::string::npos) seconds = std::atoi(value.substr(0, at).c_str()) * 60 + std::atoi(value.substr(at + 1).c_str());
+        else if (int n = std::atoi(value.c_str())) seconds = n <= 5 ? n * 60 : n;
+        if (seconds <= 0) return std::nullopt;
+        return std::clamp(seconds, 10, 300);
     }
 
     static void storeOptions() {
@@ -43,6 +58,11 @@ namespace yfad {
         mod->setSavedValue("build-speeds", o.speedChanges);
         mod->setSavedValue("build-decorate", o.decorate);
         mod->setSavedValue("build-music", o.music);
+        mod->setSavedValue<double>("build-space", o.space);
+        for (int i = 0; i < 3; ++i) mod->setSavedValue<int64_t>(fmt::format("build-perfect-{}", 60 << i), o.perfect[i]);
+        std::string off;
+        for (int id : o.off) off += fmt::format("{},", id);
+        mod->setSavedValue("build-off", off);
         mod->setSavedValue<int64_t>("build-song", o.songID);
     }
 
@@ -143,17 +163,71 @@ namespace yfad {
         toggle("Decorate", {140, options}, o.decorate, "decorate");
         toggle("Music", {216, options}, o.music, "music");
 
-        text(m_mainLayer, "Length", {330, 82 + up}, 0.35f, "bigFont.fnt", {0.5f, 0.5f});
-        m_length = text(m_mainLayer, "", {330, 60 + up}, 0.5f, "goldFont.fnt", {0.5f, 0.5f});
-        for (int dir : {-1, 1}) {
-            auto arrow = yfad::textures::frame("GJ_arrow_03_001.png");
-            arrow->setScale(0.55f);
-            arrow->setFlipX(dir > 0);
-            auto button = CCMenuItemSpriteExtra::create(arrow, this, menu_selector(BuildPopup::onLength));
-            button->setTag(dir);
-            button->setID(dir < 0 ? "shorter" : "longer");
-            button->setPosition({330.f + dir * 45, 60 + up});
-            m_buttonMenu->addChild(button);
+        if (everything) {
+            text(m_mainLayer, "Length", {272, 84 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            auto length = TextInput::create(62.f, "1:30", "chatFont.fnt");
+            length->setFilter("0123456789:");
+            length->setMaxCharCount(4);
+            length->setScale(0.75f);
+            length->setPosition({336, 84 + up});
+            length->setID("length");
+            length->setString(fmt::format("{}:{:02}", o.seconds / 60, o.seconds % 60));
+            length->setCallback([this](std::string const& value) {
+                if (auto seconds = readLength(value)) buildOptions().seconds = *seconds;
+                this->updateLength();
+            });
+            m_mainLayer->addChild(length);
+            m_length = text(m_mainLayer, "", {364, 84 + up}, 0.35f, "goldFont.fnt", {0, 0.5f});
+
+            text(m_mainLayer, "Space", {272, 64 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            auto percent = text(m_mainLayer, "", {400, 64 + up}, 0.28f, "bigFont.fnt", {1, 0.5f});
+            auto slider = SliderNode::create([percent](SliderNode*, float value) {
+                buildOptions().space = value / 100;
+                percent->setString(fmt::format("{:.0f}%", value).c_str());
+            });
+            slider->setMin(0);
+            slider->setMax(300);
+            slider->setSnapStep(10);
+            slider->setContentSize({56, 10});
+            slider->setAnchorPoint({0.5f, 0.5f});
+            slider->setPosition({338, 64 + up});
+            slider->setID("space");
+            slider->setValue(o.space * 100);
+            percent->setString(fmt::format("{:.0f}%", o.space * 100).c_str());
+            m_mainLayer->addChild(slider);
+
+            text(m_mainLayer, "Frame perfects at 60 / 120 / 240 FPS", {334, 47 + up}, 0.5f, "chatFont.fnt", {0.5f, 0.5f})->limitLabelWidth(128, 0.5f, 0.1f);
+            for (int i = 0; i < 3; ++i) {
+                auto input = TextInput::create(50.f, "0", "chatFont.fnt");
+                input->setCommonFilter(CommonFilter::Uint);
+                input->setMaxCharCount(2);
+                input->setScale(0.7f);
+                input->setPosition({292.f + i * 42, 34 + up});
+                input->setID(fmt::format("perfect-{}", 60 << i));
+                if (o.perfect[i]) input->setString(std::to_string(o.perfect[i]));
+                input->setCallback([i](std::string const& value) { buildOptions().perfect[i] = std::clamp(std::atoi(value.c_str()), 0, 99); });
+                m_mainLayer->addChild(input);
+            }
+
+            auto sprite = ButtonSprite::create("Orbs & Portals", "bigFont.fnt", "GJ_button_05.png", 0.6f);
+            sprite->setScale(0.42f);
+            auto parts = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onParts));
+            parts->setPosition({334, 13 + up});
+            parts->setID("parts");
+            m_buttonMenu->addChild(parts);
+        } else {
+            text(m_mainLayer, "Length", {330, 82 + up}, 0.35f, "bigFont.fnt", {0.5f, 0.5f});
+            m_length = text(m_mainLayer, "", {330, 60 + up}, 0.5f, "goldFont.fnt", {0.5f, 0.5f});
+            for (int dir : {-1, 1}) {
+                auto arrow = yfad::textures::frame("GJ_arrow_03_001.png");
+                arrow->setScale(0.55f);
+                arrow->setFlipX(dir > 0);
+                auto button = CCMenuItemSpriteExtra::create(arrow, this, menu_selector(BuildPopup::onLength));
+                button->setTag(dir);
+                button->setID(dir < 0 ? "shorter" : "longer");
+                button->setPosition({330.f + dir * 45, 60 + up});
+                m_buttonMenu->addChild(button);
+            }
         }
         this->updateLength();
         if (chooseSong) {
@@ -215,7 +289,7 @@ namespace yfad {
         m_difficulty = difficulty;
         int id = online::allowed(online::Feature::SongId) ? buildOptions().songID : 0;
         if (id > 0 && !MusicDownloadManager::sharedState()->isSongDownloaded(id)) return this->getSong(id);
-        this->setStatus(fmt::format("Building and testing a level ({})...", kDifficultyNames[static_cast<size_t>(difficulty)]));
+        this->setStatus(fmt::format("Building and testing a level ({})... Remove Level stops it.", kDifficultyNames[static_cast<size_t>(difficulty)]));
         // The text has to be drawn first.
         this->scheduleOnce(schedule_selector(BuildPopup::run), 0.05f);
     }
@@ -264,6 +338,7 @@ namespace yfad {
     }
 
     void BuildPopup::onExit() {
+        if (m_stop) *m_stop = true;
         m_waiting = 0;
         MusicDownloadManager::sharedState()->removeMusicDownloadDelegate(this);
         Popup::onExit();
@@ -277,6 +352,7 @@ namespace yfad {
         config.difficulty = m_difficulty;
         config.modes = o.modes;
         config.speedChanges = o.speedChanges;
+        config.off = o.off;
         // The song comes first, because the level is built on its beat. A song the user picked stays.
         auto level = m_editor->m_level;
         int oldTrack = level->m_audioTrack, oldSong = level->m_songID;
@@ -296,25 +372,78 @@ namespace yfad {
             config.modes[static_cast<size_t>(Mode::Cube)] = true;
             for (auto mode : {Mode::Robot, Mode::Spider, Mode::Swing}) config.modes[static_cast<size_t>(mode)] = false;
         }
-        auto result = editor::buildLevel(m_editor, config);
+        else {
+            config.space = o.space;
+            config.perfect = o.perfect;
+        }
+        m_oldTrack = oldTrack;
+        m_oldSong = oldSong;
+        m_songName = song;
+        auto ready = editor::checkLevel(m_editor, config);
+        if (ready.isErr()) return this->place(ready, {});
+        // A long level takes a while, so the game goes on in the meantime.
+        m_stop = std::make_shared<std::atomic<bool>>(false);
+        auto work = std::move(ready).unwrap();
+        work.stop = m_stop;
+        this->retain();
+        std::thread([this, work = std::move(work)]() mutable {
+            auto level = LevelBuilder::build(work);
+            queueInMainThread([this, work = std::move(work), level = std::move(level)]() mutable {
+                if (!work.stopped() && this->isRunning()) this->place(Ok(std::move(work)), std::move(level));
+                this->release();
+            });
+        }).detach();
+    }
+
+    void BuildPopup::place(Result<BuildConfig> const& ready, BuildResult built) {
+        auto const& o = buildOptions();
+        auto level = m_editor->m_level;
         m_busy = false;
+        m_stop = nullptr;
+        Result<BuildResult> result = ready.isErr() ? Result<BuildResult>(Err(ready.unwrapErr())) : editor::placeLevel(m_editor, ready.unwrap(), std::move(built));
         if (result.isErr()) {
-            level->m_audioTrack = oldTrack;
-            level->m_songID = oldSong;
+            level->m_audioTrack = m_oldTrack;
+            level->m_songID = m_oldSong;
             return this->setStatus(result.unwrapErr(), {255, 190, 90});
         }
+        auto const& config = ready.unwrap();
+        auto song = m_songName;
+        bool musicAllowed = o.music && online::allowed(online::Feature::AutoMusic);
+        int ownSong = online::allowed(online::Feature::SongId) ? o.songID : 0;
         if (config.beat.found()) song = fmt::format("{} ({:.0f} BPM, clicks on the beat)", song.empty() ? "your song" : song, config.beat.bpm());
         else if (ownSong > 0) song += ", but it has no steady beat to follow";
         else if (musicAllowed && online::allowed(online::Feature::BeatSync)) song = song.empty() ? "your song, but its beat was not found (is it downloaded?)" : song;
-        Notification::create(fmt::format("{} level built", kDifficultyNames[static_cast<size_t>(m_difficulty)]), NotificationIcon::Success)->show();
+        auto message = fmt::format("{} level built", kDifficultyNames[static_cast<size_t>(m_difficulty)]);
+        if (auto const& made = result.unwrap().perfect; config.perfect != std::array<int, 3> {}) {
+            message += fmt::format("\nFrame perfects: {} at 60, {} at 120, {} at 240 FPS", made[0], made[1], made[2]);
+            if (made != config.perfect) message += "\n(there was no room for more)";
+        }
+        Notification::create(message, NotificationIcon::Success, 4.f)->show();
         Ref<BuildPopup> keep(this);
         auto done = std::move(m_done);
         this->onClose(nullptr);
         if (done) done(o.decorate, song);
     }
 
+    /// Gives up the level that is being built or the song that is being downloaded.
+    void BuildPopup::stop() {
+        if (!m_busy) return;
+        if (m_stop) {
+            *m_stop = true;
+            m_stop = nullptr;
+            m_editor->m_level->m_audioTrack = m_oldTrack;
+            m_editor->m_level->m_songID = m_oldSong;
+        }
+        m_waiting = 0;
+        this->unscheduleAllSelectors();
+        m_busy = false;
+        this->setStatus("Stopped.", {255, 190, 90});
+    }
+
+    void BuildPopup::onParts(CCObject*) { if (!m_busy) PartsPopup::open(); }
+
     void BuildPopup::onRemove(CCObject*) {
-        if (m_busy) return;
+        this->stop();
         auto count = editor::findBuilt(m_editor).size();
         if (!count) return this->setStatus("There is no built level here.", {255, 190, 90});
         createQuickPopup("Remove Level", fmt::format("Remove the <cy>{}</c> blocks, spikes and portals that were built, and their decoration?\nYour own objects stay.", count), "Cancel", "Remove",

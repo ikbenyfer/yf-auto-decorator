@@ -18,5 +18,6 @@ struct BotResult { std::vector<BotStep> steps; bool died = false, completed = fa
 void botPlay(std::vector<BotRun> runs, std::function<void(size_t, BotResult const&)> done, std::function<void()> finished);
 void devPhysics();
 void devElements();
+void devOrbs();
 void devBuiltLevels();
 void devBuildTest();

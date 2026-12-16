@@ -496,7 +496,7 @@ namespace {
     }
 
     std::string feedbackUrl(std::string const& kind, std::string const& text) {
-        auto body = fmt::format("{}\n\n(Version {}, rank {})", text, Mod::get()->getVersion().toVString(), rankName(rank()));
+        auto body = fmt::format("{}\n\n(Version {}, rank {}, player {})", text, Mod::get()->getVersion().toVString(), rankName(rank()), playerName().empty() ? "-" : playerName());
         return fmt::format("https://github.com/{}/issues/new?title={}&body={}", kRepo, urlText(kind + ": " + text.substr(0, 60)), urlText(body));
     }
 
@@ -507,9 +507,19 @@ namespace {
             std::vector<Feedback> out;
             for (auto const& v : *json) {
                 if (v.contains("pull_request")) continue;
-                out.push_back({static_cast<int>(v["number"].asInt().unwrapOr(0)), plain(v["title"].asString().unwrapOr(""), 80), plain(v["body"].asString().unwrapOr(""), 500),
-                    plain(v["user"]["login"].asString().unwrapOr(""), 40), v["created_at"].asString().unwrapOr("").substr(0, 10)});
+                auto body = v["body"].asString().unwrapOr("");
+                auto author = v["user"]["login"].asString().unwrapOr("");
+                auto rank = Rank::Player;
+                // The last line is from the mod
+                if (auto at = body.rfind("(Version "); at != std::string::npos) {
+                    auto line = body.substr(at, body.find(')', at) - at);
+                    for (auto r : {Rank::Beta, Rank::Dev}) if (line.find(fmt::format("rank {}", rankName(r))) != std::string::npos) rank = r;
+                    if (auto name = line.find(", player "); name != std::string::npos && line.substr(name + 9) != "-") author = line.substr(name + 9);
+                }
+                out.push_back({static_cast<int>(v["number"].asInt().unwrapOr(0)), plain(v["title"].asString().unwrapOr(""), 80), plain(body, 500),
+                    plain(author, 40), v["created_at"].asString().unwrapOr("").substr(0, 10), rank});
             }
+            std::stable_sort(out.begin(), out.end(), [](auto const& a, auto const& b) { return (a.rank == Rank::Beta) > (b.rank == Rank::Beta); });
             done(Ok(std::move(out)));
         });
     }

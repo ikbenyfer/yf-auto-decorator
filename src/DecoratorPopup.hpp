@@ -59,6 +59,7 @@ namespace yfad {
         geode::Toggler* m_symmetry = nullptr;
         geode::Toggler* m_levelColors = nullptr;
         geode::Toggler* m_noHitbox = nullptr;
+        geode::Toggler* m_spikes = nullptr;
         geode::TextInput* m_layer = nullptr;
         geode::TextInput* m_backLayer = nullptr;
         geode::TextInput* m_seed = nullptr;

@@ -86,3 +86,5 @@ def shape(width, height, corners, name):
 shape(120, 120, [(0, 120), (120, 120), (120, 0)], "deco-slope")
 shape(240, 120, [(0, 120), (240, 120), (240, 0)], "deco-slope-wide")
 shape(120, 54, [(0, 0), (120, 0), (120, 54), (0, 54)], "deco-half")
+shape(120, 120, [(0, 120), (120, 120), (60, 0)], "deco-spike")
+shape(120, 54, [(0, 54), (120, 54), (60, 0)], "deco-spike-half")

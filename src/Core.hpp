@@ -53,6 +53,7 @@ namespace yfad {
         bool deco = false;        // a Deco Block: decoration belongs here
         int decoStyle = -1;       // style of this Deco Block, or the one of the menu
         bool modePortal = false;  // starts a new gameplay section
+        float px = 0, py = 0;     // position of a spike; its hitbox is smaller than what is drawn
     };
 
     /// One object the generator wants to add.
