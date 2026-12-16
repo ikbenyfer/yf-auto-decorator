@@ -12,6 +12,7 @@ using namespace geode::prelude;
 
 void devSelfTest();
 void devOnlineTest();
+void devDecoTest();
 void devScreenshot(std::string const& name);
 std::string devOut() { auto v = std::getenv("YFAD_OUT"); return v ? v : "."; }
 
@@ -137,6 +138,7 @@ class $modify(MenuLayer) {
             if (env("YFAD_DEV") == "test") { devSelfTest(); return true; }
             if (env("YFAD_DEV") == "phys") { devPhysics(); return true; }
             if (env("YFAD_DEV") == "online" || env("YFAD_DEV") == "update") { devOnlineTest(); return true; }
+            if (env("YFAD_DEV") == "deco") { devDecoTest(); return true; }
             if (env("YFAD_DEV") == "build") { devBuildTest(); return true; }
             if (env("YFAD_DEV") == "bot") { devBuiltLevels(); return true; }
             CCScheduler::get()->scheduleSelector(schedule_selector(Driver::openEditor), Driver::get(), 2.f, 0, 0.f, false);

@@ -16,6 +16,8 @@ namespace yfad {
         static DecoratorPopup* open(LevelEditorLayer* layer);
         /// Generates right away, used by the bar below a preview.
         void generate(bool newSeed);
+        /// The settings without the features this rank does not have
+        static GenerationConfig usableConfig();
 
     protected:
         bool init(LevelEditorLayer* layer);
@@ -42,6 +44,8 @@ namespace yfad {
         void onPreview(cocos2d::CCObject* sender);
         void onGenerate(cocos2d::CCObject* sender);
         void onRegenerate(cocos2d::CCObject* sender);
+        void onOnlyBackground(cocos2d::CCObject* sender);
+        void onDecoStyle(cocos2d::CCObject* sender);
         void onUndo(cocos2d::CCObject* sender);
         void onRemove(cocos2d::CCObject* sender);
         void onSavePreset(cocos2d::CCObject* sender);
@@ -54,6 +58,8 @@ namespace yfad {
         std::vector<std::pair<geode::SliderNode*, float GenerationConfig::*>> m_sliders;
         geode::Toggler* m_symmetry = nullptr;
         geode::Toggler* m_levelColors = nullptr;
+        geode::Toggler* m_noHitbox = nullptr;
+        geode::TextInput* m_layer = nullptr;
         geode::TextInput* m_seed = nullptr;
         cocos2d::CCLabelBMFont* m_styleName = nullptr;
         cocos2d::CCLabelBMFont* m_styleInfo = nullptr;

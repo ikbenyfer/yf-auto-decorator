@@ -1,4 +1,5 @@
 #include "LevelAnalyzer.hpp"
+#include <set>
 
 namespace yfad {
     static int cellOf(float v) { return static_cast<int>(std::floor(v / kCell)); }
@@ -223,5 +224,38 @@ namespace yfad {
         findOpenSpace(a);
         findSections(a, std::move(portals));
         return a;
+    }
+
+    /// Tells whether an object shares a cell with one of the chosen Deco Blocks.
+    template <class F>
+    static auto below(std::vector<ObjInfo> const& objects, F&& chosen) {
+        std::set<std::pair<int, int>> marked;
+        for (auto const& o : objects) {
+            if (!chosen(o)) continue;
+            marked.insert({cellOf(o.x - o.w / 2 + 1), cellOf(o.y)});
+            marked.insert({cellOf(o.x + o.w / 2 - 1), cellOf(o.y)});
+        }
+        return [marked = std::move(marked)](ObjInfo const& o) {
+            if (marked.empty() || (o.kind != ObjKind::Solid && o.kind != ObjKind::Slope) || o.deco || o.dynamic || o.w > 1000 || o.h > 1000) return false;
+            for (int c = cellOf(o.x - o.w / 2 + 1); c <= cellOf(o.x + o.w / 2 - 1); ++c) {
+                for (int r = cellOf(o.y - o.h / 2 + 1); r <= cellOf(o.y + o.h / 2 - 1); ++r) if (marked.contains({c, r})) return true;
+            }
+            return false;
+        };
+    }
+
+    Analysis LevelAnalyzer::analyzeDecoBlocks(std::vector<ObjInfo> objects, int style) {
+        auto chosen = [style](ObjInfo const& o) { return o.deco && o.decoStyle == style; };
+        // A Deco Block on top of a block decorates that block. All others only take up space.
+        std::erase_if(objects, below(objects, chosen));
+        for (auto& o : objects) if (!chosen(o)) o.hidden = true;
+        return analyze(objects);
+    }
+
+    Analysis LevelAnalyzer::analyzeUnstyled(std::vector<ObjInfo> objects) {
+        auto styled = [](ObjInfo const& o) { return o.deco && o.decoStyle >= 0; };
+        auto covered = below(objects, styled);
+        for (auto& o : objects) if (styled(o) || covered(o)) o.hidden = true;
+        return analyze(objects);
     }
 }

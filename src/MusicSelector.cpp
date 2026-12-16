@@ -142,6 +142,12 @@ namespace {
         return map;
     }
 
+    std::string titleOf(int songID) {
+        auto info = MusicDownloadManager::sharedState()->getSongInfoObject(songID);
+        std::string name = info ? std::string(info->m_songName) : "";
+        return name.empty() ? fmt::format("song {}", songID) : name;
+    }
+
     std::string apply(GJGameLevel* level, int style, float energy) {
         int track = pick(style, energy, hasCustomSong(level) ? -1 : level->m_audioTrack);
         level->m_songID = 0;

@@ -1,4 +1,5 @@
 #include "PreviewSystem.hpp"
+#include "Textures.hpp"
 #include "EditorIntegration.hpp"
 
 using namespace geode::prelude;
@@ -56,8 +57,7 @@ namespace yfad {
 
     size_t PreviewSystem::show(LevelEditorLayer* layer, GenerationConfig const& config) {
         clear();
-        auto analysis = LevelAnalyzer::analyze(editor::readLevel(layer));
-        auto result = DecorationGenerator::generate(analysis, config);
+        auto result = DecorationGenerator::generate(editor::readLevel(layer, config.noHitbox), config);
         if (result.objects.empty()) return 0;
 
         std::map<int8_t, CCNode*> layers;
@@ -76,8 +76,8 @@ namespace yfad {
         std::unordered_map<int, Look> looks;
 
         auto add = [&](Placement const& o, CCSpriteFrame* frame, Role role, int order) {
-            if (!frame || !frame->getTexture()) return;
-            auto look = roleLook(config.palette, role);
+            if (!frame || frame->isUsingFallback() || !frame->getTexture()) return;
+            auto look = roleLook(o.style < 0 ? config.palette : builtinStyles()[o.style].palette, role);
             bool blending = look.blending;
             auto& batch = batches[{o.zLayer, blending, frame->getTexture()}];
             if (!batch) {

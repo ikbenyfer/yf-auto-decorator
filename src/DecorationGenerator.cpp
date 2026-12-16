@@ -1,13 +1,15 @@
 #include "DecorationGenerator.hpp"
 #include "Interiors.hpp"
 #include "Scenes.hpp"
+#include <set>
 
 namespace yfad {
 namespace {
     constexpr int kNone = INT32_MIN;
 
     class Builder : Canvas {
-        Analysis const& a;
+        Analysis const& a;      // what is decorated
+        Analysis const& whole;  // what the background is made for
         GenerationConfig const& cfg;
         StyleDef const& style;
         Rng root;
@@ -16,8 +18,8 @@ namespace {
         float density, detail, glow, background, randomness;
 
     public:
-        Builder(Analysis const& analysis, GenerationConfig const& config)
-            : a(analysis), cfg(config), style(config.styleDef()), root(config.seed), used(analysis.grid.size(), 0) {
+        Builder(Analysis const& analysis, Analysis const& level, GenerationConfig const& config)
+            : a(analysis), whole(level), cfg(config), style(config.styleDef()), root(config.seed), used(analysis.grid.size(), 0) {
             auto pct = [](float v) { return std::clamp(v, 0.f, 100.f) / 100.f; };
             density = pct(cfg.density);
             detail = pct(cfg.detail);
@@ -31,10 +33,12 @@ namespace {
             structures();
             platforms();
             slopes();
-            groundSurface();
-            gameplayHighlights();
-            if (background > 0.01f) drawScenes(*this, a, cfg, root.fork(0xBAC));
-            floating();
+            if (!cfg.onlyBackground) {
+                groundSurface();
+                gameplayHighlights();
+            }
+            if (background > 0.01f) drawScenes(*this, whole, cfg, root.fork(0xBAC));
+            if (!cfg.onlyBackground) floating();
             splitLarge();
             return std::move(out);
         }
@@ -210,7 +214,7 @@ namespace {
 
         /// Pillars, chains or light behind floating structures. They explain why a block is where it is.
         void supports(Structure const& s, Rng rng) {
-            if (style.support == Support::None || density < 0.1f || s.width() < 2) return;
+            if (cfg.onlyBackground || style.support == Support::None || density < 0.1f || s.width() < 2) return;
             int c0 = kNone, c1 = kNone;
             for (int c = s.c0; c <= s.c1; ++c) if (a.solid(c, s.r0) && paintable(c, s.r0)) { if (c0 == kNone) c0 = c; c1 = c; }
             if (c0 == kNone) return;
@@ -737,13 +741,42 @@ namespace {
     }
 }
 
-    GenerationResult DecorationGenerator::generate(Analysis const& analysis, GenerationConfig const& config) {
+    static GenerationResult finish(std::vector<Placement> objects, GenerationConfig const& config) {
         GenerationResult result;
-        result.objects = Builder(analysis, config).run();
+        result.objects = std::move(objects);
         std::erase_if(result.objects, [](Placement const& o) {
             return !std::isfinite(o.x) || !std::isfinite(o.y) || std::abs(o.sx) < 0.005f || std::abs(o.sy) < 0.005f;
         });
         result.dropped = applyLimit(result.objects, static_cast<size_t>(std::max(0, config.maxObjects)));
         return result;
+    }
+
+    GenerationResult DecorationGenerator::generate(Analysis const& analysis, GenerationConfig const& config) {
+        return finish(Builder(analysis, analysis, config).run(), config);
+    }
+
+    GenerationResult DecorationGenerator::generate(std::vector<ObjInfo> const& objects, GenerationConfig const& config) {
+        auto level = LevelAnalyzer::analyze(objects);
+        auto main = config.onlyBackground ? LevelAnalyzer::analyzeDecoBlocks(objects) : LevelAnalyzer::analyzeUnstyled(objects);
+        auto all = Builder(main, level, config).run();
+
+        // Deco Blocks with a style of their own
+        std::set<int> styles;
+        for (auto const& o : objects) if (o.deco && o.decoStyle >= 0 && o.decoStyle < kBuiltinStyles) styles.insert(o.decoStyle);
+        for (int style : styles) {
+            auto own = config;
+            auto fresh = GenerationConfig::forStyle(style);
+            own.style = style;
+            own.palette = fresh.palette;
+            own.disabledObjects.clear();
+            own.onlyBackground = true;
+            own.background = 0;
+            auto marked = LevelAnalyzer::analyzeDecoBlocks(objects, style);
+            for (auto o : Builder(marked, level, own).run()) {
+                o.style = static_cast<int8_t>(style);
+                all.push_back(o);
+            }
+        }
+        return finish(std::move(all), config);
     }
 }

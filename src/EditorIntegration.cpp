@@ -1,5 +1,6 @@
 #include "EditorIntegration.hpp"
 #include "BackupManager.hpp"
+#include "DecoBlock.hpp"
 #include "PreviewSystem.hpp"
 
 using namespace geode::prelude;
@@ -89,6 +90,17 @@ namespace {
         }
     }
 
+    /// Blocks that look solid but cannot be touched
+    bool isLooseBlock(GameObject* object) {
+        static std::unordered_set<int> const squares {
+#include "BlockIds.inc"
+        };
+        // Switching the hitbox off turns a block into decoration; the game remembers what it was.
+        auto was = object->m_savedObjectType;
+        for (auto type : {GameObjectType::Solid, GameObjectType::Slope}) if (object->m_objectType == type || was == type) return true;
+        return object->m_objectID == 693 || object->m_objectID == 694 || squares.contains(object->m_objectID);
+    }
+
     bool startsSection(GameObject* object) {
         switch (object->m_objectType) {
             case GameObjectType::ShipPortal: case GameObjectType::CubePortal: case GameObjectType::BallPortal:
@@ -146,7 +158,7 @@ namespace {
         return out;
     }
 
-    std::vector<ObjInfo> editor::readLevel(LevelEditorLayer* layer) {
+    std::vector<ObjInfo> editor::readLevel(LevelEditorLayer* layer, bool noHitbox) {
         Usage usage(layer);
         std::vector<ObjInfo> out;
         out.reserve(layer->m_objects->count());
@@ -160,6 +172,12 @@ namespace {
             o.flipY = object->isFlipY();
             o.hidden = object->m_isHide;
             o.modePortal = startsSection(object);
+            o.deco = decoblock::is(object);
+            if (o.deco) {
+                o.hidden = false;  // only hidden while playing
+                o.decoStyle = decoblock::styleOf(object);
+            }
+            bool loose = o.deco || (noHitbox && o.kind == ObjKind::Decoration && isLooseBlock(object));
             auto size = object->getContentSize();
             o.rawW = size.width * std::abs(object->getScaleX());
             o.rawH = size.height * std::abs(object->getScaleY());
@@ -181,6 +199,10 @@ namespace {
                 o.h = rect.size.height;
             }
 
+            if (loose) {
+                bool slope = object->m_objectID == 693 || object->m_objectID == 694 || object->m_objectType == GameObjectType::Slope || object->m_savedObjectType == GameObjectType::Slope;
+                o.kind = slope ? ObjKind::Slope : ObjKind::Solid;
+            }
             o.dynamic = object->m_objectType == GameObjectType::Breakable;
             for (int i = 0; object->m_groups && i < object->m_groupCount && !o.dynamic; ++i) {
                 o.dynamic = usage.triggerGroups.contains((*object->m_groups)[i]);
@@ -349,8 +371,8 @@ namespace {
             return false;
         }
 
-        auto analysis = LevelAnalyzer::analyze(editor::readLevel(m_layer));
-        if (analysis.empty()) {
+        auto objects = editor::readLevel(m_layer, m_config.noHitbox);
+        if (LevelAnalyzer::analyze(objects).empty()) {
             m_result.error = "This level has no blocks or spikes yet. Use Build Level to make one.";
             return false;
         }
@@ -380,6 +402,11 @@ namespace {
             return false;
         }
 
+        std::set<int> styles;
+        for (auto const& o : objects) if (o.decoStyle >= 0) styles.insert(o.decoStyle);
+        m_styles.assign(styles.begin(), styles.end());
+        m_channels.assign(kRoleCount * (1 + m_styles.size()), 0);
+
         // Channels of an older generation are reused, so repeated generating does not fill the level up.
         std::vector<int> candidates = s_session.channels;
         for (auto object : old) {
@@ -403,7 +430,11 @@ namespace {
             return false;
         }
 
-        auto generated = DecorationGenerator::generate(analysis, m_config);
+        auto generated = DecorationGenerator::generate(objects, m_config);
+        if (generated.objects.empty()) {
+            m_result.error = "There is nothing to place. Turn Background up" + std::string(m_config.onlyBackground ? " or place Deco Blocks first." : " or Density up.");
+            return false;
+        }
         m_queue = std::move(generated.objects);
         m_result.dropped = generated.dropped;
 
@@ -414,8 +445,9 @@ namespace {
         s_session.channels.assign(m_channels.begin(), m_channels.end());
         m_result.replaced = removeObjects(m_layer, old);
 
-        for (int i = 0; i < kRoleCount; ++i) {
-            auto look = roleLook(m_config.palette, static_cast<Role>(i));
+        for (int i = 0; i < static_cast<int>(m_channels.size()); ++i) {
+            auto const& palette = i < kRoleCount ? m_config.palette : builtinStyles()[m_styles[i / kRoleCount - 1]].palette;
+            auto look = roleLook(palette, static_cast<Role>(i % kRoleCount));
             setChannel(m_layer, m_channels[i], toCC(look.color), look.opacity, look.blending);
         }
         if (m_config.levelColors) {
@@ -438,7 +470,8 @@ namespace {
 
     /// Writes an object in the game's own save format, which the editor also uses for copy and paste.
     std::string GenerationJob::serialize(Placement const& o) const {
-        auto channel = [&](Role role) { return role == Role::Sky ? 1000 : m_channels[static_cast<size_t>(role)]; };
+        size_t first = o.style < 0 ? 0 : kRoleCount * (1 + (std::find(m_styles.begin(), m_styles.end(), o.style) - m_styles.begin()));
+        auto channel = [&](Role role) { return role == Role::Sky ? 1000 : m_channels.at(first + static_cast<size_t>(role)); };
         float rot = std::fmod(o.rot, 360.f);
         auto s = fmt::format("1,{},2,{:.2f},3,{:.2f},21,{},24,{},25,{},57,{}.{},121,1",
             o.id, o.x, o.y, channel(o.base), static_cast<int>(o.zLayer), o.zOrder, m_group, m_group + 1);
@@ -448,6 +481,7 @@ namespace {
         if (o.flipY) s += ",5,1";
         if (o.sx != 1.f || o.sy != 1.f) s += fmt::format(",128,{:.4f},129,{:.4f}", o.sx, o.sy);
         if (o.highDetail) s += ",103,1";
+        if (m_config.editorLayer > 0) s += fmt::format(",20,{}", m_config.editorLayer);
         if (o.zLayer <= ZB3) s += ",64,1,67,1";  // the background does not fade in at the screen edge
         return s + ";";
     }

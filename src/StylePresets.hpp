@@ -64,6 +64,9 @@ namespace yfad {
         bool symmetry = true;
         bool levelColors = true;    // draw a full sky and recolour the level's background and ground
         uint64_t seed = 1;
+        bool noHitbox = false;        // blocks without a hitbox are decorated like real ones
+        bool onlyBackground = false;  // the background, and decoration on Deco Blocks
+        int editorLayer = 0;          // layer of the editor that the decoration is put on
         int maxObjects = 20000;
 
         static GenerationConfig forStyle(int style);

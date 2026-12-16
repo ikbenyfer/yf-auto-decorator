@@ -19,6 +19,12 @@ namespace {
         {"build-level", "Build Level", Rank::Player},
         {"auto-music", "Auto Music", Rank::Player},
         {"beat-sync", "Clicks on the beat", Rank::Player},
+        // Without a rank: beta playtesters first
+        {"deco-block", "Deco Block", std::nullopt},
+        {"only-background", "Only Background", std::nullopt},
+        {"no-hitbox", "Blocks without hitbox", std::nullopt},
+        {"deco-layer", "Choose the layer", std::nullopt},
+        {"song-id", "Build on a song ID", std::nullopt},
     }};
 
     struct State {
@@ -243,6 +249,9 @@ namespace {
     std::vector<Key> const& keys() { return state().keys; }
 
     Rank rank() {
+#ifdef YFAD_DEVTOOLS
+        if (auto text = std::getenv("YFAD_RANK")) return rankFrom(text).value_or(Rank::Player);
+#endif
         // The account is known a little later than the mod is loaded.
         updateRank();
         return state().rank;

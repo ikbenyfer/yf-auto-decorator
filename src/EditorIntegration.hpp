@@ -10,7 +10,8 @@ namespace yfad {
         constexpr float kGroundY = 90.f;
 
         /// Existing generated objects are skipped, as if they were not there.
-        std::vector<ObjInfo> readLevel(LevelEditorLayer* layer);
+        /// With noHitbox, square blocks without a hitbox count as real ones. Deco Blocks always do.
+        std::vector<ObjInfo> readLevel(LevelEditorLayer* layer, bool noHitbox = false);
         std::vector<GameObject*> findGenerated(LevelEditorLayer* layer);
         bool isGenerated(GameObject* object);
 
@@ -62,7 +63,8 @@ namespace yfad {
         std::vector<Placement> m_queue;
         size_t m_next = 0;
         geode::Ref<cocos2d::CCArray> m_created;
-        std::array<int, kRoleCount> m_channels {};
+        std::vector<int> m_channels;      // for every role, first of the menu and then of m_styles
+        std::vector<int> m_styles;        // styles of Deco Blocks
         int m_group = 0;
         bool m_prepared = false, m_finished = false;
         JobResult m_result;

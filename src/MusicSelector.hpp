@@ -18,6 +18,9 @@ namespace yfad::music {
     BeatMap beatOf(LevelEditorLayer* layer);
     BeatMap beatOf(GJGameLevel* level, float songOffset);
 
+    /// Name of a song with this id, as far as the game knows it
+    std::string titleOf(int songID);
+
     /// Sets the song of the level and returns its title.
     std::string apply(GJGameLevel* level, int style, float energy);
 }

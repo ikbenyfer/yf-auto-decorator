@@ -68,5 +68,9 @@ namespace yfad {
     class LevelAnalyzer {
     public:
         static Analysis analyze(std::vector<ObjInfo> const& objects);
+        /// The same level and size, but only the Deco Blocks with this style are there to decorate.
+        static Analysis analyzeDecoBlocks(std::vector<ObjInfo> objects, int style = -1);
+        /// Everything but the Deco Blocks with a style of their own, and what is below them.
+        static Analysis analyzeUnstyled(std::vector<ObjInfo> objects);
     };
 }

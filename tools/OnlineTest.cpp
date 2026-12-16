@@ -88,6 +88,7 @@ namespace {
                 [this] { check(rank() == Rank::Player, "the rank is gone"); setFeature(Feature::AutoMusic, Rank::Player, expect(true, "feature for everybody")); },
                 [this] { check(allowed(Feature::AutoMusic), "players can use it again"); setKeyEnabled(m_devId, false, expect(true, "switch off the dev key")); },
             };
+            if (std::getenv("YFAD_LOOK")) m_steps.resize(2);  // only look at the menu
             later(1.f);
         }
     };

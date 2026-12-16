@@ -1,3 +1,5 @@
+#include "DecoBlock.hpp"
+#include "Textures.hpp"
 #include "DecoratorPopup.hpp"
 #include "ModMenu.hpp"
 #include "PresetStorage.hpp"
@@ -37,13 +39,13 @@ class $modify(DecoratorMenuLayer, MenuLayer) {
                 yfad::online::checkUpdate([](auto result) {
                     if (result.isErr()) return log::warn("{}", result.unwrapErr());
                     if (auto update = result.unwrap()) {
-                        Notification::create("YF Auto Decorator " + update->version + " is available", NotificationIcon::Info, 3.f)->show();
+                        Notification::create("Autobuild " + update->version + " is available", NotificationIcon::Info, 3.f)->show();
                     }
                 });
             });
         }
 
-        auto sprite = CCSprite::create("menu-button.png"_spr);
+        auto sprite = yfad::textures::file("menu-button.png"_spr);
         auto menu = this->getChildByID("bottom-menu");
         if (!sprite || !menu) return true;
         auto neighbour = menu->getChildByID("geode.loader/geode-button");
@@ -61,11 +63,62 @@ class $modify(DecoratorMenuLayer, MenuLayer) {
 };
 
 class $modify(DecoratorEditorUI, EditorUI) {
+    struct Fields {
+        std::vector<CreateMenuItem*> decoButtons;  // in the first tab of the build menu
+        int decoActive = 0;                        // object of the one that is chosen
+    };
+
+    void setupCreateMenu() {
+        EditorUI::setupCreateMenu();
+        if (!yfad::online::allowed(yfad::online::Feature::DecoBlock)) return;
+        auto bar = m_createButtonBars ? typeinfo_cast<EditButtonBar*>(m_createButtonBars->firstObject()) : nullptr;
+        if (!bar || !bar->m_buttonArray) return;
+        for (auto const& kind : yfad::decoblock::kKinds) {
+            auto button = this->getCreateBtn(kind.id, 4);
+            auto image = button ? button->getNormalImage() : nullptr;
+            if (!image) continue;
+            for (auto child : CCArrayExt<CCNode*>(image->getChildren())) child->setVisible(false);
+            auto logo = yfad::textures::file(kind.image, 36);
+            logo->setScale(36.f / std::max(logo->getContentSize().width, logo->getContentSize().height));
+            logo->setPosition(image->getContentSize() / 2);
+            image->addChild(logo, 10);
+            button->setTarget(this, menu_selector(DecoratorEditorUI::onDecoBlock));
+            bar->m_buttonArray->insertObject(button, m_fields->decoButtons.size());
+            m_fields->decoButtons.push_back(button);
+        }
+        auto manager = GameManager::sharedState();
+        bar->reloadItems(manager->getIntGameVariable("0049"), manager->getIntGameVariable("0050"));
+    }
+
+    void onDecoBlock(CCObject* sender) {
+        // The plain objects have the same ids; choosing the other one is not switching it off.
+        auto kind = yfad::decoblock::kindOf(static_cast<CreateMenuItem*>(sender)->m_objectID);
+        if (!kind) return;
+        if (m_fields->decoActive != kind->id) m_selectedObjectIndex = 0;
+        EditorUI::onCreateButton(sender);
+        m_fields->decoActive = m_selectedObjectIndex == kind->id ? kind->id : 0;
+        if (m_fields->decoActive) Notification::create(fmt::format("{}: place it where you want decoration", kind->name), NotificationIcon::Info, 1.5f)->show();
+    }
+
+    void onCreateButton(CCObject* sender) {
+        if (!ranges::contains(m_fields->decoButtons, static_cast<CreateMenuItem*>(sender)) && std::exchange(m_fields->decoActive, 0)) m_selectedObjectIndex = 0;
+        EditorUI::onCreateButton(sender);
+    }
+
+    GameObject* onCreateObject(int id) {
+        auto object = EditorUI::onCreateObject(id);
+        if (object && id == m_fields->decoActive) yfad::decoblock::mark(m_editorLayer, object);
+        return object;
+    }
+
     bool init(LevelEditorLayer* layer) {
         if (!EditorUI::init(layer)) return false;
         yfad::editor::resetSession();
+        // Other mods give every build button a name of their own.
+        for (auto button : m_fields->decoButtons) button->setID(fmt::format("{}/deco-{}", Mod::get()->getID(), button->m_objectID));
+        yfad::decoblock::Overlay::attach(layer);
 
-        auto icon = CCSprite::createWithSpriteFrameName("d_spiral_01_001.png");
+        auto icon = yfad::textures::frame("d_spiral_01_001.png");
         auto sprite = CircleButtonSprite::create(icon, CircleBaseColor::Cyan, CircleBaseSize::Small);
         sprite->setScale(0.8f);
         auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(DecoratorEditorUI::onAutoDecorator));

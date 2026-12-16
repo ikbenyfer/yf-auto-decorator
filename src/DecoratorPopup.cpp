@@ -1,6 +1,8 @@
 #include "DecoratorPopup.hpp"
+#include "Textures.hpp"
 #include "BackupManager.hpp"
 #include "BuildPopup.hpp"
+#include "DecoBlock.hpp"
 #include "MusicSelector.hpp"
 #include "Online.hpp"
 #include "PresetStorage.hpp"
@@ -103,6 +105,45 @@ namespace yfad {
         }
     };
 
+    // -------------------------------------------------------------------- style of Deco Blocks
+    class DecoStylePopup : public Popup {
+        std::function<void(int)> m_pick;
+
+        bool init(std::string const& about, int current, std::function<void(int)> pick) {
+            if (!Popup::init(360.f, 200.f)) return false;
+            m_pick = std::move(pick);
+            this->setID("deco-style-popup"_spr);
+            this->setTitle("Deco Style", "goldFont.fnt", 0.7f, 16.f);
+            text(m_mainLayer, about.c_str(), {180, 162}, 0.6f, "chatFont.fnt", {0.5f, 0.5f});
+            for (int i = -1; i < kBuiltinStyles; ++i) {
+                std::string name = i < 0 ? "Same as menu" : builtinStyles()[i].name;
+                if (auto cut = name.find("-inspired"); cut != std::string::npos) name.resize(cut);
+                auto sprite = ButtonSprite::create(name.c_str(), 120, true, "bigFont.fnt", i == current ? "GJ_button_01.png" : "GJ_button_04.png", 30.f, 0.5f);
+                sprite->setScale(0.6f);
+                auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(DecoStylePopup::onPick));
+                button->setTag(i);
+                button->setID(fmt::format("style-{}", i));
+                button->setPosition({54.f + ((i + 1) % 4) * 84, 132.f - ((i + 1) / 4) * 32});
+                m_buttonMenu->addChild(button);
+            }
+            return true;
+        }
+        void onPick(CCObject* sender) {
+            auto pick = m_pick;
+            int style = sender->getTag();
+            this->onClose(nullptr);
+            pick(style);
+        }
+    public:
+        static void open(std::string const& about, int current, std::function<void(int)> pick) {
+            auto popup = new DecoStylePopup;
+            if (popup->init(about, current, std::move(pick))) {
+                popup->autorelease();
+                popup->show();
+            } else delete popup;
+        }
+    };
+
     // -------------------------------------------------------------------- preset list
     class PresetPopup : public Popup {
         std::vector<GenerationConfig> m_presets;
@@ -144,7 +185,7 @@ namespace yfad {
                 fit(text(content, p.name.c_str(), {8, y + 5}, 0.45f), 120, 0.45f);
                 text(content, p.styleDef().name.c_str(), {8, y - 8}, 0.5f, "chatFont.fnt")->setOpacity(150);
                 for (int c = 0; c < 5; ++c) {
-                    auto swatch = CCSprite::createWithSpriteFrameName("whiteSquare60_001.png");
+                    auto swatch = yfad::textures::frame("whiteSquare60_001.png");
                     if (!swatch) break;
                     swatch->setScale(12.f / swatch->getContentSize().width);
                     swatch->setColor(toCC(p.palette.roles[c]));
@@ -213,7 +254,7 @@ namespace yfad {
             text(m_mainLayer, "Click an object to turn it on or off.", {200, 24}, 0.6f, "chatFont.fnt", {0.5f, 0.5f});
             m_pageLabel = text(m_mainLayer, "", {330, 24}, 0.35f, "bigFont.fnt", {0.5f, 0.5f});
             for (int dir : {-1, 1}) {
-                auto arrow = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
+                auto arrow = yfad::textures::frame("GJ_arrow_03_001.png");
                 arrow->setScale(0.6f);
                 arrow->setFlipX(dir > 0);
                 auto button = CCMenuItemSpriteExtra::create(arrow, this, menu_selector(ObjectsPopup::onPage));
@@ -237,7 +278,7 @@ namespace yfad {
                 if (!node) node = CCSprite::create();
                 auto holder = CCSprite::create();
                 holder->setContentSize({36, 38});
-                auto sprite = CCSprite::createWithSpriteFrameName(ObjectToolbox::sharedState()->intKeyToFrame(id));
+                auto sprite = yfad::textures::frame(ObjectToolbox::sharedState()->intKeyToFrame(id));
                 if (sprite) {
                     auto size = sprite->getContentSize();
                     sprite->setScale(std::min(1.2f, 30.f / std::max(size.width, size.height)));
@@ -299,7 +340,7 @@ namespace yfad {
         if (!Popup::init(kWidth, kHeight)) return false;
         m_editor = layer;
         this->setID("decorator-popup"_spr);
-        this->setTitle("YF Auto Decorator", "goldFont.fnt", 0.65f, 15.f);
+        this->setTitle("Autobuild", "goldFont.fnt", 0.65f, 15.f);
         this->buildStyles();
         this->buildSettings();
         this->buildActions();
@@ -395,31 +436,50 @@ namespace yfad {
             m_mainLayer->addChild(slider);
             m_sliders.emplace_back(slider, member);
         };
+        bool noHitbox = online::allowed(online::Feature::NoHitbox), chooseLayer = online::allowed(online::Feature::DecoLayer);
+        bool extraRow = noHitbox || chooseLayer;
+        float step = extraRow ? 19.f : 22.f;
         add("Density", &GenerationConfig::density, 258);
-        add("Detail Level", &GenerationConfig::detail, 236);
-        add("Glow Amount", &GenerationConfig::glow, 214);
-        add("Background", &GenerationConfig::background, 192);
-        add("Randomness", &GenerationConfig::randomness, 170);
+        add("Detail Level", &GenerationConfig::detail, 258 - step);
+        add("Glow Amount", &GenerationConfig::glow, 258 - step * 2);
+        add("Background", &GenerationConfig::background, 258 - step * 3);
+        add("Randomness", &GenerationConfig::randomness, 258 - step * 4);
 
-        auto toggle = [&](char const* name, float x, bool GenerationConfig::* member) {
+        auto toggle = [&](char const* name, float x, float y, bool GenerationConfig::* member) {
             auto toggler = Toggler::createWithStandardSprites(0.55f, [member](Toggler*, bool on) { currentConfig().*member = on; });
             toggler->setAnchorPoint({0.5f, 0.5f});
-            toggler->setPosition({x, 147});
+            toggler->setPosition({x, y});
             m_mainLayer->addChild(toggler);
-            text(m_mainLayer, name, {x + 12, 147}, 0.32f);
+            text(m_mainLayer, name, {x + 12, y}, 0.32f);
             return toggler;
         };
-        m_symmetry = toggle("Symmetry", 299, &GenerationConfig::symmetry);
-        m_levelColors = toggle("Full sky", 399, &GenerationConfig::levelColors);
+        m_symmetry = toggle("Symmetry", 299, extraRow ? 162 : 147, &GenerationConfig::symmetry);
+        m_levelColors = toggle("Full sky", 399, extraRow ? 162 : 147, &GenerationConfig::levelColors);
         m_symmetry->setID("symmetry");
         m_levelColors->setID("recolor");
 
-        text(m_mainLayer, "Seed", {290, 121}, 0.32f);
+        if (noHitbox) {
+            m_noHitbox = toggle("No hitbox", 299, 141, &GenerationConfig::noHitbox);
+            m_noHitbox->setID("no-hitbox");
+        }
+        if (chooseLayer) {
+            text(m_mainLayer, "Layer", {390, 141}, 0.32f);
+            m_layer = TextInput::create(60.f, "0", "chatFont.fnt");
+            m_layer->setCommonFilter(CommonFilter::Uint);
+            m_layer->setMaxCharCount(3);
+            m_layer->setScale(0.7f);
+            m_layer->setPosition({456, 141});
+            m_layer->setID("layer");
+            m_layer->setCallback([](std::string const& value) { currentConfig().editorLayer = std::atoi(value.c_str()); });
+            m_mainLayer->addChild(m_layer);
+        }
+
+        text(m_mainLayer, "Seed", {290, 119}, 0.32f);
         m_seed = TextInput::create(96.f, "Seed", "chatFont.fnt");
         m_seed->setCommonFilter(CommonFilter::Uint);
         m_seed->setMaxCharCount(15);
         m_seed->setScale(0.75f);
-        m_seed->setPosition({364, 121});
+        m_seed->setPosition({364, 119});
         m_seed->setCallback([](std::string const& value) { currentConfig().seed = std::strtoull(value.c_str(), nullptr, 10); });
         m_mainLayer->addChild(m_seed);
 
@@ -431,7 +491,7 @@ namespace yfad {
             button->setID(id);
             m_styleMenu->addChild(button);
         };
-        smallButton("New Seed", "GJ_button_05.png", 452 - 12, 121 - 84, menu_selector(DecoratorPopup::onNewSeed), "new-seed");
+        smallButton("New Seed", "GJ_button_05.png", 452 - 12, 119 - 84, menu_selector(DecoratorPopup::onNewSeed), "new-seed");
         smallButton("Objects", "GJ_button_04.png", 323 - 12, 97 - 84, menu_selector(DecoratorPopup::onObjects), "objects");
         smallButton("Presets", "GJ_button_04.png", 393 - 12, 97 - 84, menu_selector(DecoratorPopup::onCustom), "presets");
         smallButton("Backups", "GJ_button_04.png", 463 - 12, 97 - 84, menu_selector(DecoratorPopup::onBackups), "backups");
@@ -459,10 +519,15 @@ namespace yfad {
         add("Analyze", "GJ_button_02.png", 68, 42, 88, menu_selector(DecoratorPopup::onAnalyze), "analyze");
         add("Preview", "GJ_button_02.png", 68, 18, 88, menu_selector(DecoratorPopup::onPreview), "preview");
         add("Generate Decoration", "GJ_button_01.png", 210, 42, 162, menu_selector(DecoratorPopup::onGenerate), "generate");
-        add("Regenerate", "GJ_button_01.png", 210, 18, 162, menu_selector(DecoratorPopup::onRegenerate), "regenerate");
+        if (online::allowed(online::Feature::OnlyBackground)) {
+            add("Regenerate", "GJ_button_01.png", 168, 18, 78, menu_selector(DecoratorPopup::onRegenerate), "regenerate");
+            add("Only Background", "GJ_button_02.png", 252, 18, 78, menu_selector(DecoratorPopup::onOnlyBackground), "only-background");
+        } else add("Regenerate", "GJ_button_01.png", 210, 18, 162, menu_selector(DecoratorPopup::onRegenerate), "regenerate");
         add("Undo Decoration", "GJ_button_03.png", 368, 42, 122, menu_selector(DecoratorPopup::onUndo), "undo");
         add("Remove Generated", "GJ_button_06.png", 368, 18, 122, menu_selector(DecoratorPopup::onRemove), "remove");
-        add("Save Preset", "GJ_button_04.png", 472, 30, 64, menu_selector(DecoratorPopup::onSavePreset), "save-preset");
+        bool decoBlocks = online::allowed(online::Feature::DecoBlock);
+        if (decoBlocks) add("Deco Style", "GJ_button_02.png", 472, 42, 64, menu_selector(DecoratorPopup::onDecoStyle), "deco-style");
+        add("Save Preset", "GJ_button_04.png", 472, decoBlocks ? 18 : 30, 64, menu_selector(DecoratorPopup::onSavePreset), "save-preset");
         if (online::allowed(online::Feature::BuildLevel)) add("Build Level", "GJ_button_01.png", 455, 281, 100, menu_selector(DecoratorPopup::onBuild), "build-level");
         if (online::allowed(online::Feature::AutoMusic)) add("Auto Music", "GJ_button_02.png", 84, 281, 88, menu_selector(DecoratorPopup::onMusic), "auto-music");
     }
@@ -477,6 +542,8 @@ namespace yfad {
         }
         m_symmetry->setToggled(c.symmetry);
         m_levelColors->setToggled(c.levelColors);
+        if (m_noHitbox) m_noHitbox->setToggled(c.noHitbox);
+        if (m_layer) m_layer->setString(std::to_string(c.editorLayer));
         m_seed->setString(std::to_string(c.seed));
         int selected = c.custom ? kBuiltinStyles : c.style;
         for (int i = 0; i <= kBuiltinStyles; ++i) {
@@ -569,7 +636,7 @@ namespace yfad {
     }
 
     void DecoratorPopup::onAnalyze(CCObject*) {
-        auto a = LevelAnalyzer::analyze(editor::readLevel(m_editor));
+        auto a = LevelAnalyzer::analyze(editor::readLevel(m_editor, usableConfig().noHitbox));
         if (a.empty()) return this->setStatus("This level has no blocks or spikes yet.", {255, 190, 90});
         auto symmetric = std::count_if(a.structures.begin(), a.structures.end(), [](auto const& s) { return s.symmetric; });
         auto message = fmt::format(
@@ -587,9 +654,17 @@ namespace yfad {
         this->setStatus(fmt::format("Analyzed: {} structures in {} sections.", a.structures.size(), a.sections.size()));
     }
 
-    void DecoratorPopup::onPreview(CCObject*) {
+    GenerationConfig DecoratorPopup::usableConfig() {
         auto config = currentConfig();
         config.maxObjects = static_cast<int>(Mod::get()->getSettingValue<int64_t>("max-objects"));
+        config.noHitbox &= online::allowed(online::Feature::NoHitbox);
+        config.onlyBackground &= online::allowed(online::Feature::OnlyBackground);
+        if (!online::allowed(online::Feature::DecoLayer)) config.editorLayer = 0;
+        return config;
+    }
+
+    void DecoratorPopup::onPreview(CCObject*) {
+        auto config = usableConfig();
         auto count = PreviewSystem::show(m_editor, config);
         if (!count) return this->setStatus("Nothing to preview: the level has no blocks or spikes yet.", {255, 190, 90});
         auto layer = m_editor;
@@ -600,8 +675,7 @@ namespace yfad {
     void DecoratorPopup::generate(bool newSeed) {
         if (m_busy) return;
         if (newSeed) this->onNewSeed(nullptr);
-        auto config = currentConfig();
-        config.maxObjects = static_cast<int>(Mod::get()->getSettingValue<int64_t>("max-objects"));
+        auto config = usableConfig();
         this->setBusy(true);
         this->setStatus("Making a backup and analyzing the level...");
         Ref<DecoratorPopup> self(this);
@@ -616,6 +690,7 @@ namespace yfad {
                 auto message = fmt::format("Placed {} objects. A backup was made.", result.placed);
                 if (result.replaced) message = fmt::format("Placed {} objects, replacing {} from before. A backup was made.", result.placed, result.replaced);
                 if (result.dropped) message += fmt::format(" Limit reached: {} left out.", result.dropped);
+                if (usableConfig().onlyBackground) message += fmt::format(" Only the background and {} Deco Blocks.", decoblock::count(self->m_editor));
                 if (auto song = std::exchange(self->m_song, ""); !song.empty()) message += " Music: " + song + ".";
                 self->setStatus(message, {130, 255, 130});
             });
@@ -625,8 +700,29 @@ namespace yfad {
         }
     }
 
-    void DecoratorPopup::onGenerate(CCObject*) { this->generate(false); }
+    void DecoratorPopup::onGenerate(CCObject*) {
+        currentConfig().onlyBackground = false;
+        this->generate(false);
+    }
+    void DecoratorPopup::onOnlyBackground(CCObject*) {
+        currentConfig().onlyBackground = true;
+        this->generate(false);
+    }
     void DecoratorPopup::onRegenerate(CCObject*) { this->generate(true); }
+
+    /// For the selected Deco Blocks, or else for the ones that are placed from now on
+    void DecoratorPopup::onDecoStyle(CCObject*) {
+        std::vector<Ref<GameObject>> blocks;
+        for (auto object : CCArrayExt<GameObject*>(m_editor->m_editorUI->getSelectedObjects())) if (decoblock::is(object)) blocks.push_back(object);
+        int current = blocks.empty() ? decoblock::nextStyle() : decoblock::styleOf(blocks[0]);
+        auto about = blocks.empty() ? std::string("For new Deco Blocks. Select some first to change only those.") : fmt::format("For the {} selected Deco Blocks.", blocks.size());
+        DecoStylePopup::open(about, current, [self = Ref<DecoratorPopup>(this), blocks](int style) {
+            for (auto const& block : blocks) decoblock::setStyle(self->m_editor, block, style);
+            if (blocks.empty()) decoblock::nextStyle() = style;
+            std::string name = style < 0 ? "the style of this menu" : builtinStyles()[style].name;
+            self->setStatus(blocks.empty() ? fmt::format("New Deco Blocks get {}.", name) : fmt::format("{} Deco Blocks get {}. Generate to see it.", blocks.size(), name), {130, 255, 130});
+        });
+    }
 
     void DecoratorPopup::onUndo(CCObject*) {
         auto result = editor::undoGeneration(m_editor);
@@ -671,8 +767,10 @@ namespace yfad {
     void DecoratorPopup::onBuild(CCObject*) {
         BuildPopup::open(m_editor, [self = Ref<DecoratorPopup>(this)](bool decorate, std::string const& song) {
             self->m_song = song;
-            if (decorate) self->generate(true);
-            else self->setStatus("The level is ready." + (song.empty() ? "" : " Music: " + song + "."), {130, 255, 130});
+            if (decorate) {
+                currentConfig().onlyBackground = false;
+                self->generate(true);
+            } else self->setStatus("The level is ready." + (song.empty() ? "" : " Music: " + song + "."), {130, 255, 130});
         });
     }
 

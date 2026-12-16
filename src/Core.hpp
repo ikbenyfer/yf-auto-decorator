@@ -50,6 +50,8 @@ namespace yfad {
         bool foreground = false;  // decoration drawn in front of the player
         bool dynamic = false;     // moved, hidden or rotated by a trigger
         bool hidden = false;
+        bool deco = false;        // a Deco Block: decoration belongs here
+        int decoStyle = -1;       // style of this Deco Block, or the one of the menu
         bool modePortal = false;  // starts a new gameplay section
     };
 
@@ -63,6 +65,7 @@ namespace yfad {
         int8_t zLayer = 0;      // raw values of the game's ZLayer enum
         int16_t zOrder = 0;
         bool highDetail = false;
+        int8_t style = -1;      // its colours: a built-in style, or the palette of the menu
         uint8_t priority = 0;   // 0 = essential, higher is dropped first at the object limit
     };
 

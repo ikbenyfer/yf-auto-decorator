@@ -1,4 +1,6 @@
-# YF Auto Decorator
+# Autobuild
+
+Gemaakt door **ikbenyfer**. (Heette eerst YF Auto Decorator; het bestand heet nog steeds `yf.auto-decorator.geode`, zodat updaten en je instellingen blijven werken.)
 
 Geode-mod voor Geometry Dash (Windows) die je eigen levels automatisch decoreert, in de leveleditor.
 Gemaakt voor **GD 2.2091** en **Geode 6.1.0** of nieuwer.
@@ -18,6 +20,15 @@ Zonder key ben je **Player**. Met **Insert Key** in hetzelfde menu krijg je een 
 - **Dev** kan in het devmenu keys maken en aan- of uitzetten, en kiezen welke rank een onderdeel mag gebruiken. Een dev-key werkt alleen op de eerste computer waarop hij gebruikt wordt. Wijzigen kan alleen met schrijfrechten op deze repository, via een ingelogde [GitHub CLI](https://cli.github.com).
 
 Nieuwe versies komen eerst als *pre-release* op GitHub. De knop **Update** geeft die alleen aan beta playtesters en devs. Zet een dev in het devmenu een onderdeel op **Everybody**, dan krijgt iedereen die versie.
+
+## Deco Blocks (beta)
+
+Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes met het logo. Ze zijn onzichtbaar tijdens het spelen en hebben geen hitbox. Zet ze neer waar je decoratie wilt.
+
+- **Only Background** maakt alleen de achtergrond en decoreert verder alleen je Deco Blocks. Alle andere blokken blijven zoals ze zijn.
+- **Deco Style**: selecteer eerst een of meer Deco Blocks en geef ze een eigen stijl. Zonder selectie geldt de keuze voor nieuwe Deco Blocks.
+- **No hitbox**: decoreert ook blokken zonder hitbox. **Layer**: de editorlaag waar de decoratie op komt.
+- **Song ID** in Build Level: bouwt op de beat van een eigen nummer en downloadt het als dat nodig is.
 
 ## Feedback
 

@@ -13,5 +13,6 @@ namespace yfad {
     public:
         /// Pure function: the same analysis and config always give the same objects.
         static GenerationResult generate(Analysis const& analysis, GenerationConfig const& config);
+        static GenerationResult generate(std::vector<ObjInfo> const& objects, GenerationConfig const& config);
     };
 }

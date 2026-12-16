@@ -63,6 +63,9 @@ namespace yfad {
             {"randomness", c.randomness},
             {"symmetry", c.symmetry},
             {"level-colors", c.levelColors},
+            {"no-hitbox", c.noHitbox},
+            {"only-background", c.onlyBackground},
+            {"editor-layer", c.editorLayer},
             {"seed", std::to_string(c.seed)},
         });
     }
@@ -91,6 +94,9 @@ namespace yfad {
         percent("randomness", c.randomness);
         c.symmetry = json["symmetry"].asBool().unwrapOr(true);
         c.levelColors = json["level-colors"].asBool().unwrapOr(true);
+        c.noHitbox = json["no-hitbox"].asBool().unwrapOr(false);
+        c.onlyBackground = json["only-background"].asBool().unwrapOr(false);
+        c.editorLayer = std::clamp(static_cast<int>(json["editor-layer"].asInt().unwrapOr(0)), 0, 999);
         c.seed = std::strtoull(json["seed"].asString().unwrapOr("1").c_str(), nullptr, 10);
         return Ok(c);
     }

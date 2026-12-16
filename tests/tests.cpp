@@ -323,7 +323,49 @@ void testLevelBuilder() {
     }
 }
 
+void testDecoBlocks() {
+    auto block = [](int c, int r, bool deco) { ObjInfo o; o.kind = ObjKind::Solid; o.x = c * 30 + 15; o.y = r * 30 + 15; o.deco = deco; return o; };
+    std::vector<ObjInfo> v;
+    for (int c = 0; c < 60; ++c) for (int r = 0; r < 3; ++r) v.push_back(block(c, r, false));
+    for (int c = 20; c < 24; ++c) v.push_back(block(c, 6, true));
+    v.push_back(block(40, 2, true));
+    for (int style = 0; style < kBuiltinStyles; ++style) {
+        auto cfg = GenerationConfig::forStyle(style);
+        cfg.onlyBackground = true;
+        size_t marked = 0, back = 0;
+        for (auto const& o : DecorationGenerator::generate(v, cfg).objects) {
+            if (o.zLayer < ZT1) { ++back; continue; }
+            bool near = (o.x > 18 * 30 && o.x < 26 * 30 && o.y > 4 * 30) || (o.x > 39 * 30 && o.x < 42 * 30);
+            CHECK(near, "%s: decoration at %f, %f without a Deco Block", cfg.name.c_str(), o.x, o.y);
+            marked += near;
+        }
+        CHECK(marked > 5 && back > 20, "%s: %zu marked, %zu background", cfg.name.c_str(), marked, back);
+        cfg.background = 0;
+        CHECK(DecorationGenerator::generate({v.begin(), v.begin() + 180}, cfg).objects.empty(), "%s: places without a Deco Block", cfg.name.c_str());
+    }
+}
+
+void testDecoStyles() {
+    std::vector<ObjInfo> v;
+    for (int c = 0; c < 40; ++c) { ObjInfo o; o.kind = ObjKind::Solid; o.x = c * 30 + 15; o.y = 15; v.push_back(o); }
+    for (int c = 20; c < 24; ++c) { ObjInfo o; o.kind = ObjKind::Solid; o.x = c * 30 + 15; o.y = c < 22 ? 195.f : 15.f; o.deco = true; o.decoStyle = c < 22 ? 4 : 7; v.push_back(o); }
+    for (bool only : {false, true}) {
+        auto cfg = GenerationConfig::forStyle(5);
+        cfg.onlyBackground = only;
+        std::array<int, kBuiltinStyles + 1> count {};
+        for (auto const& o : DecorationGenerator::generate(v, cfg).objects) {
+            ++count[o.style + 1];
+            if (o.style == 4) CHECK(o.x > 550 && o.x < 710 && o.y > 100, "style 4 at %f %f", o.x, o.y);
+            if (o.style == 7) CHECK(o.x > 610 && o.x < 770 && o.y < 100, "style 7 at %f %f", o.x, o.y);
+            if (o.style < 0 && o.zLayer >= ZT1) CHECK(!(o.x > 662 && o.x < 718 && o.y < 28 && o.y > 2), "two styles in one place at %f %f", o.x, o.y);
+        }
+        CHECK(count[0] > 10 && count[5] > 3 && count[8] > 3, "styles: %d %d %d", count[0], count[5], count[8]);
+    }
+}
+
 int main() {
+    testDecoBlocks();
+    testDecoStyles();
     testBeat();
     testLevelBuilder();
     testAnalyzer();

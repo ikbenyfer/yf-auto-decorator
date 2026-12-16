@@ -1,4 +1,5 @@
 #include "ModMenu.hpp"
+#include "Textures.hpp"
 
 using namespace geode::prelude;
 
@@ -60,16 +61,17 @@ namespace {
     bool ModMenu::init() {
         if (!Popup::init(400.f, 200.f)) return false;
         this->setID("mod-menu"_spr);
-        this->setTitle("YF Auto Decorator", "goldFont.fnt", 0.75f, 18.f);
+        this->setTitle("Autobuild", "goldFont.fnt", 0.75f, 18.f);
         panel(m_mainLayer, {16, 84, 368, 80});
 
-        if (auto logo = CCSprite::create("menu-button.png"_spr)) {
+        if (auto logo = yfad::textures::file("menu-button.png"_spr)) {
             logo->setScale(58.f / logo->getContentSize().height);
             logo->setPosition({54, 124});
             m_mainLayer->addChild(logo);
         }
-        text(m_mainLayer, "Version " + Mod::get()->getVersion().toVString(), {94, 146}, 0.42f, "bigFont.fnt", {0, 0.5f});
-        m_rank = text(m_mainLayer, "", {94, 124}, 0.42f, "bigFont.fnt", {0, 0.5f});
+        text(m_mainLayer, "Version " + Mod::get()->getVersion().toVString(), {94, 148}, 0.42f, "bigFont.fnt", {0, 0.5f});
+        text(m_mainLayer, "Made by ikbenyfer", {376, 148}, 0.4f, "goldFont.fnt", {1, 0.5f});
+        m_rank = text(m_mainLayer, "", {94, 126}, 0.42f, "bigFont.fnt", {0, 0.5f});
         m_player = text(m_mainLayer, "", {94, 103}, 0.6f, "chatFont.fnt", {0, 0.5f});
         m_status = text(m_mainLayer, "", {200, 71}, 0.6f, "chatFont.fnt");
 
@@ -327,7 +329,7 @@ namespace {
         }
         if (!count && !m_busy) text(m_list, m_tab == 2 ? "There is no feedback now." : "There are no keys yet.", {210, 145}, 0.7f, "chatFont.fnt");
         if (pages > 1) for (int dir : {-1, 1}) {
-            auto arrow = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
+            auto arrow = yfad::textures::frame("GJ_arrow_03_001.png");
             arrow->setScale(0.5f);
             arrow->setFlipX(dir > 0);
             auto item = CCMenuItemSpriteExtra::create(arrow, this, menu_selector(DevMenu::onPage));
