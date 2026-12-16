@@ -26,7 +26,7 @@ namespace {
         bg->setColor({0, 0, 0});
         bg->setOpacity(opacity);
         bg->setPosition({area.getMidX(), area.getMidY()});
-        parent->addChild(bg, -1);
+        parent->addChild(bg);
     }
 
     CCMenuItemSpriteExtra* button(CCMenu* menu, CCNode* target, char const* label, char const* bg, float width, CCPoint pos, SEL_MenuHandler callback, char const* id, float scale = 0.7f) {
@@ -63,7 +63,7 @@ namespace {
         this->setTitle("YF Auto Decorator", "goldFont.fnt", 0.75f, 18.f);
         panel(m_mainLayer, {16, 84, 328, 80});
 
-        if (auto logo = CCSprite::createWithSpriteFrameName("menu-button.png"_spr)) {
+        if (auto logo = CCSprite::create("menu-button.png"_spr)) {
             logo->setScale(58.f / logo->getContentSize().height);
             logo->setPosition({54, 124});
             m_mainLayer->addChild(logo);
@@ -226,7 +226,7 @@ namespace {
         button(m_makeMenu, this, "New Dev Key", "GJ_button_06.png", 104, {348, 48}, menu_selector(DevMenu::onMakeKey), "new-dev-key", 0.6f)->setTag(2);
         m_status = text(m_mainLayer, "", {210, 18}, 0.6f, "chatFont.fnt");
         this->rebuild();
-        this->setStatus("Changes reach all players within about 5 minutes, when they start the game.");
+        this->setStatus("Players get a change when they start the game or open the mod menu.");
         return true;
     }
 

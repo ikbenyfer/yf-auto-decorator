@@ -4,23 +4,20 @@
     "auto-music": "player",
     "beat-sync": "player"
   },
-  "keys": [{
-    "id": "14ee39a6",
-    "rank": "dev",
-    "hash": "872d7a77724dbc2d89494b9a66e2590ced65642c8832e39507c0a4e4dca463d8",
-    "owner": "",
-    "enabled": true
-  }, {
-    "id": "75a5e2e5",
-    "rank": "dev",
-    "hash": "f5f9022a5f7e29194392a2df0becc73ba35a2193ddec312e5ec3d205966dd3e9",
-    "owner": "043b9a8e9cfab4c0a76ada0e41095b3e1de1f40f1fa86008777d2ba43f5d5b9f",
-    "enabled": false
-  }, {
-    "id": "0a756ae7",
-    "rank": "beta",
-    "hash": "cb56594249001b9c4ebefd5b969c77e8a2c2850944a71507d063b20d2871c0ef",
-    "owner": "",
-    "enabled": false
-  }]
+  "keys": [
+    {
+      "id": "301673c4",
+      "rank": "dev",
+      "hash": "8c75b7e8f51f07e584f3060c829f55850808f28ad40e5456ee89217598917afa",
+      "owner": "",
+      "enabled": true
+    },
+    {
+      "id": "4cf3624f",
+      "rank": "dev",
+      "hash": "a23c5feff2100c4f0a5aba7a0f66676cf483f24f5b96f09fe1200b70d0aef726",
+      "owner": "",
+      "enabled": true
+    }
+  ]
 }

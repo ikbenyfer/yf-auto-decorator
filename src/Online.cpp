@@ -26,7 +26,8 @@ namespace {
         std::vector<Key> keys;
         Rank rank = Rank::Player;
         std::optional<Update> update;
-        bool restart = false, loaded = false;
+        bool restart = false;
+        std::time_t changed = 0;  // last change made on this computer
     };
 
     std::optional<Rank> rankFrom(std::string_view id) {
@@ -195,6 +196,7 @@ namespace {
                 if (result.isErr()) return done(Err(result.unwrapErr()));
                 auto [message, config] = std::move(result).unwrap();
                 accept(std::move(config));
+                state().changed = std::time(nullptr);
                 done(Ok(std::move(message)));
             });
         }).detach();
@@ -247,18 +249,30 @@ namespace {
     }
 
     std::string playerName() {
+#ifdef YFAD_DEVTOOLS
+        if (auto name = std::getenv("YFAD_PLAYER")) return name;  // the test copy has no account
+#endif
         auto account = GJAccountManager::sharedState();
         return account && account->m_accountID > 0 ? std::string(account->m_username) : "";
     }
 
     void refresh(Done done) {
-        // The number keeps caches on the way from answering with an old version.
-        auto url = fmt::format("https://raw.githubusercontent.com/{}/main/{}?t={}", kRepo, kConfigPath, std::time(nullptr) / 60);
-        async::spawn(request().get(url), [done = std::move(done)](web::WebResponse response) mutable {
-            if (!response.ok()) return done(Err("No connection with GitHub."));
+        // GitHub keeps giving the old answer for a minute. What was just changed here is newer than that.
+        if (std::time(nullptr) - state().changed < 120) return done(Ok("Up to date."));
+        auto read = [](web::WebResponse const& response) {
+            if (!response.ok()) return false;
             auto json = response.json();
-            if (json.isErr() || !accept(json.unwrap())) return done(Err("The online settings are damaged."));
-            done(Ok("Up to date."));
+            return json.isOk() && accept(json.unwrap());
+        };
+        // The API is at most a minute behind but answers 60 times an hour; the file server can be 5 minutes behind.
+        auto api = request();
+        api.header("Accept", "application/vnd.github.raw+json");
+        async::spawn(api.get(fmt::format("https://api.github.com/repos/{}/contents/{}", kRepo, kConfigPath)), [read, done = std::move(done)](web::WebResponse response) mutable {
+            if (read(response)) return done(Ok("Up to date."));
+            async::spawn(request().get(fmt::format("https://raw.githubusercontent.com/{}/main/{}", kRepo, kConfigPath)), [read, done = std::move(done)](web::WebResponse response) mutable {
+                if (read(response)) return done(Ok("Up to date."));
+                done(Err("No connection with GitHub."));
+            });
         });
     }
 
@@ -298,7 +312,7 @@ namespace {
                 }
             }
             if (key.starts_with("BETA") && playerName().empty()) return done(Err("Sign in to your Geometry Dash account first."));
-            done(Err("This key does not exist, or it was made for another player."));
+            done(Err("Unknown key, or made for another player. Is it brand new? Try again in a minute."));
         });
     }
 
@@ -360,6 +374,7 @@ namespace {
     void checkUpdate(geode::Function<void(Result<std::optional<Update>>)> done) {
         auto url = fmt::format("https://api.github.com/repos/{}/releases/latest", kRepo);
         async::spawn(request().get(url), [done = std::move(done)](web::WebResponse response) mutable {
+            if (response.code() == 404) return done(Ok(std::nullopt));  // nothing released yet
             if (!response.ok()) return done(Err(response.code() == 403 ? "GitHub is busy. Try again in an hour." : "No connection with GitHub."));
             auto json = response.json();
             if (json.isErr()) return done(Err("GitHub gave an unexpected answer."));

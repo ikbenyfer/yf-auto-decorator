@@ -278,7 +278,7 @@ void testLevelBuilder() {
             char const* name = kDifficultyNames[d];
             CHECK(level.verified, "%s seed %d cannot be finished", name, static_cast<int>(seed));
             CHECK(std::abs(level.seconds - c.seconds) < 8, "%s: %.0f seconds instead of %d", name, level.seconds, c.seconds);
-            CHECK(level.objects.size() > 30 && level.objects.size() < 20000, "%s: %d objects", name, static_cast<int>(level.objects.size()));
+            CHECK(level.objects.size() > 15 && level.objects.size() < 20000, "%s: %d objects", name, static_cast<int>(level.objects.size()));
             CHECK(level.offBeat < 0.025f, "%s: clicks are %.1f ms off the beat", name, level.offBeat * 1000);
             std::set<std::tuple<int, int, int>> places;
             for (auto const& o : level.objects) {

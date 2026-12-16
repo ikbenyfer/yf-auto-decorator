@@ -40,7 +40,7 @@ class $modify(DecoratorMenuLayer, MenuLayer) {
             });
         }
 
-        auto sprite = CCSprite::createWithSpriteFrameName("menu-button.png"_spr);
+        auto sprite = CCSprite::create("menu-button.png"_spr);
         auto menu = this->getChildByID("bottom-menu");
         if (!sprite || !menu) return true;
         auto neighbour = menu->getChildByID("geode.loader/geode-button");
