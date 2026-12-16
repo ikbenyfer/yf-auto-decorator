@@ -4,5 +4,11 @@
     "auto-music": "player",
     "beat-sync": "player"
   },
-  "keys": []
+  "keys": [{
+    "id": "14ee39a6",
+    "rank": "dev",
+    "hash": "872d7a77724dbc2d89494b9a66e2590ced65642c8832e39507c0a4e4dca463d8",
+    "owner": "",
+    "enabled": true
+  }]
 }
