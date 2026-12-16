@@ -1,6 +1,7 @@
 #include "EditorIntegration.hpp"
 #include "BackupManager.hpp"
 #include "DecoBlock.hpp"
+#include "Effects.hpp"
 #include "PreviewSystem.hpp"
 
 using namespace geode::prelude;
@@ -341,6 +342,66 @@ namespace {
         return Ok(std::move(config));
     }
 
+    /// Fills in what a trigger does. The fields are those of the game, so it also saves them itself.
+    static void setUp(GameObject* object, EffectTrigger const& t) {
+        auto trigger = typeinfo_cast<EffectGameObject*>(object);
+        if (!trigger) return;
+        auto shader = typeinfo_cast<ShaderGameObject*>(object);
+        trigger->m_duration = t.in;
+        switch (t.id) {
+            case trigger::Pulse:
+                // Changes the colour that is there already, so it goes with every style.
+                trigger->m_targetGroupID = t.channel;
+                trigger->m_pulseTargetType = 0;
+                trigger->m_pulseMode = 1;
+                trigger->m_copyColorID = t.channel;
+                trigger->m_fadeInDuration = t.in;
+                trigger->m_holdDuration = t.hold;
+                trigger->m_fadeOutDuration = t.out;
+                trigger->m_hsvValue.h = t.hold > 0.05f ? t.value : 0;
+                // A bright color cannot get brighter, so it also gets paler.
+                trigger->m_hsvValue.s = t.hold > 0.05f ? 1 : 1.8f - t.value * 0.75f;
+                trigger->m_hsvValue.v = t.hold > 0.05f ? 1 : t.value;
+                break;
+            case trigger::Zoom:
+                trigger->m_zoomValue = t.value;
+                trigger->m_easingType = EasingType::EaseInOut;
+                trigger->m_easingRate = 2;
+                break;
+            case trigger::Rotate:
+                trigger->m_rotationDegrees = t.value;
+                trigger->m_easingType = EasingType::EaseInOut;
+                trigger->m_easingRate = 2;
+                break;
+            case trigger::Shake:
+                trigger->m_shakeStrength = t.value;
+                trigger->m_shakeInterval = 0.02f;
+                break;
+            default:
+                break;
+        }
+        if (shader) {
+            // These stay the way they are until a second trigger puts them back to 0.
+            shader->m_strength = t.value;
+            if (t.id == trigger::Glitch || t.id == trigger::RadialBlur) {
+                shader->m_speed = shader->m_waveWidth = shader->m_outer = shader->m_maxSize = t.value;
+            }
+        }
+    }
+
+    Ref<CCArray> editor::placeTriggers(LevelEditorLayer* layer, std::vector<EffectTrigger> const& list) {
+        std::string data;
+        for (auto const& t : list) data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{};", t.id, t.x, t.y, kBuiltGroup, kBuiltGroup + 1);
+        Ref<CCArray> created = layer->createObjectsFromString(data, true, true);
+        if (created && created->count() == list.size()) {
+            for (unsigned i = 0; i < created->count(); ++i) {
+                auto object = static_cast<GameObject*>(created->objectAtIndex(i));
+                if (object->m_objectID == list[i].id) setUp(object, list[i]);
+            }
+        }
+        return created;
+    }
+
     Result<BuildResult> editor::placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level) {
         if (isPlaytesting(layer)) return Err("Stop the playtest first.");
         auto settings = layer->m_levelSettings;
@@ -357,6 +418,9 @@ namespace {
         if (!created || created->count() != level.objects.size()) {
             if (created) for (auto object : CCArrayExt<GameObject*>(created)) layer->removeObject(object, true);
             return Err("The game did not accept all objects, so the level was not built.");
+        }
+        if (auto const effects = planEffects(level, config); !effects.empty()) {
+            if (auto triggers = placeTriggers(layer, effects)) created->addObjectsFromArray(triggers);
         }
         pushUndo(layer, created, UndoCommand::Paste);
         if (config.everything) {

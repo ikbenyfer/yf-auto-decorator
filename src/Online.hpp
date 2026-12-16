@@ -12,7 +12,7 @@ namespace yfad::online {
     // -------------------------------------------------------------- features
     /// Every feature is listed here. A new one starts without a rank, which means beta playtesters only,
     /// until it is opened for everybody in the dev menu.
-    enum class Feature : uint8_t { BuildLevel, AutoMusic, BeatSync, DecoBlock, OnlyBackground, NoHitbox, DecoLayer, SongId, NewBuilder, GameSong, Count };
+    enum class Feature : uint8_t { BuildLevel, AutoMusic, BeatSync, DecoBlock, OnlyBackground, NoHitbox, DecoLayer, SongId, NewBuilder, GameSong, Triggers, Themes, Count };
     struct FeatureInfo { char const* id; char const* name; std::optional<Rank> start; };
     std::span<FeatureInfo const> features();
     Rank needed(Feature feature);

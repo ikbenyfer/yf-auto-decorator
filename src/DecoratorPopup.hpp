@@ -35,7 +35,8 @@ namespace yfad {
         void setStatus(std::string const& text, cocos2d::ccColor3B color = {255, 255, 255});
         void setBusy(bool busy);
 
-        void onStyle(cocos2d::CCObject* sender);
+        void onNextStyle(cocos2d::CCObject* sender);
+        void onSearchThemes(cocos2d::CCObject* sender);
         void onCustom(cocos2d::CCObject* sender);
         void onColor(cocos2d::CCObject* sender);
         void onObjects(cocos2d::CCObject* sender);
@@ -54,7 +55,7 @@ namespace yfad {
         void onBackups(cocos2d::CCObject* sender);
 
         LevelEditorLayer* m_editor = nullptr;
-        std::vector<CCMenuItemSpriteExtra*> m_styleButtons;
+        cocos2d::CCNode* m_picture = nullptr;
         std::vector<std::pair<geode::SliderNode*, float GenerationConfig::*>> m_sliders;
         geode::Toggler* m_symmetry = nullptr;
         geode::Toggler* m_levelColors = nullptr;

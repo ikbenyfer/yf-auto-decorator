@@ -30,6 +30,8 @@ Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes 
 - **No hitbox**: decoreert ook blokken zonder hitbox. **Layer**: de editorlaag waar de decoratie op komt.
 - **Song ID** in Build Level: bouwt op de beat van een eigen nummer en downloadt het als dat nodig is.
 - **Main Game Song** in Build Level: bouwt op een van de 22 nummers van het spel zelf.
+- **Use triggers** in Build Level: effecten op de beat, zoals pulsen, zoom, kantelen, schudden, glitch en bewegende blokken. Met **Trigger Effects** kies je welke. Ze veranderen alleen hoe het level eruitziet.
+- Wave-delen gebruiken steile en brede slopes.
 
 ## Nieuwe levelbouwer (beta)
 
@@ -60,7 +62,7 @@ In `online/config.json` staan alleen hashes van keys, nooit de keys zelf of spel
 ## Gebruiken
 
 1. Open je level in de editor en klik op de ronde blauwe knop met de spiraal, linksboven naast ongedaan maken.
-2. Kies een stijl, zet de schuiven goed en klik op **Generate Decoration**.
+2. Kies een thema met de pijlen of met **Search Themes** (17 thema's, waaronder Aqua, Candy, Halloween, Christmas en Desert), zet de schuiven goed en klik op **Generate Decoration**.
 3. Sla je level gewoon op. De decoratie bestaat uit normale GD-objecten.
 
 | Knop | Wat het doet |
@@ -115,7 +117,6 @@ Een back-up terugzetten: importeer het `.gmd`-bestand met de mod *GDShare*. Het 
 - *Ctrl+Z* maakt objecten ongedaan, maar niet de kleuren van Full sky. Undo Decoration en Remove Generated doen dat wel, zolang je de editor niet sluit.
 - Undo Decoration weigert als je na het genereren zelf iets hebt veranderd. Gebruik dan Remove Generated.
 - Standaard komen er hooguit 40.000 objecten bij (instelbaar). In grote levels wordt de decoratie dan dunner, verdeeld over het hele level.
-- De Nine Circles-, Acheron- en Slaughterhouse-stijlen gebruiken alleen kleuren en sfeer, geen nagebouwde delen.
 
 ## Uitbreiden
 

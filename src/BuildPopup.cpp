@@ -6,6 +6,8 @@
 #include "Online.hpp"
 #include "PartsPopup.hpp"
 #include "SongPopup.hpp"
+#include "Effects.hpp"
+#include "EffectsPopup.hpp"
 #include <random>
 #include <thread>
 
@@ -40,6 +42,9 @@ namespace yfad {
             o.firework = mod->getSavedValue<bool>("build-firework", true);
             o.endAtSong = mod->getSavedValue<bool>("build-end-at-song", false);
             o.songID = static_cast<int>(mod->getSavedValue<int64_t>("build-song", 0));
+            o.triggers = mod->getSavedValue<bool>("build-triggers", true);
+            // Saved are the ones that are off, so later ones start on.
+            o.effects = kAllEffects & ~static_cast<uint32_t>(mod->getSavedValue<int64_t>("build-effects-off", 0));
             o.track = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-track", -1)), -1, music::kMainSongs - 1);
             return o;
         }();
@@ -79,6 +84,8 @@ namespace yfad {
         mod->setSavedValue("build-end-at-song", o.endAtSong);
         mod->setSavedValue<int64_t>("build-song", o.songID);
         mod->setSavedValue<int64_t>("build-track", o.track);
+        mod->setSavedValue("build-triggers", o.triggers);
+        mod->setSavedValue<int64_t>("build-effects-off", kAllEffects & ~o.effects);
     }
 
     static CCLabelBMFont* text(CCNode* parent, char const* value, CCPoint pos, float scale, char const* font, CCPoint anchor) {
@@ -160,12 +167,14 @@ namespace yfad {
             text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f});
         };
         auto& o = buildOptions();
+        bool const triggers = everything && online::allowed(online::Feature::Triggers);
+        float const top = triggers ? 84.f : 80.f, row = triggers ? 23.f : 26.f;
         if (everything) {
             constexpr std::array names {"Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Swing"};
             for (int i = 0; i < kModeCount; ++i) {
                 std::string id = names[i];
                 for (auto& c : id) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                toggle(names[i], {30.f + (i % 4) * 60, (i < 4 ? 80.f : 54.f) + up}, o.modes[i], id.c_str());
+                toggle(names[i], {30.f + (i % 4) * 60, (i < 4 ? top : top - row) + up}, o.modes[i], id.c_str());
             }
         } else {
             toggle("Ship", {30, 78 + up}, o.modes[static_cast<int>(Mode::Ship)], "ship");
@@ -173,10 +182,19 @@ namespace yfad {
             toggle("UFO", {146, 78 + up}, o.modes[static_cast<int>(Mode::Ufo)], "ufo");
             toggle("Wave", {202, 78 + up}, o.modes[static_cast<int>(Mode::Wave)], "wave");
         }
-        float const options = 50 + up - (everything ? 22.f : 0.f);
+        float const options = everything ? top - 2 * row + up : 50 + up;
         toggle("Speed changes", {30, options}, o.speedChanges, "speeds");
         toggle("Decorate", {140, options}, o.decorate, "decorate");
         toggle("Music", {216, options}, o.music, "music");
+        if (triggers) {
+            toggle("Use triggers", {30, top - 3 * row + up}, o.triggers, "triggers");
+            auto sprite = ButtonSprite::create("Trigger Effects", "bigFont.fnt", "GJ_button_05.png", 0.6f);
+            sprite->setScale(0.4f);
+            auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onEffects));
+            button->setPosition({168, top - 3 * row + up});
+            button->setID("effects");
+            m_buttonMenu->addChild(button);
+        }
 
         if (everything) {
             text(m_mainLayer, "Length", {272, 88 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
@@ -503,6 +521,7 @@ namespace yfad {
             config.perfect = o.perfect;
             config.offIn = o.off;
             config.firework = o.firework;
+            if (o.triggers && online::allowed(online::Feature::Triggers)) config.effects = o.effects & kAllEffects;
             if (!o.coins) config.off.insert(part::Coin);
         }
         auto ready = editor::checkLevel(m_editor, config);
@@ -564,6 +583,8 @@ namespace yfad {
         m_busy = false;
         this->setStatus("Stopped.", {255, 190, 90});
     }
+
+    void BuildPopup::onEffects(CCObject*) { if (!m_busy) EffectsPopup::open(); }
 
     void BuildPopup::onGameSong(CCObject*) {
         if (m_busy) return;

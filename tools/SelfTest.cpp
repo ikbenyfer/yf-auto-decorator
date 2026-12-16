@@ -288,7 +288,7 @@ namespace {
             m_popup = typeinfo_cast<DecoratorPopup*>(CCDirector::get()->getRunningScene()->getChildByIDRecursive("yf.auto-decorator/decorator-popup"));
             check(m_popup, "editor button opens the menu");
             check(checkbox("symmetry", true) && checkbox("recolor", true), "checkboxes show the settings");
-            press("glow");
+            press("next-theme");
             check(checkbox("symmetry", true) && checkbox("recolor", true), "checkboxes stay the same after picking a style");
             typeinfo_cast<Toggler*>(m_popup->getChildByIDRecursive("recolor"))->activate();
             check(!currentConfig().levelColors && checkbox("recolor", false), "clicking a checkbox changes the setting");
@@ -361,7 +361,7 @@ namespace {
             check(list.size() >= 3, "example presets are installed");
             presets::remove("Self Test");
             m_popup->getChildByIDRecursive("custom");
-            press("custom");
+            press("presets");
             later(schedule_selector(Test::presetListShot), 0.5f);
         }
         void presetListShot(float) {

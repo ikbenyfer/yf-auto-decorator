@@ -183,6 +183,7 @@ namespace {
         void commit(Objects const& objects) {
             std::set<std::tuple<int, int, int>> places;
             for (auto const& o : doubled(objects)) {
+                if (o.y < 0) continue;  // below the ground
                 if (!places.emplace(o.id, static_cast<int>(std::lround(o.x)), static_cast<int>(std::lround(o.y))).second) continue;
                 m_result.objects.push_back(o);
                 if (o.id != part::Block) ++m_used[o.id];
@@ -1235,6 +1236,46 @@ namespace {
         }
 
         // ---------------------------------------------------------------- wave
+        struct Piece { int column, from, to; bool wide; };
+        /// A floor of blocks, steep and wide slopes that never comes above `bound`, the highest it may be at
+        /// every corner of the grid. Where `gentle` is false it follows the bound.
+        static std::vector<Piece> terrain(std::vector<int> const& bound, std::vector<bool> const& gentle) {
+            constexpr int kLow = -14, kHeights = 30;
+            constexpr float kNever = 1e9f;
+            struct Cell { float cost = kNever; int from = 0; bool wide = false; };
+            int const n = static_cast<int>(bound.size()) - 1;
+            std::vector<std::array<Cell, kHeights>> best(n + 1);
+            best[0][bound[0] - kLow].cost = 0;
+            for (int i = 0; i < n; ++i) {
+                for (int h = 0; h < kHeights; ++h) {
+                    if (best[i][h].cost >= kNever) continue;
+                    auto go = [&](int to, int height, bool wide, float cost) {
+                        if (height < 0 || height >= kHeights || height + kLow > bound[to]) return;
+                        cost += best[i][h].cost + (bound[to] - height - kLow) * (gentle[to - 1] ? 0.35f : 4.f);
+                        if (cost < best[to][height].cost) best[to][height] = {cost, h, wide};
+                    };
+                    bool const soft = gentle[i];
+                    go(i + 1, h, false, soft ? 0.9f : 0.f);
+                    for (int way : {-1, 1}) {
+                        go(i + 1, h + way, false, soft ? 1.2f : 0.f);
+                        if (soft && i + 2 <= n && gentle[i + 1] && 2 * (h + kLow) + way <= 2 * bound[i + 1]) go(i + 2, h + way, true, 0.f);
+                    }
+                }
+            }
+            int h = 0;
+            for (int other = 1; other < kHeights; ++other) if (best[n][other].cost < best[n][h].cost) h = other;
+            std::vector<Piece> out;
+            for (int i = n; i > 0;) {
+                auto const& cell = best[i][h];
+                int const start = i - (cell.wide ? 2 : 1);
+                out.push_back({start, cell.from + kLow, h + kLow, cell.wide});
+                h = cell.from;
+                i = start;
+            }
+            std::reverse(out.begin(), out.end());
+            return out;
+        }
+
         /// Zigzags over the corners of the grid, so the tunnel can be made of slopes.
         void wave(int start, int until) {
             Simulator open {Objects {}};
@@ -1289,6 +1330,32 @@ namespace {
             Objects out;
             int const rows = static_cast<int>(kFlyHeight / kCell), room = m_tune.waveRoom + (m_style.tunnel ? 0 : 1);
             bool const loose = !m_style.tunnel && m_hard < 5;  // open pieces in between
+            if (!s.dual && on(part::Slope)) {
+                int const n = last - first;
+                // Parts with wide slopes take turns with parts that are steep all the way.
+                std::vector<bool> gentle(n);
+                bool soft = rng.chance(0.6f);
+                for (int i = 0; i < n; soft = !soft) for (int length = 10 + rng.below(soft ? 14 : 8); length > 0 && i < n; --length) gentle[i++] = soft;
+                std::vector<int> under, over;  // upside down for the ceiling
+                for (int corner : corners) under.push_back(corner - room), over.push_back(-corner - room);
+                under.resize(n + 1), over.resize(n + 1);
+                for (bool top : {false, true}) {
+                    for (auto const& p : terrain(top ? over : under, gentle)) {
+                        int const c = first + p.column, low = std::min(p.from, p.to), width = p.wide ? 2 : 1;
+                        if ((loose && (c / 6) % 3 == 2) || (top && c < first + 3)) continue;
+                        for (int i = 0; i < width; ++i) {
+                            if (top) for (int row = -low; row < rows; ++row) put(out, part::Block, c + i, (row + 0.5f) * kCell);
+                            else for (int row = 0; row < low; ++row) put(out, part::Block, c + i, (row + 0.5f) * kCell);
+                        }
+                        float const y = (top ? -low - 0.5f : low + 0.5f) * kCell;
+                        if (p.from == p.to || y < 0 || y > rows * kCell) continue;
+                        if (p.wide) out.push_back({part::SlopeWide, (c + 1) * kCell, y, top, p.to < p.from});
+                        else put(out, part::Slope, c, y, top, p.to < p.from);
+                    }
+                }
+                commit(out);
+                return;
+            }
             for (int c = first; c < last; ++c) {
                 int a = corners[c - first], b = corners[c - first + 1], low = std::min(a, b), high = std::max(a, b);
                 if (s.dual) low = std::min(low, rows - high), high = rows - low;

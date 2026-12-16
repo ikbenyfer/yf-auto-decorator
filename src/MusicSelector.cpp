@@ -36,8 +36,8 @@ namespace {
 
     int moodOf(int style) {
         auto const& key = builtinStyles()[std::clamp(style, 0, kBuiltinStyles - 1)].key;
-        for (auto name : {"hell", "fire", "nine", "acheron", "slaughter"}) if (key.starts_with(name)) return Dark;
-        for (auto name : {"glow", "minimal", "ice", "nature"}) if (key.starts_with(name)) return Bright;
+        for (auto name : {"hell", "fire", "halloween"}) if (key.starts_with(name)) return Dark;
+        for (auto name : {"glow", "minimal", "ice", "nature", "aqua", "candy", "christmas"}) if (key.starts_with(name)) return Bright;
         return Electronic;
     }
 }

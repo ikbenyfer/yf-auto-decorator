@@ -1,6 +1,7 @@
 #pragma once
 #include "DecorationGenerator.hpp"
 #include "LevelBuilder.hpp"
+#include "Effects.hpp"
 #include <Geode/Geode.hpp>
 
 namespace yfad {
@@ -29,6 +30,7 @@ namespace yfad {
         geode::Result<BuildResult> buildLevel(LevelEditorLayer* layer, BuildConfig config);
         /// The same in three steps, because the middle one (LevelBuilder::build) may run on another thread.
         geode::Result<BuildConfig> checkLevel(LevelEditorLayer* layer, BuildConfig config);
+        geode::Ref<cocos2d::CCArray> placeTriggers(LevelEditorLayer* layer, std::vector<EffectTrigger> const& list);
         geode::Result<BuildResult> placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level);
         geode::Result<size_t> removeBuilt(LevelEditorLayer* layer);
 

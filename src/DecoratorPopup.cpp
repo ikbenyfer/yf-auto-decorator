@@ -7,6 +7,7 @@
 #include "Online.hpp"
 #include "PresetStorage.hpp"
 #include "PreviewSystem.hpp"
+#include "ThemePopup.hpp"
 #include <random>
 
 using namespace geode::prelude;
@@ -26,6 +27,11 @@ namespace yfad {
         if (auto config = presets::fromJson(saved); config.isOk()) {
             auto& current = currentConfig() = config.unwrap();
             current.custom = saved["custom"].asBool().unwrapOr(false);
+            // A style that is no longer there makes way for the one that replaces it.
+            if (!current.custom && saved["base-style"].asString().unwrapOr("") != current.styleDef().key) {
+                current.palette = current.styleDef().palette;
+                current.name = current.styleDef().name;
+            }
             // Version 1.0 stored this as off by default.
             if (saved["format"].asInt().unwrapOr(1) < 2) {
                 current.levelColors = true;
@@ -99,45 +105,6 @@ namespace yfad {
         static void open(std::string const& name, std::function<void(std::string)> done) {
             auto popup = new NamePopup;
             if (popup->init(name, std::move(done))) {
-                popup->autorelease();
-                popup->show();
-            } else delete popup;
-        }
-    };
-
-    // -------------------------------------------------------------------- style of Deco Blocks
-    class DecoStylePopup : public Popup {
-        std::function<void(int)> m_pick;
-
-        bool init(std::string const& about, int current, std::function<void(int)> pick) {
-            if (!Popup::init(360.f, 200.f)) return false;
-            m_pick = std::move(pick);
-            this->setID("deco-style-popup"_spr);
-            this->setTitle("Deco Style", "goldFont.fnt", 0.7f, 16.f);
-            text(m_mainLayer, about.c_str(), {180, 162}, 0.6f, "chatFont.fnt", {0.5f, 0.5f});
-            for (int i = -1; i < kBuiltinStyles; ++i) {
-                std::string name = i < 0 ? "Same as menu" : builtinStyles()[i].name;
-                if (auto cut = name.find("-inspired"); cut != std::string::npos) name.resize(cut);
-                auto sprite = ButtonSprite::create(name.c_str(), 120, true, "bigFont.fnt", i == current ? "GJ_button_01.png" : "GJ_button_04.png", 30.f, 0.5f);
-                sprite->setScale(0.6f);
-                auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(DecoStylePopup::onPick));
-                button->setTag(i);
-                button->setID(fmt::format("style-{}", i));
-                button->setPosition({54.f + ((i + 1) % 4) * 84, 132.f - ((i + 1) / 4) * 32});
-                m_buttonMenu->addChild(button);
-            }
-            return true;
-        }
-        void onPick(CCObject* sender) {
-            auto pick = m_pick;
-            int style = sender->getTag();
-            this->onClose(nullptr);
-            pick(style);
-        }
-    public:
-        static void open(std::string const& about, int current, std::function<void(int)> pick) {
-            auto popup = new DecoStylePopup;
-            if (popup->init(about, current, std::move(pick))) {
                 popup->autorelease();
                 popup->show();
             } else delete popup;
@@ -347,7 +314,7 @@ namespace yfad {
         this->buildSettings();
         this->buildActions();
         this->refresh();
-        this->setStatus("Pick a style and press Generate, or start with Build Level.");
+        this->setStatus("Pick a theme and press Generate, or start with Build Level.");
         return true;
     }
 
@@ -358,41 +325,27 @@ namespace yfad {
         m_styleMenu->setContentSize({262, 186});
         m_mainLayer->addChild(m_styleMenu);
 
-        auto const& styles = builtinStyles();
-        for (int i = 0; i <= kBuiltinStyles; ++i) {
-            bool custom = i == kBuiltinStyles;
-            auto card = CCSprite::create();
-            card->setContentSize({61, 33});
-            auto bg = NineSlice::create("square02b_001.png");
-            bg->setScale(0.4f);
-            bg->setContentSize({61 / 0.4f, 33 / 0.4f});
-            bg->setPosition({30.5f, 16.5f});
-            bg->setID("background");
-            card->addChild(bg);
-            std::string name = custom ? "Custom" : styles[i].name;
-            if (auto cut = name.find("-inspired"); cut != std::string::npos) name.resize(cut);
-            auto label = text(card, name.c_str(), {30.5f, 23}, 0.32f, "bigFont.fnt", {0.5f, 0.5f});
-            fit(label, 56, 0.32f);
-
-            // Colour preview: block, outline, detail, accent, glow
-            constexpr std::array roles {Role::Fill, Role::Line, Role::Detail, Role::Accent, Role::Glow};
-            for (size_t r = 0; r < roles.size(); ++r) {
-                RGB color = custom ? RGB {static_cast<uint8_t>(255 - r * 45), static_cast<uint8_t>(90 + r * 35), static_cast<uint8_t>(60 + r * 45)}
-                                   : styles[i].palette.roles[static_cast<size_t>(roles[r])];
-                auto swatch = CCLayerColor::create({color.r, color.g, color.b, 255}, 10, 7);
-                swatch->setPosition({4.5f + r * 10.5f, 5});
-                card->addChild(swatch);
-            }
-            auto button = CCMenuItemSpriteExtra::create(card, this, custom ? menu_selector(DecoratorPopup::onCustom) : menu_selector(DecoratorPopup::onStyle));
-            button->setTag(i);
-            button->setPosition({34.f + (i % 4) * 64.5f, 165.f - (i / 4) * 36.f});
-            button->setID(custom ? "custom" : styles[i].key);
-            button->m_scaleMultiplier = 1.06f;
+        m_styleName = text(m_mainLayer, "", {143, 257}, 0.6f, "goldFont.fnt", {0.5f, 0.5f});
+        m_styleInfo = text(m_mainLayer, "", {143, 241}, 0.55f, "chatFont.fnt", {0.5f, 0.5f});
+        for (int dir : {-1, 1}) {
+            auto arrow = textures::frame("GJ_arrow_03_001.png");
+            arrow->setScale(0.7f);
+            arrow->setFlipX(dir > 0);
+            auto button = CCMenuItemSpriteExtra::create(arrow, this, menu_selector(DecoratorPopup::onNextStyle));
+            button->setTag(dir);
+            button->setID(dir < 0 ? "previous-theme" : "next-theme");
+            button->setPosition({131.f + dir * 113, 107});
             m_styleMenu->addChild(button);
-            m_styleButtons.push_back(button);
         }
-        m_styleName = text(m_mainLayer, "", {20, 118}, 0.42f, "goldFont.fnt");
-        m_styleInfo = text(m_mainLayer, "", {20, 106}, 0.55f, "chatFont.fnt");
+        auto add = [&](char const* name, char const* bg, float x, SEL_MenuHandler callback, char const* id) {
+            auto sprite = ButtonSprite::create(name, "bigFont.fnt", bg, 0.7f);
+            sprite->setScale(0.6f);
+            auto button = CCMenuItemSpriteExtra::create(sprite, this, callback);
+            button->setPosition({x, 38});
+            button->setID(id);
+            m_styleMenu->addChild(button);
+        };
+        add("Search Themes", "GJ_button_01.png", 131, menu_selector(DecoratorPopup::onSearchThemes), "search-themes");
     }
 
     // What the colours of the palette are for; the last two are the sky and the ground of the level.
@@ -566,15 +519,13 @@ namespace yfad {
         if (m_layer) m_layer->setString(std::to_string(c.editorLayer));
         if (m_backLayer) m_backLayer->setString(std::to_string(c.backgroundLayer));
         m_seed->setString(std::to_string(c.seed));
-        int selected = c.custom ? kBuiltinStyles : c.style;
-        for (int i = 0; i <= kBuiltinStyles; ++i) {
-            auto card = m_styleButtons[i]->getNormalImage();
-            auto bg = static_cast<NineSlice*>(card->getChildByID("background"));
-            bg->setColor(i == selected ? ccColor3B {60, 160, 255} : ccColor3B {0, 0, 0});
-            bg->setOpacity(i == selected ? 230 : 130);
-        }
+        if (m_picture) m_picture->removeFromParent();
+        m_picture = themePicture(c.palette, {184, 84});
+        m_picture->setPosition({51, 148});
+        m_picture->setID("theme-picture");
+        m_mainLayer->addChild(m_picture);
         m_styleName->setString(c.custom ? fmt::format("{} (based on {})", c.name, c.styleDef().name).c_str() : c.styleDef().name.c_str());
-        fit(m_styleName, 245, 0.42f);
+        fit(m_styleName, 245, 0.6f);
         m_styleInfo->setString(c.styleDef().description.c_str());
         fit(m_styleInfo, 245, 0.55f);
         this->rebuildSwatches();
@@ -617,7 +568,17 @@ namespace yfad {
         if (busy) m_progress->updateProgress(0);
     }
 
-    void DecoratorPopup::onStyle(CCObject* sender) { this->selectStyle(sender->getTag()); }
+    void DecoratorPopup::onNextStyle(CCObject* sender) {
+        int style = currentConfig().style;
+        do style = (style + sender->getTag() + kBuiltinStyles) % kBuiltinStyles; while (!themeAllowed(style));
+        this->selectStyle(style);
+    }
+
+    void DecoratorPopup::onSearchThemes(CCObject*) {
+        ThemePopup::Options options;
+        options.current = currentConfig().custom ? -1 : currentConfig().style;
+        ThemePopup::open(options, [self = Ref<DecoratorPopup>(this)](int style) { self->selectStyle(style); });
+    }
 
     void DecoratorPopup::onCustom(CCObject*) {
         PresetPopup::open([self = Ref<DecoratorPopup>(this)](GenerationConfig const& preset) {
@@ -739,7 +700,7 @@ namespace yfad {
         for (auto object : CCArrayExt<GameObject*>(m_editor->m_editorUI->getSelectedObjects())) if (decoblock::is(object)) blocks.push_back(object);
         int current = blocks.empty() ? decoblock::nextStyle() : decoblock::styleOf(blocks[0]);
         auto about = blocks.empty() ? std::string("For new Deco Blocks. Select some first to change only those.") : fmt::format("For the {} selected Deco Blocks.", blocks.size());
-        DecoStylePopup::open(about, current, [self = Ref<DecoratorPopup>(this), blocks](int style) {
+        ThemePopup::open({"Deco Style", about, "Same as menu", current}, [self = Ref<DecoratorPopup>(this), blocks](int style) {
             for (auto const& block : blocks) decoblock::setStyle(self->m_editor, block, style);
             if (blocks.empty()) decoblock::nextStyle() = style;
             std::string name = style < 0 ? "the style of this menu" : builtinStyles()[style].name;

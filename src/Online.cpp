@@ -27,6 +27,8 @@ namespace {
         {"song-id", "Build on a song ID", std::nullopt},
         {"new-builder", "New level builder", std::nullopt},
         {"game-song", "Choose a main game song", std::nullopt},
+        {"triggers", "Trigger effects", std::nullopt},
+        {"themes", "New themes", std::nullopt},
     }};
 
     struct State {

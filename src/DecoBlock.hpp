@@ -1,10 +1,13 @@
 #pragma once
 #include <Geode/Geode.hpp>
+#include "StylePresets.hpp"
 
 // Deco Blocks mark a place for decoration. In the level they are normal objects without hitbox that are
 // hidden while playing, so the level also works without the mod. Two groups tell it apart.
 namespace yfad::decoblock {
-    constexpr int kGroup = 9957, kStyleGroup = 9940;  // one more group for each style
+    constexpr int kGroup = 9957;
+    /// One more group for each style. 9952-9954 belonged to styles that are gone.
+    constexpr int groupOfStyle(int style) { return style < kNewStyles ? 9940 + style : 9930 + style - kNewStyles; }
     struct Kind { int id; char const* image; char const* name; float w, h; };
     constexpr std::array<Kind, 6> kKinds {{
         {211, "deco-block.png"_spr, "Deco Block", 30, 30},

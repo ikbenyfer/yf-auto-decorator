@@ -68,21 +68,31 @@ namespace yfad {
              3.0f, true, 0.2f, 0.35f, 1.0f, 1.2f, 0.5f, 1.1f, 0.3f, 0.3f,
              {P::Full, P::Frame, P::Rows}, {B::Factory, B::City},
              {I::Stripes, I::Panels, I::Ribs, I::Bricks}, Trim::Tabs, Support::Pillar},
-            {"ninecircles", "Nine Circles-inspired", "Black silhouettes against one saturated color.",
-             {{{{4,0,0},{34,0,6},{255,30,50},{150,0,24},{255,200,200},{255,0,40},{90,0,16},{160,0,30}}}, {120,0,20}, {20,0,4}},
-             2.5f, false, 0.5f, 1.0f, 0.35f, 0.5f, 0.8f, 0.7f, 0.6f, 0.8f,
-             {P::Plain, P::Frame, P::Checker}, {B::Rings, B::Spires},
-             {I::Frames, I::Cracks, I::Facets}, Trim::Teeth, Support::Chains},
-            {"acheron", "Acheron-inspired", "Cold, cracked depths with violet energy.",
-             {{{{8,10,20},{26,32,56},{170,200,255},{90,70,170},{230,120,255},{110,70,230},{26,22,64},{60,30,120}}}, {16,12,40}, {6,6,18}},
-             1.5f, true, 0.8f, 0.9f, 0.7f, 0.8f, 0.7f, 0.8f, 0.9f, 1.0f,
-             {P::Full, P::Scatter, P::Diagonal, P::Frame}, {B::Shards, B::Cosmos, B::Spires},
-             {I::Facets, I::Cracks, I::Tiles}, Trim::Teeth, Support::Chains},
-            {"slaughterhouse", "Slaughterhouse-inspired", "Grimy brick, bone white edges and blood red light.",
-             {{{{14,10,10},{48,32,30},{230,220,210},{150,16,20},{255,40,40},{200,10,16},{46,20,20},{100,10,14}}}, {44,14,14}, {18,8,8}},
-             2.0f, false, 0.8f, 0.7f, 0.9f, 0.7f, 0.6f, 1.2f, 0.5f, 0.5f,
-             {P::Full, P::Rows, P::Scatter}, {B::Prison, B::Factory},
-             {I::Bricks, I::Stripes, I::Bricks, I::Ribs}, Trim::Drips, Support::Chains},
+            {"aqua", "Aqua", "Under water: corals, seaweed, fish and bubbles in the sea.",
+             {{{{6,44,74},{16,84,116},{150,245,240},{30,170,160},{255,80,80},{70,210,255},{20,90,130},{60,170,200}}}, {12,92,140}, {10,62,96}},
+             2.5f, false, 0.8f, 0.6f, 0.8f, 0.5f, 1.4f, 0.9f, 1.1f, 0.4f,
+             {P::Full, P::Scatter, P::Core}, {B::Ocean},
+             {I::Tiles, I::Facets, I::Tiles}, Trim::Snow, Support::None},
+            {"candy", "Candy", "Sweet pink land with lollipops, icing and sugar hills.",
+             {{{{150,50,110},{196,84,146},{255,240,250},{255,130,190},{130,240,255},{255,170,220},{236,130,186},{255,200,225}}}, {250,170,210}, {190,90,150}},
+             3.0f, false, 0.5f, 0.4f, 0.6f, 0.8f, 1.1f, 0.4f, 0.7f, 0.4f,
+             {P::Plain, P::Checker, P::Core}, {B::Candy},
+             {I::Stripes, I::Plain, I::Tiles}, Trim::Drips, Support::None},
+            {"halloween", "Halloween", "A spooky graveyard with pumpkins, bats and a full moon.",
+             {{{{24,12,34},{52,28,66},{255,140,30},{120,70,160},{150,255,90},{255,110,20},{50,24,74},{110,60,130}}}, {46,20,72}, {22,10,34}},
+             2.0f, false, 0.7f, 0.7f, 0.7f, 0.6f, 1.2f, 0.9f, 0.8f, 0.4f,
+             {P::Full, P::Scatter, P::Frame}, {B::Graveyard},
+             {I::Bricks, I::Cracks, I::Tiles}, Trim::Drips, Support::Chains},
+            {"christmas", "Christmas", "A snowy winter village with decorated trees and lights.",
+             {{{{104,18,28},{146,34,42},{250,252,255},{40,140,76},{255,214,90},{255,220,140},{44,82,124},{120,160,200}}}, {32,54,104}, {190,206,226}},
+             2.5f, false, 0.4f, 0.5f, 0.7f, 0.7f, 1.1f, 0.6f, 1.3f, 0.3f,
+             {P::Plain, P::Diagonal, P::Core}, {B::Village},
+             {I::Bricks, I::Stripes, I::Plain}, Trim::Snow, Support::None},
+            {"desert", "Desert", "Hot sand, pyramids and cactuses under a big sun.",
+             {{{{124,78,40},{162,108,58},{255,226,160},{92,146,74},{255,120,50},{255,190,90},{206,140,80},{244,196,130}}}, {250,178,100}, {188,128,70}},
+             2.0f, true, 0.3f, 0.3f, 0.9f, 0.7f, 0.9f, 0.3f, 0.5f, 0.2f,
+             {P::Full, P::Rows, P::Scatter}, {B::Desert},
+             {I::Bricks, I::Tiles, I::Cracks}, Trim::Tabs, Support::Pillar},
         }};
         return styles;
     }
@@ -129,6 +139,9 @@ namespace yfad {
     int styleIndex(std::string const& key) {
         auto const& s = builtinStyles();
         for (int i = 0; i < kBuiltinStyles; ++i) if (s[i].key == key) return i;
+        // Styles of older versions, which saved presets may still use
+        if (key == "ninecircles" || key == "slaughterhouse") return styleIndex("hell");
+        if (key == "acheron") return styleIndex("space");
         return -1;
     }
 

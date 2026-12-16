@@ -176,13 +176,13 @@ namespace {
         }
 
         // ------------------------------------------------------------ building blocks
-        void peak(float x, float w, float h, Depth const& d, int order, bool cap) {
+        void peak(float x, float w, float h, Depth const& d, int order, bool cap, Role snow = Role::Sun) {
             g.triangle(x - w / 2, -2, w / 2, h, false, false, d.role, d.z, order, d.priority);
             g.triangle(x, -2, w / 2, h, true, false, d.role, d.z, order, d.priority);
             g.triangle(x, -2, w / 2, h, true, false, Role::Shade, d.z, order + 1, 3);  // side away from the light
             if (!cap) return;
             float k = 0.26f, y = h * (1 - k) - 2;
-            g.triangle(x - w / 2 * k, y, w / 2 * k, h * k, false, false, Role::Sun, d.z, order + 2, 3);
+            g.triangle(x - w / 2 * k, y, w / 2 * k, h * k, false, false, snow, d.z, order + 2, 3);
             g.triangle(x, y, w / 2 * k, h * k, true, false, Role::BgA, d.z, order + 2, 3);
         }
 
@@ -497,6 +497,112 @@ namespace {
                     stars(rng.fork(6), 100, 400, 70);
                     break;
                 }
+                case Backdrop::Ocean: {
+                    shafts(rng.fork(9), 120, 110);
+                    hills(kFarthest, 105, rng.fork(1));
+                    along(kMiddle, rng.fork(2), 34, 92, [&](float x, Rng& r, Depth const& d) {
+                        int const order = r.below(6) * 4;
+                        if (r.chance(0.5f)) coral({x, -4}, r.range(26, 44), 90, 3, 8, d, order, r);
+                        else seaweed(x, r.range(60, 150), 9, d, order, r);
+                    });
+                    hills(kNearest, 26, rng.fork(3));
+                    along(kNearest, rng.fork(4), 46, 130, [&](float x, Rng& r, Depth const& d) {
+                        Depth own = d;
+                        own.role = r.chance(0.55f) ? Role::Accent : Role::Detail;
+                        if (r.chance(0.5f)) coral({x, 4}, r.range(16, 27), 90, 3, 8, own, 4, r);
+                        else for (int i = 0; i < 3; ++i) seaweed(x + i * 9.f, r.range(30, 80), 6, r.chance(0.4f) ? Depth {d.z, Role::Detail, d.scale, d.salt, d.priority} : d, 4, r);
+                    });
+                    for (int i = per(120); i > 0; --i) {  // a small school each time
+                        Vec p {rng.range(x0 + 50, x1 - 50), rng.range(70, 300)};
+                        float const size = rng.range(11, 24), side = rng.chance(0.5f) ? 1.f : -1.f;
+                        Role const kind = rng.chance(0.45f) ? Role::Accent : Role::Detail;
+                        for (int k = 0, n = 1 + rng.below(4); k < n; ++k) {
+                            Vec q {p.x + k * size * 1.5f, p.y + rng.range(-14, 14)};
+                            fish(q, size * rng.range(0.8f, 1.1f), side, kind);
+                        }
+                    }
+                    bubbles(rng.fork(11), 70);
+                    break;
+                }
+                case Backdrop::Candy: {
+                    sun(middle(light), light.range(120, 150), light.range(110, 150), false, light);
+                    hills(kFarthest, 120, rng.fork(1));
+                    hills(kMiddle, 66, rng.fork(2));
+                    along(kMiddle, rng.fork(5), 58, 130, [&](float x, Rng& r, Depth const& d) {
+                        float const h = r.range(80, 150), size = r.range(38, 62);
+                        if (r.chance(0.65f)) lollipop(x, h, size, d, 4 + r.below(5) * 8, r);
+                        else cane(x, h, d, 4 + r.below(5) * 8);
+                    });
+                    hills(kNearest, 28, rng.fork(3));
+                    along(kNearest, rng.fork(4), 50, 130, [&](float x, Rng& r, Depth const& d) {
+                        float const w = r.range(20, 34);  // gumdrops
+                        auto& o = g.disc({x, 12}, 10, r.chance(0.5f) ? Role::Detail : Role::BgA, d.z, 4, 2);
+                        o.sx = w / 50;
+                        o.sy = w * 1.5f / 50;
+                        g.disc({x - w * 0.16f, 12 + w * 0.35f}, w * 0.22f, Role::Shine, d.z, 5, 3);
+                    });
+                    clouds(rng.fork(10), 150, 310);
+                    break;
+                }
+                case Backdrop::Graveyard: {
+                    stars(rng.fork(6), 150, 400, 80);
+                    sun(middle(light), light.range(130, 165), light.range(130, 152), false, light);
+                    hills(kFarthest, 80, rng.fork(1));
+                    along(kMiddle, rng.fork(2), 80, 190, [&](float x, Rng& r, Depth const& d) {
+                        float const h = r.range(34, 50);
+                        coral({x, -4}, h, 90, 4, 9, d, r.below(5) * 4, r);  // a bare tree
+                    });
+                    hills(kNearest, 22, rng.fork(3));
+                    along(kNearest, rng.fork(4), 34, 100, [&](float x, Rng& r, Depth const& d) {
+                        if (r.chance(0.35f)) pumpkin({x, 18}, r.range(20, 34), d, 8);
+                        else tomb(x, r.range(34, 58), d, 4, r);
+                    });
+                    for (int i = per(150); i > 0; --i) {
+                        Vec p {rng.range(x0 + 40, x1 - 40), rng.range(130, 310)};
+                        bat(p, rng.range(16, 34));
+                    }
+                    fog(rng.fork(8), per(260));
+                    break;
+                }
+                case Backdrop::Village: {
+                    stars(rng.fork(6), 120, 400, 62);
+                    sun(middle(light), light.range(80, 110), light.range(120, 152), false, light);
+                    along(kFarthest, rng.fork(1), 110, 190, [&](float x, Rng& r, Depth const& d) {
+                        float const w = r.range(210, 330), h = r.range(95, 180);
+                        peak(x, w, h, d, r.below(8) * 4, true, Role::Line);
+                    });
+                    along(kMiddle, rng.fork(2), 66, 130, [&](float x, Rng& r, Depth const& d) {
+                        float const w = r.range(46, 72), h = r.range(34, 62);
+                        house(x, w, h, d, r.below(5) * 8, r);
+                    });
+                    along(kNearest, rng.fork(3), 44, 120, [&](float x, Rng& r, Depth const& d) {
+                        float const h = r.range(54, 96);
+                        christmasTree(x, h, d, r.below(4) * 6, r);
+                    });
+                    g.rect(x0, -2, x1, 5, Role::Line, kNear, 40, 2);
+                    for (int i = per(16); i > 0; --i) {  // snowflakes
+                        Vec p {rng.range(x0, x1), rng.range(20, 380)};
+                        float const size = rng.range(1.6f, 4.2f);
+                        if (!taken(p.x, p.y)) g.disc(p, size, Role::Line, kMid, 50, 3);
+                    }
+                    break;
+                }
+                case Backdrop::Desert: {
+                    sun(middle(light), light.range(160, 195), light.range(105, 140), false, light);
+                    along(kFarthest, rng.fork(1), 170, 330, [&](float x, Rng& r, Depth const& d) {
+                        float const h = r.range(90, 170);
+                        peak(x, h * 1.9f, h, d, r.below(6) * 4, false);
+                        for (float y = 14; y < h - 12; y += 14) {  // courses of stone
+                            float const half = 0.95f * (h - y) - 2;
+                            g.rect(x - half, y, x + half, y + 1.2f, Role::Shade, d.z, 26, 3);
+                        }
+                    });
+                    hills(kMiddle, 62, rng.fork(2));
+                    along(kMiddle, rng.fork(5), 90, 210, [&](float x, Rng& r, Depth const& d) { cactus(x, r.range(70, 112), d, 4, r); });
+                    hills(kNearest, 26, rng.fork(3));
+                    along(kNearest, rng.fork(4), 70, 190, [&](float x, Rng& r, Depth const& d) { cactus(x, r.range(38, 72), {d.z, Role::Detail, d.scale, d.salt, d.priority}, 4, r); });
+                    break;
+                }
                 case Backdrop::Prison: {
                     for (auto const& layer : {kFarthest, kMiddle}) along(layer, rng.fork(layer.salt), 130 * layer.scale + 20, 210 * layer.scale + 20, [&](float x, Rng& r, Depth const& d) {
                         float w = 34 * d.scale;
@@ -523,6 +629,178 @@ namespace {
         }
 
         // ------------------------------------------------------------ larger props
+        /// An ellipse
+        void oval(Vec p, float w, float h, Role role, int8_t z, int order, uint8_t priority, float rot = 0) {
+            auto& o = g.disc(p, 10, role, z, order, priority);
+            o.sx = w / 50;
+            o.sy = h / 50;
+            o.rot = rot;
+        }
+
+        /// Branches that split up: corals and bare trees.
+        void coral(Vec p, float length, float angle, int depth, float w, Depth const& d, int order, Rng& r) {
+            float const rad = angle * kPi / 180;
+            Vec const q {p.x + std::cos(rad) * length, p.y + std::sin(rad) * length};
+            g.stroke(p, q, w, d.role, d.z, order, depth > 1 ? d.priority : 3);
+            g.disc(q, w * 1.05f, d.role, d.z, order, 3);
+            if (!depth) return;
+            float const spread = r.range(18, 34), turn = r.range(-8, 8), shorter = r.range(0.66f, 0.82f);
+            for (float side : {-1.f, 1.f}) coral(q, length * shorter, angle + side * spread + turn, depth - 1, w * 0.68f, d, order, r);
+        }
+
+        void seaweed(float x, float h, float w, Depth const& d, int order, Rng& r) {
+            float const phase = r.range(0, 6), bend = r.range(5, 11);
+            Vec p {x, -3};
+            for (float y = 0; y < h; y += 13) {
+                float const k = 1 - y / h;
+                Vec const q {x + std::sin(phase + y * 0.055f) * bend * (1.2f - k), y + 13};
+                g.stroke(p, q, std::max(1.5f, w * (0.3f + 0.7f * k)), d.role, d.z, order, d.priority);
+                g.disc(q, std::max(1.5f, w * (0.3f + 0.7f * k)), d.role, d.z, order, 3);
+                p = q;
+            }
+        }
+
+        void fish(Vec p, float size, float side, Role role) {
+            if (taken(p.x, p.y)) return;
+            oval(p, size, size * 0.56f, role, kMid, 40, 2);
+            float const left = side > 0 ? p.x - size * 0.8f : p.x + size * 0.4f;  // it swims to the other side
+            g.triangle(left, p.y, size * 0.4f, size * 0.3f, side > 0, false, role, kMid, 40, 2);
+            g.triangle(left, p.y - size * 0.3f, size * 0.4f, size * 0.3f, side > 0, true, role, kMid, 40, 2);
+            g.disc({p.x + side * size * 0.28f, p.y + size * 0.07f}, size * 0.13f, Role::Line, kMid, 41, 3);
+        }
+
+        void bubbles(Rng rng, float spacing) {
+            for (int i = per(spacing); i > 0; --i) {
+                Vec p {rng.range(x0 + 20, x1 - 20), rng.range(20, 260)};
+                for (int k = 0, n = 2 + rng.below(4); k < n; ++k) {  // a trail going up
+                    float const size = rng.range(3, 11);
+                    if (!taken(p.x, p.y)) {
+                        g.ring(p, size, Role::Line, kMid, 44, 3);
+                        g.disc({p.x - size * 0.18f, p.y + size * 0.18f}, size * 0.2f, Role::Line, kMid, 44, 3);
+                    }
+                    p.x += rng.range(-6, 6);
+                    p.y += rng.range(11, 22);
+                }
+            }
+        }
+
+        void lollipop(float x, float h, float size, Depth const& d, int order, Rng& r) {
+            if (taken(x, h)) return;
+            g.rect(x - 2.4f, -2, x + 2.4f, h, Role::Line, d.z, order, 2);
+            bool const odd = r.chance(0.5f);
+            for (int i = 0; i < 5; ++i) g.disc({x, h}, size * (1 - i * 0.2f), (i % 2 == 0) == odd ? Role::Detail : Role::Line, d.z, order + 1 + i, 2);
+            oval({x - size * 0.2f, h + size * 0.24f}, size * 0.3f, size * 0.14f, Role::Shine, d.z, order + 6, 3, -40);
+        }
+
+        /// A candy cane: white with stripes
+        void cane(float x, float h, Depth const& d, int order) {
+            if (taken(x, h)) return;
+            float const w = 9, bow = 15;
+            auto piece = [&](Vec a, Vec b, bool colour) {
+                g.stroke(a, b, w, colour ? Role::Detail : Role::Line, d.z, order, 2);
+                g.disc(b, w, colour ? Role::Detail : Role::Line, d.z, order, 3);
+            };
+            bool colour = false;
+            Vec p {x, -2};
+            for (float y = 10; y < h; y += 12, colour = !colour) piece(p, {x, y}, colour), p = {x, y};
+            for (int i = 1; i <= 6; ++i, colour = !colour) {
+                float const t = i * 34 * kPi / 180;
+                Vec const q {x + bow - std::cos(t) * bow, p.y + 0.f};
+                Vec const at {q.x, h - 6 + std::sin(t) * bow};
+                piece(p, at, colour);
+                p = at;
+            }
+        }
+
+        void tomb(float x, float h, Depth const& d, int order, Rng& r) {
+            if (r.chance(0.35f)) {  // a cross
+                float const w = h * 0.17f;
+                g.rect(x - w / 2, -2, x + w / 2, h, d.role, d.z, order, 2);
+                g.rect(x - h * 0.3f, h * 0.6f, x + h * 0.3f, h * 0.6f + w, d.role, d.z, order, 2);
+                return;
+            }
+            float const w = h * 0.68f;
+            g.rect(x - w / 2, -2, x + w / 2, h - w / 2, d.role, d.z, order, 2);
+            g.disc({x, h - w / 2}, w, d.role, d.z, order, 2);
+            g.rect(x - w * 0.25f, h * 0.5f, x + w * 0.25f, h * 0.5f + 2, Role::BgA, d.z, order + 1, 3);
+            g.rect(x - w * 0.18f, h * 0.36f, x + w * 0.18f, h * 0.36f + 2, Role::BgA, d.z, order + 1, 3);
+        }
+
+        void pumpkin(Vec p, float size, Depth const& d, int order) {
+            g.rect(p.x - size * 0.06f, p.y + size * 0.3f, p.x + size * 0.06f, p.y + size * 0.58f, Role::Detail, d.z, order, 3);
+            for (float side : {-0.28f, 0.28f, 0.f}) oval({p.x + side * size, p.y}, size * 0.62f, size * 0.8f, Role::Line, d.z, order + 1, 2);
+            for (float side : {-1.f, 1.f}) {  // eyes
+                float const ex = p.x + side * size * 0.2f;
+                g.triangle(ex - size * 0.1f, p.y + size * 0.04f, size * 0.1f, size * 0.17f, false, false, Role::Fill, d.z, order + 2, 3);
+                g.triangle(ex, p.y + size * 0.04f, size * 0.1f, size * 0.17f, true, false, Role::Fill, d.z, order + 2, 3);
+            }
+            g.rect(p.x - size * 0.28f, p.y - size * 0.2f, p.x + size * 0.28f, p.y - size * 0.09f, Role::Fill, d.z, order + 2, 3);
+            g.rect(p.x - size * 0.05f, p.y - size * 0.14f, p.x + size * 0.05f, p.y - size * 0.09f, Role::Line, d.z, order + 3, 3);
+            if (glow > 0.05f) g.orb(p, size * 2.4f, Role::Light, d.z, -10, 3);
+        }
+
+        void bat(Vec p, float size) {
+            if (taken(p.x, p.y)) return;
+            oval(p, size * 0.2f, size * 0.34f, Role::Fill, kMid, 44, 2);
+            for (float side : {-1.f, 1.f}) {
+                Vec const tip {p.x + side * size * 0.62f, p.y + size * 0.06f}, joint {p.x + side * size * 0.3f, p.y + size * 0.26f};
+                g.stroke(p, joint, size * 0.15f, Role::Fill, kMid, 44, 2);
+                g.stroke(joint, tip, size * 0.1f, Role::Fill, kMid, 44, 2);
+                for (float k : {0.16f, 0.32f, 0.48f}) g.triangle(p.x + side * k * size - size * 0.08f, p.y - size * 0.02f, size * 0.16f, size * 0.24f, side > 0, true, Role::Fill, kMid, 44, 3);
+                g.triangle(p.x + (side > 0 ? 0.01f : -0.09f) * size, p.y + size * 0.14f, size * 0.08f, size * 0.12f, side < 0, false, Role::Fill, kMid, 44, 3);
+            }
+        }
+
+        void house(float x, float w, float h, Depth const& d, int order, Rng& r) {
+            float const roof = w * 0.5f, over = 5;
+            g.rect(x - w / 2, -2, x + w / 2, h, d.role, d.z, order, d.priority);
+            for (bool right : {false, true}) {
+                g.triangle(right ? x : x - w / 2 - over, h, w / 2 + over, roof + 4, right, false, Role::Line, d.z, order + 1, d.priority);  // snow
+                g.triangle(right ? x : x - w / 2 + 2, h, w / 2 - 2, roof - 5, right, false, d.role, d.z, order + 2, 2);
+            }
+            g.rect(x + w * 0.2f, h + roof * 0.3f, x + w * 0.34f, h + roof * 1.05f, d.role, d.z, order, 2);
+            g.rect(x + w * 0.18f, h + roof * 1.05f, x + w * 0.36f, h + roof * 1.05f + 3, Role::Line, d.z, order, 3);
+            for (float side : {-1.f, 1.f}) {
+                if (!r.chance(0.8f)) continue;
+                float const c = x + side * w * 0.26f;
+                g.rect(c - 6, h * 0.42f, c + 6, h * 0.42f + 12, Role::Sun, d.z, order + 3, 2);
+                g.rect(c - 0.7f, h * 0.42f, c + 0.7f, h * 0.42f + 12, d.role, d.z, order + 4, 3);
+                if (glow > 0.05f) g.orb({c, h * 0.42f + 6}, 34, Role::Light, d.z, -10, 3);
+            }
+            g.rect(x - 4.5f, -2, x + 4.5f, h * 0.4f, Role::Shade, d.z, order + 3, 3);
+        }
+
+        void christmasTree(float x, float h, Depth const& d, int order, Rng& r) {
+            g.rect(x - h * 0.04f, -2, x + h * 0.04f, h * 0.2f, d.role, d.z, order, 2);
+            for (int i = 0; i < 3; ++i) {
+                float const y = h * (0.14f + 0.24f * i), half = h * (0.3f - 0.075f * i), th = h * 0.36f;
+                g.triangle(x - half, y, half, th, false, false, Role::Detail, d.z, order + 1, 2);
+                g.triangle(x, y, half, th, true, false, Role::Detail, d.z, order + 1, 2);
+                g.triangle(x, y, half, th, true, false, Role::Shade, d.z, order + 2, 3);
+                for (float k : {-0.6f, 0.f, 0.6f}) {  // balls and snow
+                    float const px = x + k * half, dy = r.range(2, 6);
+                    g.disc({px, y + dy}, h * 0.055f, r.chance(0.5f) ? Role::Sun : Role::Line, d.z, order + 3, 3);
+                }
+            }
+            g.put(3804, {x, h * 0.99f}, h * 0.006f, h * 0.006f, Role::Sun, d.z, order + 4, 2);
+            if (glow > 0.05f) g.orb({x, h * 0.99f}, h * 0.5f, Role::Light, d.z, -10, 3);
+        }
+
+        void cactus(float x, float h, Depth const& d, int order, Rng& r) {
+            float const w = h * 0.17f;
+            auto tube = [&](Vec a, Vec b, float width) {
+                g.stroke(a, b, width, d.role, d.z, order, d.priority);
+                g.disc(b, width, d.role, d.z, order, 3);
+            };
+            tube({x, -2}, {x, h}, w);
+            for (float side : {-1.f, 1.f}) {
+                float const y = h * r.range(0.32f, 0.56f), up = h * r.range(0.22f, 0.34f), out = w * r.range(1.4f, 1.9f);
+                tube({x, y}, {x + side * out, y}, w * 0.75f);
+                tube({x + side * out, y}, {x + side * out, y + up}, w * 0.75f);
+            }
+            g.rect(x + w * 0.12f, 0, x + w * 0.3f, h * 0.96f, Role::Shade, d.z, order + 1, 3);
+        }
+
         void volcano(float x, float h, Rng& r) {
             if (taken(x, 60)) return;
             // A cut-off cone with a burning crater and lava running down

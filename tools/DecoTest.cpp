@@ -6,6 +6,7 @@
 #include "../src/DecoBlock.hpp"
 #include "../src/DecoratorPopup.hpp"
 #include "../src/EditorIntegration.hpp"
+#include "../src/Effects.hpp"
 #include <fstream>
 
 using namespace geode::prelude;
@@ -151,12 +152,36 @@ namespace {
                 [this] {
                     layer()->m_editorUI->setVisible(true);
                     devScreenshot("deco_popup");
+                    press(m_popup, "next-theme");
+                    check(currentConfig().style == 6, "the arrow goes to the next theme");
+                    press(m_popup, "search-themes");
+                    later(0.5f);
+                },
+                [this] {
+                    devScreenshot("deco_themes");
+                    auto popup = find("yf.auto-decorator/theme-popup");
+                    auto input = popup ? typeinfo_cast<TextInput*>(popup->getChildByIDRecursive("search")) : nullptr;
+                    check(input, "there is a field to search");
+                    if (input) input->setString("WATER", true);
+                    later(0.3f);
+                },
+                [this] {
+                    devScreenshot("deco_search");
+                    auto popup = find("yf.auto-decorator/theme-popup");
+                    check(popup && popup->getChildByIDRecursive("themes")->getChildrenCount() == 1, "searching water finds one theme");
+                    press(popup, "style-12");
+                    check(currentConfig().style == 12 && currentConfig().name == "Aqua", "and that is Aqua");
+                    later(0.4f);
+                },
+                [this] {
+                    devScreenshot("deco_aqua");
+                    currentConfig() = GenerationConfig::forStyle(5);
                     press(m_popup, "deco-style");
                     later(0.5f);
                 },
                 [this] {
                     devScreenshot("deco_style");
-                    press(find("yf.auto-decorator/deco-style-popup"), "style-4");
+                    press(find("yf.auto-decorator/theme-popup"), "style-4");
                     int styled = 0;
                     for (auto o : CCArrayExt<GameObject*>(layer()->m_objects)) styled += decoblock::is(o) && decoblock::styleOf(o) == 4 && std::string(o->getSaveString(layer())).find("9944") != std::string::npos;
                     check(styled == 12, fmt::format("{} Deco Blocks have a style of their own", styled));
@@ -301,7 +326,60 @@ namespace {
                     m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
                     later(0.4f);
                 },
-                [this] { devScreenshot("deco_options"); m_parts = PartsPopup::open(); later(1.2f); },
+                [this] {
+                    devScreenshot("deco_options");
+                    press(m_build, "effects");
+                    later(1.5f);
+                },
+                [this] {
+                    devScreenshot("deco_effects");
+                    auto popup = find("yf.auto-decorator/effects-popup");
+                    check(popup, "the trigger effects can be chosen");
+                    if (popup) popup->removeFromParent();
+                    auto count = [this] {
+                        auto built = editor::findBuilt(layer());
+                        return std::count_if(built.begin(), built.end(), [](auto o) { return o->m_isTrigger; });
+                    };
+                    BuildConfig config;
+                    config.everything = true;
+                    config.modes.fill(true);
+                    config.seconds = 30;
+                    config.seed = 11;
+                    check(editor::buildLevel(layer(), config).isOk(), "a level without triggers");
+                    auto const without = count();
+                    auto const plain = editor::findBuilt(layer()).size() - without;
+                    (void)editor::removeBuilt(layer());
+                    config.effects = kAllEffects;
+                    check(editor::buildLevel(layer(), config).isOk(), "a level with triggers");
+                    auto const with = count();
+                    check(without == 0 && with > 40, fmt::format("triggers: {} with the switch off, {} with it on", without, with));
+                    check(editor::findBuilt(layer()).size() - with == plain, "the level itself is the same");
+                    (void)editor::removeBuilt(layer());
+                    check(layer()->m_objects->count() == 0, "Remove Level also removes the triggers");
+                    config.effects = 0;
+                    config.modes.fill(false);
+                    config.modes[static_cast<size_t>(Mode::Wave)] = true;
+                    config.difficulty = Difficulty::Harder;
+                    check(editor::buildLevel(layer(), config).isOk(), "a level for the wave");
+                    for (auto o : editor::findBuilt(layer())) if (o->m_objectID == part::SlopeWide) { view(o->getPositionX() - 200, 0, 0.6f); break; }
+                    m_build->setVisible(false);
+                    later(0.5f);
+                },
+                [this] {
+                    devScreenshot("deco_wave");
+                    currentConfig() = GenerationConfig::forStyle(12);
+                    GenerationJob::start(layer(), currentConfig(), [](size_t, size_t) {}, [](JobResult const&) {});
+                    whenIdle([this] { shot("deco_wave_aqua"); });
+                },
+                [this] {
+                    devScreenshot("deco_wave_aqua");
+                    layer()->m_editorUI->setVisible(true);
+                    m_build->setVisible(true);
+                    editor::removeGenerated(layer());
+                    (void)editor::removeBuilt(layer());
+                    m_parts = PartsPopup::open();
+                    later(1.2f);
+                },
                 [this] {
                     devScreenshot("deco_parts");
                     press(m_parts, "mode-1");

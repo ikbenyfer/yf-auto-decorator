@@ -22,6 +22,7 @@ namespace yfad {
         Difficulty difficulty = Difficulty::Normal;
         std::array<bool, kModeCount> modes {true, true, true, true, true};  // the first builder always uses the cube
         bool speedChanges = true;
+        uint32_t effects = 0;      // what triggers may do, a bit per Effect; 0 = no triggers
         bool everything = false;   // the new builder, with every orb, pad, portal and slope
         Mode startMode = Mode::Cube;  // how the level starts; only for the new builder
         int startSpeed = 0;

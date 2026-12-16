@@ -29,18 +29,17 @@ namespace yfad::decoblock {
 
     int styleOf(GameObject* object) {
         for (int i = 0; object->m_groups && i < object->m_groupCount; ++i) {
-            int style = (*object->m_groups)[i] - kStyleGroup;
-            if (style >= 0 && style < kBuiltinStyles) return style;
+            for (int style = 0; style < kBuiltinStyles; ++style) if ((*object->m_groups)[i] == groupOfStyle(style)) return style;
         }
         return -1;
     }
 
     void setStyle(LevelEditorLayer* layer, GameObject* object, int style) {
         for (int old = styleOf(object); old >= 0; old = styleOf(object)) {
-            object->removeFromGroup(kStyleGroup + old);
-            layer->removeFromGroup(object, kStyleGroup + old);
+            object->removeFromGroup(groupOfStyle(old));
+            layer->removeFromGroup(object, groupOfStyle(old));
         }
-        if (style >= 0 && object->addToGroup(kStyleGroup + style) == 1) layer->addToGroup(object, kStyleGroup + style, false);
+        if (style >= 0 && object->addToGroup(groupOfStyle(style)) == 1) layer->addToGroup(object, groupOfStyle(style), false);
     }
 
     int& nextStyle() {
