@@ -98,20 +98,74 @@ SPEC = [
  ("1697", "Accent", "NTY", "Accent", "Accent", .8, 1.3, 0, 360),
  ("2888 2889 2890 2891", "Accent", "NR9S", "Accent", "Accent", .8, 1.3, 0, 360),
  ("1000", "Accent", "*", "Accent", "None", .6, 1.1, 0, 360),
+ # shapes of the particles: simple, sharp and made for decoration
+ ("3801 3802 3804 3805 3806 3807 3808", "BgSmall", "MIY", "Accent", "None", .4, 1.0, 0, 45),
+ ("3865 3866 3869", "BgSmall", "MTI", "Accent", "None", .5, 1.1, 0, 90),
+ ("3804 3809 3827 3841 3842 3843 3883", "BgSmall", "GNS", "Accent", "None", .5, 1.2, 0, 40),
+ ("3889 3890 3891 3892 3930 3933 3943 3950", "BgSmall", "TYI", "Accent", "None", .5, 1.1, 0, 0),
+ ("3819 3821 3951", "BgSmall", "NY", "Accent", "None", .5, 1.1, 0, 20),
+ ("3826 3830 3836 3897 3898", "BgSmall", "HF", "Accent", "None", .6, 1.3, 0, 20),
+ ("3834 3870 3872 3905 3912 3945", "BgSmall", "HL", "Accent", "None", .6, 1.2, 0, 30),
+ ("3814 3868 3885 3886 3887 3916", "BgSmall", "C", "Accent", "None", .5, 1.3, 0, 90),
+ ("3901 3902 3904 3910 3835 3953", "BgSmall", "S", "Accent", "None", .5, 1.3, 0, 40),
+ ("3896 3897 3899 3900 3946", "BgSmall", "A", "Accent", "None", .5, 1.2, 0, 60),
+ ("3874 3908 3935 3938 3939 3947 3954", "BgSmall", "DT", "Accent", "None", .5, 1.2, 0, 90),
+ ("3864 3867 3882 3883 3907 3911", "BgSmall", "9R", "Accent", "None", .5, 1.2, 0, 90),
+ ("3839 3840 3846 3894 3915", "BgSmall", "RG", "Accent", "None", .6, 1.3, 0, 90),
+ ("3836 3842 3887 3908", "Motif", "FN", "Detail", "None", 1.7, 3, 0, 90),
+ ("3830 3826", "Motif", "FH", "Detail", "None", 1.8, 3, 0, 0),
+ ("3834 3944 3945 3927 3870", "Motif", "L", "Detail", "None", 1.7, 2.8, 0, 0),
+ ("3834 3905 3955", "Motif", "H", "Detail", "None", 1.7, 2.8, 0, 0),
+ ("3814 3868 3886 3887 3916", "Motif", "C", "Detail", "None", 1.8, 3, 0, 60),
+ ("3901 3902 3910 3907 3864", "Motif", "S", "Detail", "None", 1.7, 3, 0, 30),
+ ("3899 3946 3868 3920", "Motif", "A", "Detail", "None", 1.7, 2.8, 0, 0),
+ ("3908 3890 3891 3910 3943", "Motif", "TY", "Detail", "None", 1.7, 2.8, 0, 0),
+ ("3950 3951 3930 3954", "Motif", "Y", "Detail", "None", 1.7, 2.6, 0, 0),
+ ("3943 3947 3929 3938", "Motif", "D", "Detail", "None", 1.7, 2.6, 0, 0),
+ ("3911 3895 3882 3864", "Motif", "9", "Detail", "None", 1.7, 3, 0, 90),
+ ("3894 3839 3907 3955", "Motif", "R", "Detail", "None", 1.8, 3, 0, 0),
+ ("3806 3807 3865 3869 3889 3935 3938", "Motif", "MI", "Detail", "None", 1.6, 2.6, 0, 0),
+ ("3804 3809 3821 3841 3951", "Motif", "GN", "Detail", "None", 1.7, 2.8, 0, 0),
+ # plants, crystals, flames and splashes on the ground
+ ("3917 3918 3919 3920 3921", "Surface", "A", "Detail", "None", .9, 1.6, 0, 0),
+ ("3918 3921", "Surface", "9LHF", "Detail", "None", .9, 1.6, 0, 0),
+ ("3922 3923 3924 3925", "Surface", "CRG", "Detail", "None", .9, 1.5, 0, 0),
+ ("906", "Surface", "AFC", "Detail", "None", .7, 1.2, 0, 0),
+ ("924 923", "Surface", "FH", "Detail", "Accent", .5, .8, 0, 0),
+ ("2033", "Surface", "CSR9", "Detail", "Accent", .3, .55, 0, 0),
+ ("2031", "Surface", "RN", "Detail", "Accent", .4, .7, 0, 0),
+ ("1510 1511 1512", "Surface", "DSHL", "Detail", "Tile", .4, .7, 0, 0),
+ ("3805 3806 3938 3939 3943", "Surface", "MTIYD", "Detail", "None", .7, 1.2, 0, 0),
+ ("3918 3921", "Hanging", "9LHFA", "Detail", "None", .9, 1.5, 0, 0),
+ ("2033", "Hanging", "CSR", "Detail", "Accent", .3, .55, 0, 0),
+ ("3919 3920", "Hanging", "A", "Detail", "None", .9, 1.5, 0, 0),
+ # light effects in open space
+ ("3966 3967 3968 3973", "Accent", "GMNSI", "Accent", "None", .8, 1.5, 0, 45),
+ ("3961 3964 3965 3976", "Accent", "GSCI", "Accent", "None", .8, 1.6, 0, 0),
+ ("3970 3971 3972 3985", "Accent", "FHL9", "Accent", "None", .8, 1.6, 0, 90),
+ ("3986 3987", "Accent", "FHD", "Accent", "None", .8, 1.5, 0, 90),
+ ("3975 3977", "Accent", "YTNRL", "Accent", "None", .9, 1.6, 0, 90),
+ ("3989 3990 3979", "Accent", "SR9", "Accent", "None", 1.0, 1.8, 0, 180),
+ ("3974", "Accent", "TYD", "Accent", "None", .8, 1.4, 0, 45),
+ ("3841 3843", "Accent", "CA", "Accent", "None", .7, 1.3, 0, 30),
 ]
 ORB = {1886: 36, 1887: 18, 1888: 60}  # measured: these have an empty main sprite
-out, seen = [], set()
+out, seen = [], {}
 for ids, cat, styles, base, det, smin, smax, rmin, rmax in SPEC:
     mask = sum(1 << i for i, c in enumerate(ORDER) if styles == "*" or c in styles)
     for i in map(int, ids.split()):
         r = dump.get(i)
         assert r, f"object {i} does not exist"
         assert r["type"] == "7" and r["trigger"] == "0", f"object {i} is not decoration"
-        assert (i, cat) not in seen, (i, cat); seen.add((i, cat))
+        if (i, cat) in seen:  # more styles for the same object
+            n = seen[i, cat]
+            out[n][2] |= mask
+            continue
+        seen[i, cat] = len(out)
         w, h = (ORB[i],) * 2 if i in ORB else (float(r["w"]), float(r["h"]))
-        out.append(f'{{{i}, Category::{cat}, 0x{mask:04x}, Role::{base}, Role::{det}, {w:g}, {h:g}, {smin}, {smax}, {rmin}, {rmax}}},')
+        out.append([i, cat, mask, f'Role::{base}, Role::{det}, {w:g}, {h:g}, {smin}, {smax}, {rmin}, {rmax}}},'])
 (here.parent / "src" / "ObjectTable.inc").write_text(
     "// Generated by tools/gen_database.py from a dump of Geometry Dash 2.2091. Do not edit.\n"
     "// id, category, styles, base role, detail role, width, height, scale min/max, rotation min/max\n"
-    + "\n".join(out).replace("0x7fff", "AllStyles") + "\n")
+    + "\n".join(f"{{{i}, Category::{c}, 0x{m:04x}, {rest}" for i, c, m, rest in out).replace("0x7fff", "AllStyles") + "\n")
 print(len(out), "entries,", len({i for i, _ in seen}), "unique ids")

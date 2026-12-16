@@ -265,6 +265,31 @@ namespace {
                 [this] { m_count = layer()->m_objects->count(); check(editor::removeBuilt(layer()).isOk(), "it is removed"); later(0.2f); },
                 [this] { check(layer()->m_objects->count() == 0, fmt::format("nothing is left: {}", layer()->m_objects->count())); layer()->undoLastAction(); later(0.2f); },
                 [this] { check(layer()->m_objects->count() == m_count, fmt::format("undo brings back {} of {}", layer()->m_objects->count(), m_count)); editor::removeBuilt(layer()); later(0.2f); },
+                // A song of the main levels
+                [this] {
+                    m_built = false;
+                    buildOptions().songID = 0;
+                    buildOptions().seconds = 30;
+                    m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
+                    static_cast<CCMenuItem*>(m_build->getChildByIDRecursive("game-song"))->activate();
+                    later(1.f);
+                },
+                [this] {
+                    devScreenshot("deco_songs");
+                    for (int i = 0; i < music::kMainSongs; ++i) m_out << i << " " << music::trackTitle(i) << " " << music::lengthOfTrack(i) << std::endl;
+                    static_cast<CCMenuItem*>(CCScene::get()->getChildByIDRecursive("track-4"))->activate();
+                    check(buildOptions().track == 4, "a main song is chosen");
+                    later(0.6f);
+                },
+                [this] { devScreenshot("deco_song_chosen"); m_build->build(Difficulty::Hard); later(0.3f); },
+                [this] { waitForBuild(); },
+                [this] {
+                    check(m_built && m_level->m_songID == 0 && m_level->m_audioTrack == 4, "the level has that song: " + m_song);
+                    check(m_song.find("BPM") != std::string::npos, "and follows its beat");
+                    buildOptions().track = -1;
+                    editor::removeBuilt(layer());
+                    later(0.2f);
+                },
                 // Remove Level in the middle of a generation made the game crash.
                 [this] { removeHalfway(0); },
                 [this] {

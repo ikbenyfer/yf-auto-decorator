@@ -56,7 +56,8 @@ namespace {
         return known[path] = length / 1000.f;
     }
 
-    static float lengthOfTrack(int track) { return lengthOfFile(LevelTools::getAudioFileName(track)); }
+    float lengthOfTrack(int track) { return lengthOfFile(LevelTools::getAudioFileName(track)); }
+    std::string trackTitle(int track) { return LevelTools::getAudioTitle(track); }
 
     float lengthOf(GJGameLevel* level) {
         if (!hasCustomSong(level)) return lengthOfTrack(level->m_audioTrack);

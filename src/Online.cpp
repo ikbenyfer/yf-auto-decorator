@@ -26,6 +26,7 @@ namespace {
         {"deco-layer", "Choose the layer", std::nullopt},
         {"song-id", "Build on a song ID", std::nullopt},
         {"new-builder", "New level builder", std::nullopt},
+        {"game-song", "Choose a main game song", std::nullopt},
     }};
 
     struct State {

@@ -247,6 +247,8 @@ namespace yfad {
             m_disabled = config.disabledObjects;
             this->setTitle("Objects of this style");
             for (auto const& o : DecorationDatabase::get().all()) {
+                // The scenery is drawn from its own shapes, a switch for these would do nothing.
+                if (o.category == Category::Skyline || o.category == Category::BgLarge) continue;
                 bool core = o.category == Category::Block || o.category == Category::Slope || o.category == Category::Gradient || o.category == Category::Orb;
                 if (!core && (o.styles >> config.style & 1) && !ranges::contains(m_ids, o.id)) m_ids.push_back(o.id);
             }
@@ -404,7 +406,7 @@ namespace yfad {
         m_swatches->setPosition({0, 0});
         m_mainLayer->addChild(m_swatches);
         auto const& palette = currentConfig().palette;
-        text(m_swatches, "Colours", {20, 91}, 0.28f);
+        text(m_swatches, "Colors", {20, 91}, 0.28f);
         for (int i = 0; i < kPaletteRoles + 2; ++i) {
             RGB color = i < kPaletteRoles ? palette.roles[i] : i == kPaletteRoles ? palette.sky : palette.ground;
             auto box = CCSprite::create();

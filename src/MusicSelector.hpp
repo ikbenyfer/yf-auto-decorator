@@ -26,6 +26,11 @@ namespace yfad::music {
 
     /// Seconds the song of a level lasts, or 0 when that is not known (not downloaded).
     float lengthOf(GJGameLevel* level);
+    /// The main levels, from Stereo Madness to Dash
+    constexpr int kMainSongs = 22;
+    float lengthOfTrack(int track);
+    std::string trackTitle(int track);
+
     /// The longest song that comes with the game, in seconds
     float longest();
 }

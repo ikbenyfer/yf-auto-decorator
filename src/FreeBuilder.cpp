@@ -157,6 +157,12 @@ namespace {
             if (!m_state.dual) return objects;
             float top = ceilingOf(m_state.mode, true);
             for (size_t i = 0, n = objects.size(); i < n; ++i) {
+                // A spike on the ground gets a block to hang on at the other side.
+                int const id = objects[i].id;
+                if ((id == part::Spike || id == part::Pit || id == part::SmallSpike || id == part::MiniSpike) && !objects[i].flipY && objects[i].y < 15.5f) {
+                    float const x = objects[i].x;
+                    objects.push_back({part::Block, x, top + kCell / 2});
+                }
                 auto o = objects[i];
                 o.y = top - o.y;
                 if (o.id != part::Block) o.flipY = !o.flipY;
@@ -674,7 +680,11 @@ namespace {
             };
             constexpr float tip = 22;
             float const rise = m_style.spike == part::Pit ? 13.f : m_style.spike == part::SmallSpike ? 6.75f : m_style.spike == part::MiniSpike ? 9.5f : 15.f;
-            auto spike = [&](int c, int level, bool top) { put(out, m_style.spike, c, level * kCell + (top ? -rise : rise), top); };
+            auto spike = [&](int c, int level, bool top) {
+                put(out, m_style.spike, c, level * kCell + (top ? -rise : rise), top);
+                // The ceiling of the game is only there during the part, so the spike gets a block to hang on.
+                if (top && level == rows) put(out, part::Block, c, (rows + 0.5f) * kCell);
+            };
             for (bool top : {false, true}) {
                 if (top && !two) break;
                 int const ground = top ? rows : 0, side = top ? -1 : 1;
@@ -815,7 +825,7 @@ namespace {
             auto limit = [&](double from, double to, int dies, bool landing) {
                 for (double x = from; (to > from ? x < to : x > to); x += to > from ? 0.4 : -0.4) {
                     Ledge const* under = nullptr;
-                    for (auto const& l : ledges) if (x >= l.from * kCell - 4 && x <= l.to * kCell + 4) under = &l;
+                    for (auto const& l : ledges) if (x >= l.from * kCell + 6 && x <= l.to * kCell - 6) under = &l;
                     // Next to the platform it gets a little one of its own.
                     bool const loose = !under;
                     if (loose) for (auto const& l : ledges) {
@@ -1156,6 +1166,7 @@ namespace {
                         bool tip = tips && r == n - 1;
                         float y = (r + 0.5f) * kCell;
                         put(out, tip ? part::Spike : part::Block, c, up ? kFlyHeight - y : y, up && tip);
+                        if (up && tip && !r) put(out, part::Block, c, kFlyHeight + kCell / 2);  // holds the spike
                     }
                 }
             };
@@ -1334,14 +1345,16 @@ namespace {
             bool const mirrors = on(part::Mirror, next);
             if (mirrors ? m_rng.chance(m_mirrored ? 0.6f : 0.12f) : m_mirrored) portals.push_back(std::exchange(m_mirrored, !m_mirrored) ? part::MirrorEnd : part::Mirror);
             // The last one; the speed is inside it, so nobody can have the one without the other.
-            portals.push_back(part::Modes[static_cast<size_t>(next)]);
+            // Somebody who already has this form does not need it: it only moves the camera. After two players it puts the ceiling back.
+            bool const same = next == current && !wasDual;
+            if (!same) portals.push_back(part::Modes[static_cast<size_t>(next)]);
             bool const faster = speed != m_state.speed;
             // Somebody can come out of these upside down with other clicks than the builder made.
             bool const turns = (current == Mode::Ball || current == Mode::Spider || current == Mode::Swing) && on(part::GravityDown);
-            if (next == current && !faster && !dual && !wasDual && portals.size() == 1) return next;
+            if (portals.empty() && !faster && !dual) return next;
 
             constexpr int apart = 3;
-            int const n = static_cast<int>(portals.size()), tail = dual ? apart : 0;
+            int const n = std::max(1, static_cast<int>(portals.size())), tail = dual ? apart : 0;
             // Room to fall from the ceiling to the floor before the wall, and for two players to become one
             std::vector<float> heights;  // from the floor to the ceiling
             for (float y = 45, top = ceilingOf(current, false); y < top + 1; y += 75) heights.push_back(std::min(y, top - 30));
@@ -1383,7 +1396,7 @@ namespace {
             if (wasDual) put(out, part::DualEnd, first - 4 - (turns ? fall : 0), 45);
             // These do nothing for who is the right way up.
             if (turns) for (float y : heights) put(out, part::GravityDown, first - fall, y);
-            for (int i = 0; i < n; ++i) put(out, portals[i], first + i * apart, 45);
+            for (size_t i = 0; i < portals.size(); ++i) put(out, portals[i], first + static_cast<int>(i) * apart, 45);
             if (faster) for (float y : {30.f, 62.f}) put(out, part::Speeds[speed], last, y);
             if (dual) put(out, part::Dual, last + tail, 45);
             // One wall above all of them, so none can be missed

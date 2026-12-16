@@ -477,7 +477,7 @@ namespace {
             }
         }
         if (found < m_channels.size()) {
-            m_result.error = "There are not enough free colour channels.";
+            m_result.error = "There are not enough free color channels.";
             return false;
         }
 

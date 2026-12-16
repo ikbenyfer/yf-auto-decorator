@@ -29,6 +29,7 @@ Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes 
 - **Deco Style**: selecteer eerst een of meer Deco Blocks en geef ze een eigen stijl. Zonder selectie geldt de keuze voor nieuwe Deco Blocks.
 - **No hitbox**: decoreert ook blokken zonder hitbox. **Layer**: de editorlaag waar de decoratie op komt.
 - **Song ID** in Build Level: bouwt op de beat van een eigen nummer en downloadt het als dat nodig is.
+- **Main Game Song** in Build Level: bouwt op een van de 22 nummers van het spel zelf.
 
 ## Nieuwe levelbouwer (beta)
 

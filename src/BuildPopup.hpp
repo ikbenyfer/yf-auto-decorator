@@ -19,6 +19,7 @@ namespace yfad {
         float space = 1;               // between two forms; 1 = normal
         std::array<int, 3> perfect {}; // frame perfect clicks at 60, 120 and 240 FPS
         int songID = 0;  // 0 = no song of your own
+        int track = -1;  // song of a main level, or -1
     };
     /// Kept while the game runs and saved with the mod.
     BuildOptions& buildOptions();
@@ -41,6 +42,8 @@ namespace yfad {
         void onLength(cocos2d::CCObject* sender);
         void onSurprise(cocos2d::CCObject* sender);
         void onParts(cocos2d::CCObject* sender);
+        void onGameSong(cocos2d::CCObject* sender);
+        void updateSong();
         void onRemove(cocos2d::CCObject* sender);
         void start(Difficulty difficulty);
         void run(float);
@@ -66,6 +69,7 @@ namespace yfad {
         std::optional<BuildOptions> m_surprise;  // random options, for one level
         Difficulty m_difficulty = Difficulty::Easy;
         geode::TextInput* m_song = nullptr;
+        cocos2d::CCLabelBMFont* m_track = nullptr;
         int m_waiting = 0;        // id of the song that is being downloaded
         float m_waited = 0;
         bool m_asked = false;     // the download itself was started

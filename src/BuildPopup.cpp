@@ -5,6 +5,7 @@
 #include "MusicSelector.hpp"
 #include "Online.hpp"
 #include "PartsPopup.hpp"
+#include "SongPopup.hpp"
 #include <random>
 #include <thread>
 
@@ -39,6 +40,7 @@ namespace yfad {
             o.firework = mod->getSavedValue<bool>("build-firework", true);
             o.endAtSong = mod->getSavedValue<bool>("build-end-at-song", false);
             o.songID = static_cast<int>(mod->getSavedValue<int64_t>("build-song", 0));
+            o.track = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-track", -1)), -1, music::kMainSongs - 1);
             return o;
         }();
         return options;
@@ -76,6 +78,7 @@ namespace yfad {
         mod->setSavedValue("build-firework", o.firework);
         mod->setSavedValue("build-end-at-song", o.endAtSong);
         mod->setSavedValue<int64_t>("build-song", o.songID);
+        mod->setSavedValue<int64_t>("build-track", o.track);
     }
 
     static CCLabelBMFont* text(CCNode* parent, char const* value, CCPoint pos, float scale, char const* font, CCPoint anchor) {
@@ -272,8 +275,23 @@ namespace yfad {
             m_song->setPosition({136, 52});
             m_song->setID("song-id");
             if (o.songID) m_song->setString(std::to_string(o.songID));
-            m_song->setCallback([](std::string const& value) { buildOptions().songID = std::atoi(value.c_str()); });
+            m_song->setCallback([this](std::string const& value) {
+                buildOptions().songID = std::atoi(value.c_str());
+                if (buildOptions().songID) buildOptions().track = -1;
+                this->updateSong();
+            });
             m_mainLayer->addChild(m_song);
+        }
+        if (chooseSong && online::allowed(online::Feature::GameSong)) {
+            auto sprite = ButtonSprite::create("Main Game Song", "bigFont.fnt", "GJ_button_04.png", 0.6f);
+            sprite->setScale(0.4f);
+            auto songs = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onGameSong));
+            songs->setPosition({240, 52});
+            songs->setID("game-song");
+            m_buttonMenu->addChild(songs);
+            m_track = text(m_mainLayer, "", {292, 52}, 0.35f, "goldFont.fnt", {0, 0.5f});
+            this->updateSong();
+        } else if (chooseSong) {
             text(m_mainLayer, "The level follows the beat of this song. Empty = automatic.", {192, 52}, 0.5f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(208, 0.5f, 0.1f);
         }
 
@@ -399,6 +417,7 @@ namespace yfad {
         auto const& o = m_surprise ? *m_surprise : buildOptions();
         auto level = m_editor->m_level;
         int ownSong = online::allowed(online::Feature::SongId) ? o.songID : 0;
+        int const ownTrack = online::allowed(online::Feature::GameSong) ? o.track : -1;
         bool const other = atLeast > 0;  // the one of the user is too short
         m_songName.clear();
         m_beat = {};
@@ -406,6 +425,11 @@ namespace yfad {
             level->m_songID = ownSong;
             m_songName = music::titleOf(ownSong);
             m_beat = music::beatOf(m_editor);
+        } else if (ownTrack >= 0 && !other) {
+            level->m_songID = 0;
+            level->m_audioTrack = ownTrack;
+            m_songName = music::trackTitle(ownTrack);
+            if (online::allowed(online::Feature::BeatSync)) m_beat = music::beatOf(m_editor);
         } else if (other || (o.music && online::allowed(online::Feature::AutoMusic))) {
             float const seconds = other ? atLeast : o.endAtSong ? 0.f : o.seconds + m_editor->m_levelSettings->m_songOffset;
             if (other || !music::hasCustomSong(level)) m_songName = music::apply(level, currentConfig().style, static_cast<float>(m_difficulty), online::allowed(online::Feature::NewBuilder) ? seconds : 0);
@@ -512,7 +536,7 @@ namespace yfad {
         bool musicAllowed = o.music && online::allowed(online::Feature::AutoMusic);
         int ownSong = online::allowed(online::Feature::SongId) ? o.songID : 0;
         if (config.beat.found()) song = fmt::format("{} ({:.0f} BPM, clicks on the beat)", song.empty() ? "your song" : song, config.beat.bpm());
-        else if (ownSong > 0) song += ", but it has no steady beat to follow";
+        else if (ownSong > 0 || (o.track >= 0 && !song.empty())) song += ", but it has no steady beat to follow";
         else if (musicAllowed && online::allowed(online::Feature::BeatSync)) song = song.empty() ? "your song, but its beat was not found (is it downloaded?)" : song;
         auto message = fmt::format("{} level built", kDifficultyNames[static_cast<size_t>(m_difficulty)]);
         if (auto const& made = result.unwrap().perfect; config.perfect != std::array<int, 3> {}) {
@@ -539,6 +563,26 @@ namespace yfad {
         this->unscheduleAllSelectors();
         m_busy = false;
         this->setStatus("Stopped.", {255, 190, 90});
+    }
+
+    void BuildPopup::onGameSong(CCObject*) {
+        if (m_busy) return;
+        SongPopup::open(buildOptions().track, [self = Ref<BuildPopup>(this)](int track) {
+            auto& o = buildOptions();
+            o.track = track;
+            if (track >= 0) {
+                o.songID = 0;
+                self->m_song->setString("");
+            }
+            self->updateSong();
+        });
+    }
+
+    void BuildPopup::updateSong() {
+        if (!m_track) return;
+        auto const& o = buildOptions();
+        m_track->setString((o.track >= 0 ? music::trackTitle(o.track) : o.songID ? std::string("Song ID") : std::string("Automatic")).c_str());
+        m_track->limitLabelWidth(108, 0.35f, 0.05f);
     }
 
     void BuildPopup::onParts(CCObject*) { if (!m_busy) PartsPopup::open(); }
