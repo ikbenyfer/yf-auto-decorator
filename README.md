@@ -17,6 +17,12 @@ Zonder key ben je **Player**. Met **Insert Key** in hetzelfde menu krijg je een 
 - **Beta Playtester** krijgt nieuwe onderdelen als eerste. Een beta-key werkt alleen voor de speler voor wie hij gemaakt is.
 - **Dev** kan in het devmenu keys maken en aan- of uitzetten, en kiezen welke rank een onderdeel mag gebruiken. Een dev-key werkt alleen op de eerste computer waarop hij gebruikt wordt. Wijzigen kan alleen met schrijfrechten op deze repository, via een ingelogde [GitHub CLI](https://cli.github.com).
 
+Nieuwe versies komen eerst als *pre-release* op GitHub. De knop **Update** geeft die alleen aan beta playtesters en devs. Zet een dev in het devmenu een onderdeel op **Everybody**, dan krijgt iedereen die versie.
+
+## Feedback
+
+Iedereen kan in hetzelfde menu op **Feedback** klikken. De tekst komt als issue in deze repository (daar heb je een gratis GitHub-account voor nodig) en alle devs zien hem in het devmenu bij **Feedback**.
+
 In `online/config.json` staan alleen hashes van keys, nooit de keys zelf of spelersnamen. Nieuwe onderdelen in `src/Online.cpp` beginnen zonder rank en zijn dan alleen voor beta playtesters.
 
 ## Installeren

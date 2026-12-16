@@ -354,11 +354,30 @@ namespace {
         }, std::move(done));
     }
 
+    /// Makes the version that runs here available to everybody, if it was not yet.
+    static Result<bool> releaseThisVersion() {
+        auto path = fmt::format("api repos/{}/releases/tags/{}", kRepo, Mod::get()->getVersion().toVString());
+        GEODE_UNWRAP_INTO(auto text, runGitHub(std::wstring(path.begin(), path.end()), ""));
+        auto release = matjson::parse(text);
+        if (release.isErr()) return Err("GitHub gave an unexpected answer.");
+        if (!release.unwrap()["prerelease"].asBool().unwrapOr(false)) return Ok(false);
+        path = fmt::format("api -X PATCH repos/{}/releases/{} --input -", kRepo, release.unwrap()["id"].asInt().unwrapOr(0));
+        GEODE_UNWRAP(runGitHub(std::wstring(path.begin(), path.end()), R"({"prerelease":false,"make_latest":"true"})"));
+        return Ok(true);
+    }
+
     void setFeature(Feature feature, Rank rank, Done done) {
         auto info = kFeatures[static_cast<size_t>(feature)];
         edit(fmt::format("Feature {} for {}", info.id, rankId(rank)), [=](matjson::Value& config) -> Result<std::string> {
             config["features"][info.id] = rankId(rank);
-            return Ok(fmt::format("{}: {}.", info.name, rank == Rank::Player ? "everybody" : rank == Rank::Beta ? "beta playtesters and devs" : "only devs"));
+            auto message = fmt::format("{}: {}.", info.name, rank == Rank::Player ? "everybody" : rank == Rank::Beta ? "beta playtesters and devs" : "only devs");
+            if (rank == Rank::Player) {
+                // Players can only use it when they also get the version that has it.
+                auto released = releaseThisVersion();
+                if (released.isErr()) return Err("This version could not be released for everybody, so nothing was changed.");
+                if (released.unwrap()) message += " This version is now for everybody.";
+            }
+            return Ok(message);
         }, std::move(done));
     }
 
@@ -372,26 +391,36 @@ namespace {
     bool restartNeeded() { return state().restart; }
 
     void checkUpdate(geode::Function<void(Result<std::optional<Update>>)> done) {
-        auto url = fmt::format("https://api.github.com/repos/{}/releases/latest", kRepo);
-        async::spawn(request().get(url), [done = std::move(done)](web::WebResponse response) mutable {
+        // "latest" leaves out pre-releases, the list has them all.
+        bool early = rank() >= Rank::Beta;
+        auto url = fmt::format("https://api.github.com/repos/{}/releases{}", kRepo, early ? "?per_page=20" : "/latest");
+        async::spawn(request().get(url), [early, done = std::move(done)](web::WebResponse response) mutable {
             if (response.code() == 404) return done(Ok(std::nullopt));  // nothing released yet
             if (!response.ok()) return done(Err(response.code() == 403 ? "GitHub is busy. Try again in an hour." : "No connection with GitHub."));
             auto json = response.json();
-            if (json.isErr()) return done(Err("GitHub gave an unexpected answer."));
-            auto release = json.unwrap();
-            auto version = VersionInfo::parse(release["tag_name"].asString().unwrapOr(""));
-            if (version.isErr()) return done(Err("GitHub gave an unexpected answer."));
+            if (json.isErr() || json.unwrap().isArray() != early) return done(Err("GitHub gave an unexpected answer."));
+            std::vector<matjson::Value> releases;
+            if (early) for (auto const& release : json.unwrap()) releases.push_back(release);
+            else releases.push_back(json.unwrap());
+
             state().update.reset();
-            if (version.unwrap() <= Mod::get()->getVersion()) return done(Ok(std::nullopt));
-            if (release["assets"].isArray()) for (auto const& asset : release["assets"]) {
-                if (asset["name"].asString().unwrapOr("") != kPackage) continue;
-                auto digest = asset["digest"].asString().unwrapOr("");
-                auto link = asset["browser_download_url"].asString().unwrapOr("");
-                if (!digest.starts_with("sha256:") || !link.starts_with(fmt::format("https://github.com/{}/", kRepo))) break;
-                state().update = Update {version.unwrap().toVString(), link, digest.substr(7)};
-                return done(Ok(state().update));
+            auto newest = Mod::get()->getVersion();
+            bool unfinished = false;
+            for (auto const& release : releases) {
+                auto version = VersionInfo::parse(release["tag_name"].asString().unwrapOr(""));
+                if (version.isErr() || version.unwrap() <= newest) continue;
+                unfinished = true;
+                if (release["assets"].isArray()) for (auto const& asset : release["assets"]) {
+                    if (asset["name"].asString().unwrapOr("") != kPackage) continue;
+                    auto digest = asset["digest"].asString().unwrapOr("");
+                    auto link = asset["browser_download_url"].asString().unwrapOr("");
+                    if (!digest.starts_with("sha256:") || !link.starts_with(fmt::format("https://github.com/{}/", kRepo))) break;
+                    newest = version.unwrap();
+                    state().update = Update {newest.toVString(), link, digest.substr(7)};
+                }
             }
-            done(Err("The new version is not ready to download yet."));
+            if (!state().update && unfinished) return done(Err("The new version is not ready to download yet."));
+            done(Ok(state().update));
         });
     }
 
@@ -412,5 +441,61 @@ namespace {
             log::info("Update {} is in place", update.version);
             done(Ok(fmt::format("{} is installed. Restart the game to use it.", update.version)));
         });
+    }
+
+    // ---------------------------------------------------------------- feedback
+    namespace {
+        std::string urlText(std::string_view text) {
+            std::string out;
+            for (unsigned char c : text) {
+                if (std::isalnum(c) && c < 128) out += static_cast<char>(c);
+                else out += fmt::format("%{:02X}", c);
+            }
+            return out;
+        }
+
+        /// Anybody can write feedback, so nothing in it may act as markup or miss in the fonts of the game.
+        std::string plain(std::string const& text, size_t limit) {
+            std::string out;
+            for (unsigned char c : text) {
+                if (out.size() >= limit) { out += "..."; break; }
+                if (c == '\n') out += '\n';
+                else if (c == '<') out += '(';
+                else if (c == '>') out += ')';
+                else if (c >= 32 && c < 127) out += static_cast<char>(c);
+                else if (c >= 0xC0) out += '?';  // one mark for each letter the fonts do not have
+            }
+            return out;
+        }
+    }
+
+    std::string feedbackUrl(std::string const& kind, std::string const& text) {
+        auto body = fmt::format("{}\n\n(Version {}, rank {})", text, Mod::get()->getVersion().toVString(), rankName(rank()));
+        return fmt::format("https://github.com/{}/issues/new?title={}&body={}", kRepo, urlText(kind + ": " + text.substr(0, 60)), urlText(body));
+    }
+
+    void readFeedback(geode::Function<void(Result<std::vector<Feedback>>)> done) {
+        async::spawn(request().get(fmt::format("https://api.github.com/repos/{}/issues?state=open&per_page=50", kRepo)), [done = std::move(done)](web::WebResponse response) mutable {
+            auto json = response.ok() ? response.json().ok() : std::nullopt;
+            if (!json || !json->isArray()) return done(Err(response.code() == 403 ? "GitHub is busy. Try again in an hour." : "No connection with GitHub."));
+            std::vector<Feedback> out;
+            for (auto const& v : *json) {
+                if (v.contains("pull_request")) continue;
+                out.push_back({static_cast<int>(v["number"].asInt().unwrapOr(0)), plain(v["title"].asString().unwrapOr(""), 80), plain(v["body"].asString().unwrapOr(""), 500),
+                    plain(v["user"]["login"].asString().unwrapOr(""), 40), v["created_at"].asString().unwrapOr("").substr(0, 10)});
+            }
+            done(Ok(std::move(out)));
+        });
+    }
+
+    void closeFeedback(int number, Done done) {
+        std::thread([number, done = std::move(done)]() mutable {
+            auto path = fmt::format("api -X PATCH repos/{}/issues/{} --input -", kRepo, number);
+            auto result = runGitHub(std::wstring(path.begin(), path.end()), R"({"state":"closed"})");
+            queueInMainThread([result = std::move(result), done = std::move(done)]() mutable {
+                if (result.isErr()) return done(Err(result.unwrapErr()));
+                done(Ok("Done. It is off the list."));
+            });
+        }).detach();
     }
 }

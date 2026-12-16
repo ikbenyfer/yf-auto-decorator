@@ -3,7 +3,7 @@
 	"gd": { "win": "2.2091" },
 	"id": "yf.auto-decorator",
 	"name": "YF Auto Decorator",
-	"version": "v1.4.0",
+	"version": "v1.4.1",
 	"developer": "Yf",
 	"description": "Builds playable levels in every difficulty and decorates them automatically, inside the level editor.",
 	"tags": ["editor", "windows"],

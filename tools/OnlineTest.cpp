@@ -75,7 +75,11 @@ namespace {
                 [this] { makeKey(Rank::Beta, std::getenv("YFAD_PLAYER"), expect(true, "make a beta key", [this](auto k) { m_betaKey = k; m_betaId = keys().back().id; })); },
                 [this] { m_menu = ModMenu::open(); DevMenu::open(); later(2.f); },
                 [this] { devScreenshot("online_dev"); press(find("yf.auto-decorator/dev-menu"), "tab-keys"); later(0.4f); },
-                [this] { devScreenshot("online_keys"); setFeature(Feature::AutoMusic, Rank::Beta, expect(true, "feature for beta")); },
+                [this] { devScreenshot("online_keys"); press(find("yf.auto-decorator/dev-menu"), "tab-feedback"); later(3.f); },
+                [this] { devScreenshot("online_feedback"); press(find("yf.auto-decorator/dev-menu"), "read-0"); later(0.6f); },
+                [this] { devScreenshot("online_read"); press(find("yf.auto-decorator/dev-menu"), "done-0"); later(5.f); },
+                [this] { check(!find("done-0"), "the feedback is off the list"); FeedbackPopup::open(); later(0.6f); },
+                [this] { devScreenshot("online_send"); m_out << feedbackUrl("Bug", "It's 100% broken & \"weird\"") << std::endl; setFeature(Feature::AutoMusic, Rank::Beta, expect(true, "feature for beta")); },
                 [this] { check(allowed(Feature::AutoMusic), "a dev can use beta features"); forgetKey(); check(!allowed(Feature::AutoMusic), "a player cannot");
                     useKey(m_betaKey, expect(true, "use the beta key")); },
                 [this] { check(rank() == Rank::Beta && allowed(Feature::AutoMusic), "a beta playtester can");

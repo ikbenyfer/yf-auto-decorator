@@ -58,10 +58,10 @@ namespace {
     }
 
     bool ModMenu::init() {
-        if (!Popup::init(360.f, 200.f)) return false;
+        if (!Popup::init(400.f, 200.f)) return false;
         this->setID("mod-menu"_spr);
         this->setTitle("YF Auto Decorator", "goldFont.fnt", 0.75f, 18.f);
-        panel(m_mainLayer, {16, 84, 328, 80});
+        panel(m_mainLayer, {16, 84, 368, 80});
 
         if (auto logo = CCSprite::create("menu-button.png"_spr)) {
             logo->setScale(58.f / logo->getContentSize().height);
@@ -71,7 +71,7 @@ namespace {
         text(m_mainLayer, "Version " + Mod::get()->getVersion().toVString(), {94, 146}, 0.42f, "bigFont.fnt", {0, 0.5f});
         m_rank = text(m_mainLayer, "", {94, 124}, 0.42f, "bigFont.fnt", {0, 0.5f});
         m_player = text(m_mainLayer, "", {94, 103}, 0.6f, "chatFont.fnt", {0, 0.5f});
-        m_status = text(m_mainLayer, "", {180, 71}, 0.6f, "chatFont.fnt");
+        m_status = text(m_mainLayer, "", {200, 71}, 0.6f, "chatFont.fnt");
 
         m_row = CCMenu::create();
         m_row->setPosition({0, 0});
@@ -99,16 +99,17 @@ namespace {
 
         m_row->removeAllChildren();
         bool dev = rank == online::Rank::Dev;
-        float width = dev ? 98.f : 130.f, step = dev ? 110.f : 150.f, x = 180 - step * (dev ? 1 : 0.5f);
+        float step = dev ? 93.f : 120.f, width = step - 14, x = 200 - step * (dev ? 1.5f : 1);
         button(m_row, this, online::restartNeeded() ? "Restart" : "Update", "GJ_button_01.png", width, {x, 38}, menu_selector(ModMenu::onUpdate), "update");
         button(m_row, this, "Insert Key", "GJ_button_02.png", width, {x + step, 38}, menu_selector(ModMenu::onKey), "insert-key");
-        if (dev) button(m_row, this, "Dev Menu", "GJ_button_06.png", width, {x + step * 2, 38}, menu_selector(ModMenu::onDev), "dev-menu");
+        button(m_row, this, "Feedback", "GJ_button_03.png", width, {x + step * 2, 38}, menu_selector(ModMenu::onFeedback), "feedback");
+        if (dev) button(m_row, this, "Dev Menu", "GJ_button_06.png", width, {x + step * 3, 38}, menu_selector(ModMenu::onDev), "dev-menu");
     }
 
     void ModMenu::setStatus(std::string const& value, ccColor3B color) {
         m_status->setString(value.c_str());
         m_status->setColor(color);
-        m_status->limitLabelWidth(330, 0.6f, 0.1f);
+        m_status->limitLabelWidth(370, 0.6f, 0.1f);
     }
 
     void ModMenu::onUpdate(CCObject*) {
@@ -190,6 +191,59 @@ namespace {
             });
     }
 
+    // ---------------------------------------------------------------- feedback
+    static constexpr std::array kKinds {"Bug", "Idea", "Other"};
+
+    void ModMenu::onFeedback(CCObject*) { if (!m_busy) FeedbackPopup::open(); }
+
+    FeedbackPopup* FeedbackPopup::open() {
+        auto popup = new FeedbackPopup;
+        return present(popup, popup->init());
+    }
+
+    bool FeedbackPopup::init() {
+        if (!Popup::init(360.f, 180.f)) return false;
+        this->setID("feedback-popup"_spr);
+        this->setTitle("Feedback", "goldFont.fnt", 0.7f, 16.f);
+        m_kinds = CCMenu::create();
+        m_kinds->setPosition({0, 0});
+        m_mainLayer->addChild(m_kinds);
+        m_input = TextInput::create(320.f, "What do you want to tell?", "chatFont.fnt");
+        m_input->setCommonFilter(CommonFilter::Any);
+        m_input->setMaxCharCount(150);
+        m_input->setPosition({180, 96});
+        m_input->setID("feedback-input");
+        m_mainLayer->addChild(m_input);
+        text(m_mainLayer, "Your browser opens with this text. You can write more there", {180, 72}, 0.55f, "chatFont.fnt");
+        m_status = text(m_mainLayer, "and send it with a free GitHub account. Everybody can read it.", {180, 59}, 0.55f, "chatFont.fnt");
+        button(m_buttonMenu, this, "Next", "GJ_button_01.png", 100, {180, 30}, menu_selector(FeedbackPopup::onSend), "send");
+        this->rebuild();
+        return true;
+    }
+
+    void FeedbackPopup::rebuild() {
+        m_kinds->removeAllChildren();
+        for (int i = 0; i < 3; ++i) {
+            button(m_kinds, this, kKinds[i], i == m_kind ? "GJ_button_01.png" : "GJ_button_04.png", 80, {92.f + i * 88, 130}, menu_selector(FeedbackPopup::onKind), kKinds[i], 0.6f)->setTag(i);
+        }
+    }
+
+    void FeedbackPopup::onKind(CCObject* sender) {
+        m_kind = sender->getTag();
+        this->rebuild();
+    }
+
+    void FeedbackPopup::onSend(CCObject*) {
+        std::string value = m_input->getString();
+        if (value.find_first_not_of(' ') == std::string::npos) {
+            m_status->setString("Type something first.");
+            m_status->setColor(kBad);
+            return;
+        }
+        web::openLinkInBrowser(online::feedbackUrl(kKinds[m_kind], value));
+        this->onClose(nullptr);
+    }
+
     // ---------------------------------------------------------------- dev menu
     static constexpr int kRows = 5;
 
@@ -234,15 +288,16 @@ namespace {
         m_tabs->removeAllChildren();
         m_list->removeAllChildren();
         m_listMenu->removeAllChildren();
-        for (int i = 0; i < 2; ++i) {
-            button(m_tabs, this, i ? "Keys" : "Features", i == m_tab ? "GJ_button_01.png" : "GJ_button_04.png", 100, {155.f + i * 110, 232}, menu_selector(DevMenu::onTab), i ? "tab-keys" : "tab-features", 0.6f)->setTag(i);
+        for (int i = 0; i < 3; ++i) {
+            constexpr std::array names {"Features", "Keys", "Feedback"}, ids {"tab-features", "tab-keys", "tab-feedback"};
+            button(m_tabs, this, names[i], i == m_tab ? "GJ_button_01.png" : "GJ_button_04.png", 92, {110.f + i * 100, 232}, menu_selector(DevMenu::onTab), ids[i], 0.6f)->setTag(i);
         }
         m_player->setVisible(m_tab == 1);
         m_makeMenu->setVisible(m_tab == 1);
 
         auto const& keys = online::keys();
         auto features = online::features();
-        int count = static_cast<int>(m_tab ? keys.size() : features.size()), pages = std::max(1, (count + kRows - 1) / kRows);
+        int count = static_cast<int>(m_tab == 0 ? features.size() : m_tab == 1 ? keys.size() : m_feedback.size()), pages = std::max(1, (count + kRows - 1) / kRows);
         m_page = std::clamp(m_page, 0, pages - 1);
         for (int row = 0; row < kRows && m_page * kRows + row < count; ++row) {
             int i = m_page * kRows + row;
@@ -254,6 +309,12 @@ namespace {
                 char const* colors[] {"GJ_button_01.png", "GJ_button_02.png", "GJ_button_06.png"};
                 int r = static_cast<int>(rank);
                 button(m_listMenu, this, names[r], colors[r], 120, {328, y}, menu_selector(DevMenu::onFeature), fmt::format("feature-{}", features[i].id).c_str(), 0.6f)->setTag(i);
+            } else if (m_tab == 2) {
+                auto const& item = m_feedback[i];
+                text(m_list, item.title, {28, y + 5}, 0.6f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(230, 0.6f, 0.1f);
+                text(m_list, item.date + "  " + item.author, {28, y - 7}, 0.45f, "chatFont.fnt", {0, 0.5f})->setOpacity(150);
+                button(m_listMenu, this, "Read", "GJ_button_02.png", 55, {300, y}, menu_selector(DevMenu::onReadFeedback), fmt::format("read-{}", i).c_str(), 0.6f)->setTag(i);
+                button(m_listMenu, this, "Done", "GJ_button_01.png", 55, {363, y}, menu_selector(DevMenu::onCloseFeedback), fmt::format("done-{}", i).c_str(), 0.6f)->setTag(i);
             } else {
                 auto const& key = keys[i];
                 auto label = online::keyLabel(key.id);
@@ -264,7 +325,7 @@ namespace {
                 button(m_listMenu, this, key.enabled ? "On" : "Off", key.enabled ? "GJ_button_01.png" : "GJ_button_06.png", 70, {345, y}, menu_selector(DevMenu::onToggleKey), fmt::format("key-{}", i).c_str(), 0.6f)->setTag(i);
             }
         }
-        if (!count) text(m_list, "There are no keys yet.", {210, 145}, 0.7f, "chatFont.fnt");
+        if (!count && !m_busy) text(m_list, m_tab == 2 ? "There is no feedback now." : "There are no keys yet.", {210, 145}, 0.7f, "chatFont.fnt");
         if (pages > 1) for (int dir : {-1, 1}) {
             auto arrow = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
             arrow->setScale(0.5f);
@@ -300,8 +361,35 @@ namespace {
         if (m_busy) return;
         m_tab = sender->getTag();
         m_page = 0;
+        if (m_tab == 2) return this->loadFeedback();
         this->rebuild();
         this->setStatus(m_tab ? "A beta key only works for the player it is made for." : "Click a feature to choose who can use it.");
+    }
+
+    void DevMenu::loadFeedback() {
+        if (!this->start("Reading the feedback...")) return;
+        this->rebuild();
+        online::readFeedback([self = Ref<DevMenu>(this)](Result<std::vector<online::Feedback>> result) {
+            if (result.isErr()) return self->finished(Err(result.unwrapErr()));
+            self->m_feedback = std::move(result).unwrap();
+            self->finished(Ok("Every dev sees this list. Done takes something off it."));
+        });
+    }
+
+    void DevMenu::onReadFeedback(CCObject* sender) {
+        auto i = static_cast<size_t>(sender->getTag());
+        if (i >= m_feedback.size()) return;
+        auto const& item = m_feedback[i];
+        FLAlertLayer::create(nullptr, "Feedback", item.title + "\n\n" + item.body, "OK", nullptr, 400.f)->show();
+    }
+
+    void DevMenu::onCloseFeedback(CCObject* sender) {
+        auto i = static_cast<size_t>(sender->getTag());
+        if (i >= m_feedback.size() || !this->start("Saving...")) return;
+        online::closeFeedback(m_feedback[i].number, [self = Ref<DevMenu>(this), number = m_feedback[i].number](Result<std::string> result) {
+            if (result.isOk()) std::erase_if(self->m_feedback, [=](auto const& f) { return f.number == number; });
+            self->finished(std::move(result));
+        });
     }
 
     void DevMenu::onPage(CCObject* sender) {

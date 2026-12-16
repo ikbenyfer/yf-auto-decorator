@@ -18,6 +18,7 @@ namespace yfad {
         void onUpdate(cocos2d::CCObject* sender);
         void onKey(cocos2d::CCObject* sender);
         void onDev(cocos2d::CCObject* sender);
+        void onFeedback(cocos2d::CCObject* sender);
 
         cocos2d::CCLabelBMFont* m_rank = nullptr;
         cocos2d::CCLabelBMFont* m_player = nullptr;
@@ -43,6 +44,25 @@ namespace yfad {
         bool m_busy = false;
     };
 
+    /// For every rank: opens the feedback page with the text filled in.
+    class FeedbackPopup : public geode::Popup {
+    public:
+        static FeedbackPopup* open();
+
+    protected:
+        bool init() override;
+
+    private:
+        void rebuild();
+        void onKind(cocos2d::CCObject* sender);
+        void onSend(cocos2d::CCObject* sender);
+
+        cocos2d::CCMenu* m_kinds = nullptr;
+        geode::TextInput* m_input = nullptr;
+        cocos2d::CCLabelBMFont* m_status = nullptr;
+        int m_kind = 0;
+    };
+
     /// Who can use which feature, and all keys. Only for devs.
     class DevMenu : public geode::Popup {
     public:
@@ -61,6 +81,11 @@ namespace yfad {
         void onFeature(cocos2d::CCObject* sender);
         void onToggleKey(cocos2d::CCObject* sender);
         void onMakeKey(cocos2d::CCObject* sender);
+        void onReadFeedback(cocos2d::CCObject* sender);
+        void onCloseFeedback(cocos2d::CCObject* sender);
+        void loadFeedback();
+
+        std::vector<online::Feedback> m_feedback;
 
         cocos2d::CCNode* m_list = nullptr;
         cocos2d::CCMenu* m_listMenu = nullptr;

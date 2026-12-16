@@ -31,12 +31,15 @@ class $modify(DecoratorMenuLayer, MenuLayer) {
             log::info("Object database: {} entries, {} unknown ids removed", database.all().size(), removed);
 
             // Ranks, features and updates are read once every time the game starts.
-            yfad::online::refresh([](auto result) { if (result.isErr()) log::warn("{}", result.unwrapErr()); });
-            yfad::online::checkUpdate([](auto result) {
-                if (result.isErr()) return log::warn("{}", result.unwrapErr());
-                if (auto update = result.unwrap()) {
-                    Notification::create("YF Auto Decorator " + update->version + " is available", NotificationIcon::Info, 3.f)->show();
-                }
+            yfad::online::refresh([](auto result) {
+                if (result.isErr()) log::warn("{}", result.unwrapErr());
+                // After the rank is known: it decides which versions this player gets.
+                yfad::online::checkUpdate([](auto result) {
+                    if (result.isErr()) return log::warn("{}", result.unwrapErr());
+                    if (auto update = result.unwrap()) {
+                        Notification::create("YF Auto Decorator " + update->version + " is available", NotificationIcon::Info, 3.f)->show();
+                    }
+                });
             });
         }
 

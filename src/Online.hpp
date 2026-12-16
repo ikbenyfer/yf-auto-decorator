@@ -49,10 +49,19 @@ namespace yfad::online {
 
     // -------------------------------------------------------------- updates
     struct Update { std::string version, url, sha256; };
-    /// The newer version, or nothing when this is the newest.
+    /// The newer version, or nothing when this is the newest. Beta playtesters and devs also get versions
+    /// that are not for everybody yet (a pre-release on GitHub).
     void checkUpdate(geode::Function<void(geode::Result<std::optional<Update>>)> done);
     /// Downloads, checks and places it. It is used after a restart.
     void install(Update const& update, Done done);
     std::optional<Update> const& knownUpdate();
     bool restartNeeded();
+
+    // -------------------------------------------------------------- feedback
+    // Feedback is an issue in the repository, so every dev sees the same list.
+    struct Feedback { int number = 0; std::string title, body, author, date; };
+    /// The page where a player sends it. The mod itself cannot send, that would need a token in the file.
+    std::string feedbackUrl(std::string const& kind, std::string const& text);
+    void readFeedback(geode::Function<void(geode::Result<std::vector<Feedback>>)> done);
+    void closeFeedback(int number, Done done);
 }
