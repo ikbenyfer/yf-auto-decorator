@@ -5,7 +5,8 @@
     "beat-sync": "player",
     "deco-block": "player",
     "only-background": "player",
-    "song-id": "player"
+    "song-id": "player",
+    "deco-layer": "player"
   },
   "keys": [{
     "id": "301673c4",
