@@ -453,7 +453,8 @@ namespace {
         std::string data;
         for (auto const& o : level.objects) {
             data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{}{};", o.id, o.x, o.y, kBuiltGroup, kBuiltGroup + 1, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : "")
-                + (o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "") + (o.id == part::Teleport ? fmt::format(",54,{:.0f}", o.offset) : ""));
+                + (o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "") + (o.id == part::Teleport ? fmt::format(",54,{:.0f}", o.offset) : "")
+                + (o.tall != 1 ? fmt::format(",128,1,129,{:.4f}", o.tall) : "") + (o.look ? ",121,1" : "") + (o.hidden ? ",135,1" : ""));
         }
         Ref<CCArray> created = layer->createObjectsFromString(data, true, true);
         if (!created || created->count() != level.objects.size()) {

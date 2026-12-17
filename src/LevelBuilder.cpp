@@ -106,8 +106,9 @@ namespace {
         m_first = column(low) - 4;
         m_columns.resize(column(high) + 5 - m_first);
         for (auto const& o : objects) {
+            if (o.look) continue;
             auto size = hitbox(o.id);
-            Shape s {o.x, o.y, size.w / 2, size.h / 2, o.id, o.flipX, o.flipY, o.rot, o.offset};
+            Shape s {o.x, o.y, size.w / 2, size.h / 2 * o.tall, o.id, o.flipX, o.flipY, o.rot, o.offset};
             for (int c = column(o.x - s.hw); c <= column(o.x + s.hw); ++c) m_columns[c - m_first].push_back(s);
         }
     }

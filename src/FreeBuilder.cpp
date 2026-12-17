@@ -1566,9 +1566,21 @@ namespace {
                 std::vector<float> all = heights;
                 for (float y = all.empty() ? 45 : all.back() + 75; y < 340; y += 75) all.push_back(y);
                 for (float y : all) {
-                    for (int id : portals) put(out, id, c, y);
+                    for (int id : portals) {
+                        put(out, id, c, y);
+                        out.back().look = !same && id == part::Modes[static_cast<size_t>(next)];
+                    }
                     if (faster) put(out, part::Speeds[speed], c, y);
                     if (turns) put(out, part::GravityDown, c, y);
+                }
+                // The game lays the floor and the ceiling around the portal of the form that is touched, so a high one
+                // would lift them away from the blocks. One tall portal low down works at every height instead.
+                if (!same) {
+                    constexpr float middle = 105, reach = 240;
+                    int const id = part::Modes[static_cast<size_t>(next)];
+                    put(out, id, c, middle);
+                    out.back().tall = 2 * reach / hitbox(id).h;
+                    out.back().hidden = true;
                 }
                 if (wasDual) put(out, part::DualEnd, c, 45);
                 if (dual) put(out, part::Dual, c + 2, 45);

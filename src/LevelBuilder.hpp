@@ -47,6 +47,9 @@ namespace yfad {
         bool flipY = false, flipX = false;
         float rot = 0;      // clockwise, in degrees: the way a dash orb points
         float offset = 0;   // how much higher the exit of a teleport portal is
+        float tall = 1;     // stretched this much upwards and downwards
+        bool look = false;  // only there to look at: nobody can touch it
+        bool hidden = false;  // cannot be seen while playing
     };
 
     /// The button changes at the first physics step at or after x.
