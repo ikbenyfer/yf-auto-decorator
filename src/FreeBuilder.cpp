@@ -1715,7 +1715,7 @@ namespace {
         void run() {
             for (int i = 0; i < 3 && !m_config.stopped(); ++i) {
                 int const from = static_cast<int>(m_size * (0.08f + 0.29f * i)), to = static_cast<int>(m_size * (0.08f + 0.29f * (i + 1)));
-                if (!search(from, to, 260)) search(static_cast<int>(m_size * 0.05f), static_cast<int>(m_size * 0.97f), 400);
+                if (!search(from, to, 260)) search(static_cast<int>(m_size * 0.05f), static_cast<int>(m_size * 0.97f), 2500);
             }
         }
 

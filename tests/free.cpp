@@ -11,11 +11,24 @@ static bool isExtra(int id) {
     for (int other : {36, 141, 1333, 84, 1022, 1330, 1704, 1751, 3004, 35, 140, 1332, 67, 3005}) if (id == other) return true;
     return false;
 }
+static Simulator::State startAt(BuildResult const& l, Simulator::State s, int steps) {
+    Simulator sim(l.objects);
+    size_t next = 0;
+    bool down = false;
+    for (int i = 0; i < steps; ++i) {
+        while (next < l.solution.size() && l.solution[next].x <= s.x + 0.01f) down = l.solution[next++].down;
+        sim.step(s, down);
+    }
+    return s;
+}
 int main(int argc, char** argv) {
     int seeds = argc > 1 ? std::atoi(argv[1]) : 10, bad = 0;
     std::map<int, int> all;
     std::map<int, std::map<int, int>> where;
     int turned = 0, stuck = 0, shipOrbs = 0, uselessOrbs = 0;
+    std::array<float, kDifficultyCount> chainSlip {}, tunnelSlip {};
+    std::array<int, kDifficultyCount> chains {}, tunnels {};
+    std::map<int, int> plainCoins;
     int coinCount = 0, detourCount = 0;
     std::array<int, kModeCount> detourModes {};
     float dull = 0, shortest = 1e9f, longest = 0;
@@ -73,6 +86,7 @@ int main(int argc, char** argv) {
             if (coins != (c.off.contains(part::Coin) ? 0 : 3)) std::printf("  seed %d: %d coins\n", seed, coins), ++bad;
             // Every coin beside the normal way can be taken, and nobody gets it by accident
             coinCount += coins, detourCount += static_cast<int>(l.detours.size());
+            if (coins) plainCoins[seed] += coins - static_cast<int>(l.detours.size());
             for (auto const& way : l.detours) {
                 Simulator play(l.objects);
                 Simulator::State p;
@@ -80,6 +94,18 @@ int main(int argc, char** argv) {
                 if (!c.modes[static_cast<int>(p.mode)]) for (int i = kModeCount; i-- > 0;) if (c.modes[i]) p.mode = static_cast<Mode>(i);
                 p.speed = c.startSpeed, p.mini = c.startMini, p.y = halfOf(p.mode, p.mini);
                 auto touch = [&](Simulator::State const& s) { float half = halfOf(s.mode, s.mini); return std::abs(s.x - way.x) < 20 + half && std::abs(s.y - way.y) < 20 + half; };
+                // How much the first click and everything after it may be off
+                {
+                    Simulator::State a = startAt(l, p, way.from);
+                    int good = 0;
+                    for (int late = -30; late <= 30; ++late) {
+                        auto s = a;
+                        bool took = false;
+                        for (int i = 0; i < static_cast<int>(way.downs.size()) && !s.dead && !took; ++i) play.step(s, way.downs[std::clamp(i - late, 0, static_cast<int>(way.downs.size()) - 1)]), took = touch(s);
+                        good += took;
+                    }
+                    (way.joins ? chainSlip : tunnelSlip)[d] += good / 240.f * 500, ++(way.joins ? chains : tunnels)[d];
+                }
                 size_t click = 0;
                 bool down = false, normal = false, got = false;
                 Simulator::State q;
@@ -174,6 +200,10 @@ int main(int argc, char** argv) {
     std::printf("\nlevels of 60 s: %.1f to %.1f s, at most %.1f s empty at the end", shortest, longest, dull);
     std::printf("\norbs the ship needs: %d, %d not needed", shipOrbs, uselessOrbs);
     std::printf("\ncoins on a detour: %d of %d, per form", detourCount, coinCount);
+    std::printf("\ncoins on the normal way per seed:");
+    for (auto [seed, n] : plainCoins) std::printf(" %d:%d", seed, n);
+    for (int d = 0; d < kDifficultyCount; ++d) std::printf("\ncoin %-14s chain %d, off by %.0f ms; tunnel %d, off by %.0f ms", kDifficultyNames[d], chains[d], chainSlip[d] / std::max(1, chains[d]), tunnels[d], tunnelSlip[d] / std::max(1, tunnels[d]));
+    std::printf("\nforms");
     for (int n : detourModes) std::printf(" %d", n);
     bad += stuck + uselessOrbs;
     std::printf("\n%d wrong\n", bad);
