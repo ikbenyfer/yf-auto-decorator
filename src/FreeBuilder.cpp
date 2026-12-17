@@ -2083,6 +2083,9 @@ namespace {
                 int const to = from + static_cast<int>(downs.size());
                 if (s.dead || to + 40 >= m_size || m_main[to].x > right - 150 || taken(x0, m_main[to].x)) continue;
 
+                // Others can come to a portal in another way, even upside down, so it stays free around those.
+                if (std::any_of(old.begin(), old.end(), [&](auto const& o) { return !quiet(o.id) && !thrower(o.id) && o.x > x0 - 90 && o.x < m_main[to].x + 120; })) continue;
+
                 // Spikes above and below it, until it comes down again
                 double const gap = half + 2 + std::max(5.0, 14.0 - m_hard);
                 auto const bare = part;
