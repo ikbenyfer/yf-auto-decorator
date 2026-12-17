@@ -1725,6 +1725,7 @@ namespace {
         Rng m_rng;
         int m_hard = 0, m_size = 0;
         float m_room = 0;
+        bool m_picky = true;  // only takes a way that is difficult enough
         std::vector<Simulator::State> m_main;  // before every step of the normal way
         std::vector<char> m_down;
 
@@ -1777,6 +1778,7 @@ namespace {
 
         bool search(int from, int to, int tries) {
             for (int i = 0; i < tries && !m_config.stopped(); ++i) {
+                m_picky = tries < 1000 || i < tries * 2 / 3;
                 int const at = from + m_rng.below(std::max(1, to - from));
                 if (at < 60 || at + 700 >= m_size || m_main[at].dual || m_main[at].dash) continue;
                 switch (m_main[at].mode) {
@@ -1810,6 +1812,63 @@ namespace {
         float tight(Mode mode, bool mini) const {
             float const half = halfOf(mode, mini);
             return std::max(half + 5, kTuning[std::min(9, std::max(m_hard, 3) + 3)].ship * 0.8f);
+        }
+
+        /// Puts spikes where somebody comes who is a little early or late. Is it difficult enough after that?
+        template <class F>
+        bool narrow(Objects& part, Simulator::State const& start, std::vector<char> const& downs, BuildObject const& coin, F&& lies) const {
+            constexpr std::array<int, kDifficultyCount> most {10, 9, 8, 7, 6, 6, 5, 5, 4, 4};  // steps too early or too late
+            int const limit = most[m_hard], size = static_cast<int>(downs.size());
+            float const half = halfOf(start.mode, start.mini);
+            auto play = [&](Simulator const& sim, int late, std::vector<Simulator::State>* way) {
+                auto s = start;
+                for (int i = 0; i < size; ++i) {
+                    sim.step(s, downs[std::clamp(i - late, 0, size - 1)]);
+                    if (s.dead) return false;
+                    if (way) way->push_back(s);
+                    if (std::abs(s.x - coin.x) < 20 + half && std::abs(s.y - coin.y) < 20 + half) return true;
+                }
+                return false;
+            };
+            std::vector<Simulator::State> right;
+            play(Simulator(part), 0, &right);
+            for (int side : {-1, 1}) for (int round = 0; round < 4; ++round) {
+                std::vector<Simulator::State> wrong;
+                int late = 0;
+                {
+                    Simulator const now(part);
+                    for (int k = limit + 1; k <= 30 && !late; ++k) {
+                        wrong.clear();
+                        if (play(now, side * k, &wrong)) late = side * k;
+                    }
+                }
+                if (!late) break;
+                std::vector<std::pair<double, size_t>> places;
+                for (size_t i = 0; i < std::min(right.size(), wrong.size()); i += 3) {
+                    double const off = std::abs(wrong[i].y - right[i].y);
+                    if (off > 2.5) places.push_back({-off, i});
+                }
+                std::sort(places.begin(), places.end());
+                bool found = false;
+                for (size_t n = 0; n < places.size() && n < 24 && !found; ++n) {
+                    auto const& good = right[places[n].second];
+                    int const way = wrong[places[n].second].y > good.y ? 1 : -1;
+                    for (double more : {1.5, 4.0, 8.0}) {
+                        double const y = good.y + way * (half + 6 + more);
+                        if (!lies(good.x, y, 3, 6)) continue;
+                        part.push_back({part::Spike, static_cast<float>(good.x), static_cast<float>(y), way > 0});
+                        Simulator const now(part);
+                        found = play(now, 0, nullptr) && play(now, -2, nullptr) && play(now, 2, nullptr) && !play(now, late, nullptr);
+                        if (found) break;
+                        part.pop_back();
+                    }
+                }
+                if (!found) break;
+            }
+            Simulator const now(part);
+            int count = 0;
+            for (int k = limit + 1; k <= 30; ++k) count += play(now, k, nullptr) + play(now, -k, nullptr);
+            return count <= 4;
         }
 
         // ------------------------------------------------------------ a tunnel beside the normal one
@@ -1909,6 +1968,12 @@ namespace {
             BuildObject const coin {part::Coin, static_cast<float>(middle.x), static_cast<float>(middle.y)};
             if (!offMain(coin.x, coin.y, 20, 20, half + 10)) return false;
 
+            auto lies = [&](double x, double y, double hw = 15, double hh = 15) {
+                if (y < 6 || y > kFlyHeight - 6 || !offMain(x, y, hw, hh, main) || (std::abs(coin.x - x) < 34 && std::abs(coin.y - y) < 34)) return false;
+                for (auto const& p : path) if (std::abs(p.x - x) < hw + half + 1 && std::abs(p.y - y) < hh + half + 1) return false;
+                return true;
+            };
+            if (!narrow(part, start, downs, coin, lies) && m_picky) return false;
             Simulator const before(old), after(part);
             auto t = start;
             for (char down : downs) after.step(t, down);
@@ -2019,18 +2084,18 @@ namespace {
                 if (s.dead || to + 40 >= m_size || m_main[to].x > right - 150 || taken(x0, m_main[to].x)) continue;
 
                 // Spikes above and below it, until it comes down again
-                double const gap = half + 2 + std::max(3.0, 12.0 - m_hard);
+                double const gap = half + 2 + std::max(5.0, 14.0 - m_hard);
                 auto const bare = part;
                 int placed = 0;
                 int const firstColumn = static_cast<int>(std::floor(path[10].x / kCell)) + 1, lastColumn = static_cast<int>(std::floor(path[std::min(path.size() - 1, air + 30)].x / kCell));
-                auto lies = [&](double x, double y) {  // a free place for a block
+                auto lies = [&](double x, double y, double hw = 15, double hh = 15) {  // a free place for a block
                     if (y < 15 || y > 345 || !offMain(x, y, 15, 15, half + 20)) return false;
                     for (auto const& o : bare) {
                         auto const size = hitbox(o.id);
                         if (std::abs(o.x - x) < size.w / 2 + 14 && std::abs(o.y - y) < size.h / 2 + 14) return false;
                     }
                     if (std::abs(coin.x - x) < 34 && std::abs(coin.y - y) < 34) return false;
-                    for (auto const& p : path) if (std::abs(p.x - x) < 17 + half && std::abs(p.y - y) < 15 + half + 2) return false;
+                    for (auto const& p : path) if (std::abs(p.x - x) < hw + half + 1 && std::abs(p.y - y) < hh + half + 1) return false;
                     return true;
                 };
                 for (int c = firstColumn; c <= lastColumn; ++c) {
@@ -2040,7 +2105,7 @@ namespace {
                     if (high < 0) continue;
                     for (int side : {-1, 1}) {
                         double const spike = side < 0 ? low - gap - 6 : high + gap + 6;
-                        if (!lies(x, spike)) continue;
+                        if (!lies(x, spike, 3, 6)) continue;
                         size_t const mark = part.size();
                         part.push_back({part::Spike, static_cast<float>(x), static_cast<float>(spike), side > 0});
                         if (lies(x, spike + side * 30)) part.push_back({part::Block, static_cast<float>(x), static_cast<float>(spike + side * 30)});
@@ -2053,6 +2118,7 @@ namespace {
                     }
                 }
                 if (placed < 2) continue;
+                if (!narrow(part, start, downs, coin, lies) && m_picky) continue;
                 Simulator const before(old), after(part);
                 auto t = start;
                 for (char down : downs) after.step(t, down);
