@@ -33,13 +33,18 @@ namespace {
         {0.025f, 2, 2.2f, 6, 0.55f, 0.38f, 3, 11, 37, 1, {1, 3, 3, 0, 0}},
         {0.021f, 1, 1.8f, 6, 0.66f, 0.40f, 4, 8, 32, 1, {1, 3, 3, 1, 0}},
         {0.017f, 1, 1.4f, 6, 0.76f, 0.42f, 4, 6, 27, 1, {0, 2, 3, 2, 0}},
-        {0.013f, 1, 1.0f, 6, 0.88f, 0.44f, 5, 4, 23, 1, {0, 1, 3, 3, 0}},
-        {0.009f, 1, 0.7f, 6, 1.00f, 0.46f, 5, 2, 20, 1, {0, 0, 2, 4, 0}},
+        {0.013f, 1, 1.0f, 6, 0.88f, 0.44f, 5, 4, 23, 1, {2, 2, 4, 2, 1}},
+        {0.009f, 1, 0.7f, 6, 1.00f, 0.46f, 5, 2, 20, 1, {3, 2, 4, 2, 2}},
     }};
 
     /// From Hard: how many steps (240 in a second) a click may take at most, and how much of the wave tunnel is filled up
-    constexpr std::array<int, kDifficultyCount> kWindow {0, 0, 50, 44, 36, 29, 22, 16, 11, 7};
+    constexpr std::array<int, kDifficultyCount> kWindow {0, 0, 50, 44, 36, 29, 22, 16, 11, 5};
     constexpr std::array<float, kDifficultyCount> kSqueeze {0, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+
+    /// What real Extreme Demons do, measured in 34 of them (tools/measure-levels.md): another form every two
+    /// seconds, mostly the cube, ship and wave, and every speed. Seconds of the shortest part, and turns per form.
+    constexpr std::array<float, kDifficultyCount> kShortest {6, 6, 6, 6, 6, 6, 6, 5, 4, 3};
+    constexpr std::array<int, kModeCount> kTurns {3, 3, 2, 2, 3, 1, 1, 1};
 
     /// How one part plays and looks
     struct Style {
@@ -82,7 +87,9 @@ namespace {
             float const space = std::clamp((m_hard < 5 ? 4.f : m_hard < 8 ? 2.f : m_hard < 9 ? 1.5f : 1.f) * m_config.space, 0.f, 12.f);
             int const restBars = static_cast<int>(std::ceil(space / 4));
             int const restEarly = beats(restBars * 4 - space);
-            int shortest = std::max(3, static_cast<int>(std::lround(6 * 240 / barSteps))) + std::max(0, restBars - 1);
+            auto shortestPart = [&] {
+                return std::max(m_hard < 8 ? 3 : 2, static_cast<int>(std::lround(kShortest[m_hard] * 240 / barSteps))) + std::max(0, restBars - 1);
+            };
             m_first = m_steps;
             m_play.one = firstState();
             m_total = std::max(1, barStep(last) - m_steps);
@@ -91,6 +98,7 @@ namespace {
             std::vector<Moment> history;
             int returns = 0;
             while (true) {
+                int const shortest = shortestPart();
                 int length = shortest + m_rng.below(shortest);
                 if (last - bar - length < shortest) length = last - bar;
                 bool final = bar + length >= last;
@@ -403,7 +411,7 @@ namespace {
             bool const cube = mode == Mode::Cube, ball = mode == Mode::Ball, spider = mode == Mode::Spider, robot = mode == Mode::Robot;
             bool const dual = m_state.dual;
             // A spider has nothing to wait for: it is on the other side at once. So more clicks, and less in the air.
-            float const tail = m_tune.tail * (spider ? 0.4f : 1.f), calm = spider ? 0.3f : m_hard >= 8 ? 0.6f : 1.f;
+            float const tail = m_tune.tail * (spider ? 0.4f : 1.f), calm = spider ? 0.3f : m_hard == 8 ? 0.6f : 1.f;
             double const dx = this->dx();
             int const slip = std::max(2, static_cast<int>(std::round(m_tune.slip * 240)));
             float const late = static_cast<float>(slip * dx);
@@ -1500,11 +1508,11 @@ namespace {
                 for (auto mode : m_bag) if (mode != current) options.push_back(mode);
                 if (!options.empty()) {
                     next = options[m_rng.below(static_cast<int>(options.size()))];
-                    std::erase(m_bag, next);
+                    m_bag.erase(std::find(m_bag.begin(), m_bag.end(), next));
                     break;
                 }
                 m_bag.clear();
-                for (int i = 0; i < kModeCount; ++i) if (m_config.modes[i]) m_bag.push_back(static_cast<Mode>(i));
+                for (int i = 0; i < kModeCount; ++i) if (m_config.modes[i]) m_bag.insert(m_bag.end(), m_hard < 9 ? 1 : kTurns[i], static_cast<Mode>(i));
             }
             int speed = m_state.speed;
             if (m_config.speedChanges) {
