@@ -18,10 +18,12 @@ jobs:
           mkdir bt
           set CL_EXE="C:\Program Files\LLVM\bin\clang-cl.exe"
           %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\dump.cpp src\LevelAnalyzer.cpp src\DecorationDatabase.cpp src\DecorationGenerator.cpp src\StylePresets.cpp src\Scenes.cpp src\Interiors.cpp /Fobt\ /Febt\dump.exe || exit /b 1
+          %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\dumplevels.cpp src\LevelBuilder.cpp src\FreeBuilder.cpp src\Beat.cpp /Fobt\ /Febt\levels.exe || exit /b 1
+          bt\levels.exe || exit /b 1
           bt\dump.exe || exit /b 1
           %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\tests.cpp src\LevelAnalyzer.cpp src\DecorationDatabase.cpp src\DecorationGenerator.cpp src\StylePresets.cpp src\Scenes.cpp src\Interiors.cpp src\LevelBuilder.cpp src\FreeBuilder.cpp src\Beat.cpp /Fobt\ /Febt\tests.exe || exit /b 1
       - uses: actions/upload-artifact@v4
-        with: { name: csv, path: "*.csv" }
+        with: { name: csv, path: "[mno]*.[ct][sx][vt]" }
       - name: tests
         shell: bash
         run: ./bt/tests.exe
