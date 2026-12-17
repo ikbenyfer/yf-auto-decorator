@@ -14,7 +14,8 @@
     "random-name": "player",
     "route": "player",
     "game-song": "player",
-    "triggers": "player"
+    "triggers": "player",
+    "jukebox": "player"
   },
   "keys": [{
     "id": "301673c4",
