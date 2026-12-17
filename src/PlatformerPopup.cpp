@@ -1,6 +1,8 @@
 #include "PlatformerPopup.hpp"
 #include "EditorIntegration.hpp"
+#include "Boss.hpp"
 #include "Online.hpp"
+#include "MusicSelector.hpp"
 #include "Textures.hpp"
 #include <random>
 #include <thread>
@@ -11,11 +13,12 @@ namespace yfad {
     using platformer::Kind;
 
     struct KindInfo { Kind kind; char const* id; char const* name; char const* about; };
-    static constexpr std::array<KindInfo, 4> kKindInfo {{
-        {Kind::Rooms, "rooms", "Rooms", "Closed rooms with a door, and something else to get past in every one of them."},
-        {Kind::Obby, "obby", "Obby", "One obstacle after the other, out in the open above a pit of spikes."},
+    static constexpr std::array<KindInfo, 5> kKindInfo {{
+        {Kind::Rooms, "rooms", "Rooms", "Small rooms of one screen, with a portal to the next one. Every room has its own idea."},
+        {Kind::Obby, "obby", "Obby", "One obstacle after the other above a pit of spikes, with orbs and pads."},
         {Kind::OnlyUp, "only-up", "Only Up", "Higher and higher. Falling does not kill you, but you have to climb again."},
         {Kind::Boss, "boss", "Boss Fight", "Get past its attacks and touch the button at the end of every round to hit it."},
+        {Kind::ShipBoss, "ship-boss", "Ship Boss", "Fly around the boss and survive his lasers, fists and crystals. Every crystal you take starts another attack."},
     }};
 
     PlatformerOptions& platformerOptions() {
@@ -26,8 +29,10 @@ namespace yfad {
             o.rooms = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-rooms", 10)), 3, 30);
             o.seed = std::max(0, static_cast<int>(mod->getSavedValue<int64_t>("platformer-seed", 0)));
             o.checkpoints = mod->getSavedValue<bool>("platformer-checkpoints", true);
+            o.howMany = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-checkpoint-count", -1)), -1, 29);
             o.moving = mod->getSavedValue<bool>("platformer-moving", true);
             o.decorate = mod->getSavedValue<bool>("platformer-decorate", true);
+            o.music = mod->getSavedValue<bool>("platformer-music", true);
             return o;
         }();
         return options;
@@ -40,8 +45,10 @@ namespace yfad {
         mod->setSavedValue<int64_t>("platformer-rooms", o.rooms);
         mod->setSavedValue<int64_t>("platformer-seed", o.seed);
         mod->setSavedValue("platformer-checkpoints", o.checkpoints);
+        mod->setSavedValue<int64_t>("platformer-checkpoint-count", o.howMany);
         mod->setSavedValue("platformer-moving", o.moving);
         mod->setSavedValue("platformer-decorate", o.decorate);
+        mod->setSavedValue("platformer-music", o.music);
     }
 
     // -------------------------------------------------------------------- themes
@@ -172,9 +179,8 @@ namespace yfad {
             m_mainLayer->addChild(toggler);
             text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(116, 0.3f, 0.1f);
         };
-        toggle("Checkpoints", {30, 69}, o.checkpoints, "checkpoints");
         toggle("Moving platforms", {140, 69}, o.moving, "moving");
-        toggle("Decorate", {282, 69}, o.decorate, "decorate");
+        toggle("Decorate", {290, 69}, o.decorate, "decorate");
         auto input = [&](char const* label, char const* hint, float x, float width, int digits, std::string const& value, char const* id, std::function<void(int)> changed) {
             text(m_mainLayer, label, {x, 46}, 0.3f, "bigFont.fnt", {0, 0.5f});
             auto field = TextInput::create(width, hint, "chatFont.fnt");
@@ -188,8 +194,8 @@ namespace yfad {
             m_mainLayer->addChild(field);
         };
         input("Rooms", "10", 24, 50, 2, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, 30); });
-        input("Seed", "New every time", 134, 130, 9, o.seed ? std::to_string(o.seed) : "", "seed", [](int n) { platformerOptions().seed = std::max(0, n); });
-        text(m_mainLayer, "Every seed has its own theme", {282, 46}, 0.5f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(118, 0.5f, 0.1f);
+        input("Seed", "New every time", 134, 112, 9, o.seed ? std::to_string(o.seed) : "", "seed", [](int n) { platformerOptions().seed = std::max(0, n); });
+        toggle("Auto music", {290, 46}, o.music, "music");
 
         m_status = text(m_mainLayer, "", {20, 19}, 0.6f, "chatFont.fnt", {0, 0.5f});
         auto remove = ButtonSprite::create("Remove Level", "bigFont.fnt", "GJ_button_06.png", 0.6f);
@@ -205,13 +211,39 @@ namespace yfad {
     void PlatformerPopup::showKinds() {
         m_kinds->removeAllChildren();
         for (int i = 0; i < static_cast<int>(kKindInfo.size()); ++i) {
-            auto sprite = ButtonSprite::create(kKindInfo[i].name, 120, true, "bigFont.fnt", i == platformerOptions().kind ? "GJ_button_01.png" : "GJ_button_04.png", 28, 0.6f);
+            auto sprite = ButtonSprite::create(kKindInfo[i].name, 96, true, "bigFont.fnt", i == platformerOptions().kind ? "GJ_button_01.png" : "GJ_button_04.png", 28, 0.6f);
             sprite->setScale(0.68f);
             auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(PlatformerPopup::onKind));
             button->setTag(i);
             button->setID(fmt::format("kind-{}", kKindInfo[i].id));
-            button->setPosition({63.f + i * 98, 245});
+            button->setPosition({52.f + i * 79, 245});
             m_kinds->addChild(button);
+        }
+        // How many checkpoints, or only whether there are any
+        if (m_checks) m_checks->removeFromParent();
+        m_checks = CCNode::create();
+        m_mainLayer->addChild(m_checks);
+        auto& o = platformerOptions();
+        auto const kind = kKindInfo[o.kind].kind;
+        if (kind == Kind::Obby || kind == Kind::OnlyUp) {
+            text(m_checks, "Checkpoints", {24, 69}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(62, 0.3f, 0.1f);
+            auto field = TextInput::create(54, "Auto", "chatFont.fnt");
+            field->setCommonFilter(CommonFilter::Uint);
+            field->setMaxCharCount(2);
+            field->setScale(0.7f);
+            field->setPosition({107, 69});
+            field->setID("checkpoint-count");
+            field->setString(o.howMany < 0 ? "" : std::to_string(o.howMany));
+            field->setCallback([](std::string const& v) { platformerOptions().howMany = v.empty() ? -1 : std::min(std::atoi(v.c_str()), 29); });
+            m_checks->addChild(field);
+        } else {
+            auto toggler = Toggler::createWithStandardSprites(0.5f, [](Toggler*, bool on) { platformerOptions().checkpoints = on; });
+            toggler->setAnchorPoint({0.5f, 0.5f});
+            toggler->setPosition({30, 69});
+            toggler->setToggled(o.checkpoints);
+            toggler->setID("checkpoints");
+            m_checks->addChild(toggler);
+            text(m_checks, "Checkpoints", {41, 69}, 0.3f, "bigFont.fnt", {0, 0.5f});
         }
         m_about->setString(kKindInfo[platformerOptions().kind].about);
         m_about->limitLabelWidth(390, 0.55f, 0.1f);
@@ -257,9 +289,13 @@ namespace yfad {
         config.difficulty = difficulty;
         config.seed = o.seed ? o.seed : 1 + std::random_device {}() % 999999998;
         config.rooms = o.rooms;
-        config.checkpoints = o.checkpoints;
+        bool const counted = config.kind == Kind::Obby || config.kind == Kind::OnlyUp;
+        config.checkpoints = counted || o.checkpoints;
+        config.howMany = counted ? o.howMany : -1;
         config.moving = o.moving;
         config.stop = m_stop;
+        auto const eye = bossEye(sceneryOf(config.seed, online::allowed(online::Feature::Themes)).look.style, static_cast<uint32_t>(config.seed % 999999 + 1));
+        config.eyeX = eye.x * 0.8f, config.eyeY = eye.y * 0.8f;
         this->setStatus(fmt::format("Making and testing {} ({})... Remove Level stops it.", kKindInfo[o.kind].name, kDifficultyNames[static_cast<size_t>(difficulty)]));
         this->retain();
         std::thread([this, config] {
@@ -278,11 +314,21 @@ namespace yfad {
         auto placed = editor::placePlatformer(m_editor, config, level, scenery.look.style, static_cast<uint32_t>(config.seed % 999999 + 1));
         if (placed.isErr()) return this->setStatus(placed.unwrapErr(), {255, 190, 90});
         auto const& o = platformerOptions();
-        Notification::create(fmt::format("{} {} built\nTheme: {}\nSeed: {}", kDifficultyNames[static_cast<size_t>(config.difficulty)], kKindInfo[o.kind].name, scenery.name, config.seed), NotificationIcon::Success, 4.f)->show();
+        bool const screens = config.kind == Kind::Rooms;  // those have their own look
+        std::string told = screens ? "" : fmt::format("\nTheme: {}", scenery.name);
+        if (o.music) {
+            auto const song = music::applyPlatformer(m_editor->m_level, scenery.look.style, static_cast<float>(config.difficulty), config.seed);
+            if (!song.empty()) told += fmt::format("\nSong: {}", song);
+        }
+        if (config.howMany >= 0) {
+            auto const many = std::count_if(level.rooms.begin(), level.rooms.end(), [](auto const& r) { return r.checkpoint; });
+            told += fmt::format("\nCheckpoints: {}{}", many, many < config.howMany ? " (one for every room is the most)" : "");
+        }
+        Notification::create(fmt::format("{} {} built{}\nSeed: {}", kDifficultyNames[static_cast<size_t>(config.difficulty)], kKindInfo[o.kind].name, told, config.seed), NotificationIcon::Success, 4.f)->show();
         Ref<PlatformerPopup> keep(this);
         auto done = std::move(m_done);
         this->onClose(nullptr);
-        if (done) done(o.decorate ? std::optional(scenery.look) : std::nullopt);
+        if (done) done(o.decorate && !screens ? std::optional(scenery.look) : std::nullopt);
     }
 
     void PlatformerPopup::onRemove(CCObject*) {

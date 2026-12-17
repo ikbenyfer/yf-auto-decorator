@@ -17,14 +17,15 @@ int main(int argc, char** argv) {
             Step s {};
             if (std::sscanf(line.c_str(), "%lf,%lf,%lf,%d,%d,%d,%lf,%lf", &s.x, &s.y, &s.v, &s.ground, &s.down, &s.way, &s.vx, &s.ramp) >= 6) run.push_back(s);
         }
-        Walker walker(pieces, {});
+        bool const ship = std::string(argv[f]).rfind("ship", 0) == 0;
+        Walker walker(pieces, {}, ship);
         Walker::State s;
         int wrong = 0;
         for (size_t i = 1; i < run.size(); ++i) {
             auto const before = s;
             auto const& g = run[i];
             walker.step(s, g.way, g.down);
-            if (std::abs(s.x - g.x) < 0.05 && std::abs(s.y - g.y) < 0.02 && s.ground == (g.ground != 0)) continue;
+            if (std::abs(s.x - g.x) < 0.05 && std::abs(s.y - g.y) < 0.02 && (ship || s.ground == (g.ground != 0))) continue;
             if (++wrong <= limit && ++shown < 40) {
                 std::printf("%s step %zu\n", argv[f], i);
                 for (int k = -3; k <= 3; ++k) if (i + k < run.size()) std::printf("   game x %.3f y %.3f v %.3f g%d d%d w%d vx %.4f\n", run[i + k].x, run[i + k].y, run[i + k].v, run[i + k].ground, run[i + k].down, run[i + k].way, run[i + k].vx);

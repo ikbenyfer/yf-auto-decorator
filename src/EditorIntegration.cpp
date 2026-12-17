@@ -5,6 +5,7 @@
 #include "DecoBlock.hpp"
 #include "Effects.hpp"
 #include "PreviewSystem.hpp"
+#include <Geode/utils/base64.hpp>
 
 using namespace geode::prelude;
 
@@ -221,6 +222,11 @@ namespace {
             o.dynamic = object->m_objectType == GameObjectType::Breakable;
             for (int i = 0; object->m_groups && i < object->m_groupCount && !o.dynamic; ++i) {
                 o.dynamic = usage.triggerGroups.contains((*object->m_groups)[i]);
+            }
+            if (o.dynamic && object->m_objectType != GameObjectType::Breakable) {
+                for (int i = 0; i < object->m_groupCount; ++i) if (int const g = (*object->m_groups)[i]; usage.triggerGroups.contains(g)) o.moves.push_back(g);
+                std::sort(o.moves.begin(), o.moves.end());
+                if (o.moves.size() > 6) o.moves.clear();
             }
             out.push_back(o);
         }
@@ -441,6 +447,9 @@ namespace {
         }
     };
 
+    // Every room has one of these, and is dark in the same colour behind it.
+    constexpr std::array<ccColor3B, 6> kRoomColours {{{46, 190, 84}, {150, 80, 230}, {245, 140, 30}, {60, 170, 245}, {240, 90, 165}, {225, 70, 70}}};
+
     static Ref<CCArray> placeBoss(LevelEditorLayer* layer, BossPlan const& plan, BossSlots const& slots, int style, uint32_t seed) {
         for (auto role : kBossRoles) {
             auto const look = bossLook(style, seed, role);
@@ -585,27 +594,286 @@ namespace {
         return Ok(std::move(level));
     }
 
+    /// The fight with a ship: the boss, the crystals that start his attacks, and everything in them. Returns how many groups it takes.
+    /// The first group is what kills around his body.
+    template <class Put>
+    static int shipFight(platformer::Level const& level, int style, uint32_t seed, int first, std::map<int, int> const& channels, Put&& put) {
+        using platformer::Hazard, platformer::kFightX, platformer::kFightY;
+        constexpr float scale = 0.8f;
+        int groups = 1;
+        auto fresh = [&] { return first + groups++; };
+        auto in = [](int group) { return fmt::format(".{}", group); };
+        int const body = fresh(), out = fresh(), middle = fresh(), eyes[2] {fresh(), fresh()}, hands[2] {fresh(), fresh()};
+        auto channel = [&](Role role) { auto it = channels.find(static_cast<int>(role)); return it == channels.end() ? 1011 : it->second; };
+        auto part = [&](Placement const& o, float x, float y, std::string const& to) {
+            put(o.id, x + o.x, y + o.y, fmt::format(",21,{},24,{},25,{},121,1,64,1,67,1,128,{:.4f},129,{:.4f}", channel(o.base), static_cast<int>(o.zLayer), o.zOrder, o.sx, o.sy)
+                + (std::abs(o.rot) > 0.01f ? fmt::format(",6,{:.2f}", o.rot) : "") + (o.flipX ? ",4,1" : "") + (o.flipY ? ",5,1" : ""), fmt::format(".{}{}", kBossGroup, to));
+        };
+        auto parts = [&](Canvas& g, float x, float y, std::string const& to) { g.splitLarge(); for (auto const& o : g.out) part(o, x, y, to); };
+        // Triggers are out of the way, above the level. Those that start with the level are left of it.
+        int triggers = 0, early = 0;
+        auto fire = [&](int group, int id, std::string const& extra) { put(id, 620.f + triggers % 40 * 15, 420.f + triggers / 40 * 15, extra + ",62,1,87,1", in(group)), ++triggers; };
+        auto toggle = [&](int group, int what, bool on) { fire(group, 1049, fmt::format(",51,{}", what) + (on ? ",56,1" : "")); };
+        auto hide = [&](int what) { put(1049, -250.f - 30 * (early / 12), 30.f + early % 12 * 30, fmt::format(",51,{}", what), ""), ++early; };
+        auto deadly = [&](float x, float y, float rot, std::string const& to) { put(part::Spike, x, y, fmt::format(",6,{:.1f},135,1", rot), to); };
+
+        // The camera looks at the middle and stays there.
+        put(1764, kFightX - 7, kFightY, ",135,1", in(middle));
+        put(1914, -200, 400, fmt::format(",71,{},10,0,101,0", middle), "");
+
+        for (auto o : bossBody(style, seed)) o.x *= scale, o.y *= scale, o.sx *= scale, o.sy *= scale, part(o, kFightX, kFightY, in(body));
+        auto const eye = bossEye(style, seed);
+        for (int i = 0; i < 2; ++i) put(1764, kFightX + (i ? 1 : -1) * eye.x * scale, kFightY + eye.y * scale, ",135,1", in(eyes[i]));
+        // Two hands that do not hang on anything
+        auto hand = [&](Canvas& g, float side, float size) {
+            for (int i = 0; i < 3; ++i) g.disc({side * (i - 1) * 9.f * size, (12.f - 3 * std::abs(i - 1)) * size}, 14 * size, Role::Line, ZB2, 34, 0), g.disc({side * (i - 1) * 9.f * size, (12.f - 3 * std::abs(i - 1)) * size}, 9 * size, Role::Fill, ZB2, 36, 0);
+            g.disc({0, 0}, 33 * size, Role::Line, ZB2, 34, 0), g.disc({0, 0}, 27 * size, Role::Fill, ZB2, 35, 0), g.disc({0, -1}, 12 * size, Role::Accent, ZB2, 37, 0);
+        };
+        Vec const rest[2] {{kFightX - 62, kFightY - 14}, {kFightX + 62, kFightY - 14}};
+        Vec at[2] {rest[0], rest[1]};
+        for (int i = 0; i < 2; ++i) {
+            Canvas g;
+            hand(g, i ? 1.f : -1.f, 0.85f);
+            parts(g, rest[i].x, rest[i].y, in(hands[i]));
+        }
+
+        int const rounds = static_cast<int>(level.fight.size());
+        std::vector<int> bar, crystal;
+        for (int i = 0; i < rounds; ++i) bar.push_back(fresh()), crystal.push_back(fresh());
+        {
+            // What is left of him, on top of the screen
+            Canvas g;
+            g.rect(-122, -6, 122, 6, Role::Line, ZT1, 50, 0);
+            parts(g, kFightX, 288, "");
+            float const w = 240.f / rounds;
+            for (int i = 0; i < rounds; ++i) {
+                Canvas b;
+                b.rect(-120 + i * w + 0.6f, -4, -120 + (i + 1) * w - 0.6f, 4, Role::Light, ZT1, 51, 0);
+                parts(b, kFightX, 288, in(bar[i]));
+            }
+        }
+
+        for (int i = 0; i < rounds; ++i) {
+            auto const& a = level.fight[i];
+            int const start = fresh(), shots = fresh();
+            std::map<int, int> moments;
+            auto when = [&](int time) {
+                if (time <= 0) return start;
+                auto [it, added] = moments.try_emplace(time, 0);
+                if (added) it->second = fresh(), fire(start, 1268, fmt::format(",51,{},63,{:.4f}", it->second, time / 240.f));
+                return it->second;
+            };
+            auto move = [&](int time, int what, float dx, float dy, int steps, int easing) { fire(when(time), trigger::Move, fmt::format(",51,{},28,{:.1f},29,{:.1f},10,{:.4f},30,{},85,2", what, dx, dy, steps / 240.f, easing)); };
+            auto reach = [&](int time, int k, Vec to, int steps) {
+                if (std::hypot(to.x - at[k].x, to.y - at[k].y) < 1) return;
+                move(time, hands[k], to.x - at[k].x, to.y - at[k].y, steps, 1), at[k] = to;
+            };
+
+            // The crystal
+            {
+                Canvas g;
+                g.orb({0, 0}, 60, Role::Glow, ZB1, 38, 0);
+                for (auto [size, role, order] : {std::tuple {34.f, Role::Line, 39}, {28.f, Role::Light, 40}, {13.f, Role::Shine, 41}}) g.put(kBlock, {0, 0}, size / 42, size / 42, role, ZB1, order, 0).rot = 45;
+                auto const mine = in(crystal[i]);
+                parts(g, a.x, a.y, mine);
+                auto touch = [&](int id, std::string const& extra) { put(id, a.x, a.y, extra + ",11,1", mine); };
+                if (level.rooms[i + 1].checkpoint) put(2063, a.x, a.y, ",11,1,135,1", mine);
+                touch(1268, fmt::format(",51,{}", start));
+                if (i) hide(crystal[i]);
+            }
+            toggle(start, crystal[i], false), toggle(start, shots, true), hide(shots);
+            fire(start, trigger::Pulse, fmt::format(",51,{},7,255,8,255,9,255,45,0,46,0.05,47,0.25,48,0", channel(Role::Accent)));
+
+            for (auto const& h : a.hazards) {
+                int const eyeOf = h.source == 1 || h.source == 2 ? h.source - 1 : -1, handOf = h.source >= 3 ? h.source - 3 : -1;
+                float const turned = -h.angle * 180 / kPi;  // the game counts the other way around
+                Vec const d {std::cos(h.angle), std::sin(h.angle)};
+                if (h.type == Hazard::Beam) {
+                    // First a thin line, then the laser itself
+                    int const aim = fresh(), laser = fresh(), all = h.spin != 0 ? fresh() : 0;
+                    auto along = [&](float from, float to, float width, Role role, int order, int group) {
+                        Canvas g;
+                        g.stroke({d.x * from, d.y * from}, {d.x * to, d.y * to}, width, role, ZT1, order, 0);
+                        parts(g, h.x, h.y, in(group) + (all ? in(all) : ""));
+                    };
+                    along(0, h.size, 30, Role::Glow, 38, aim), along(0, h.size, 2, Role::Light, 39, aim);
+                    along(0, h.size, 34, Role::Glow, 39, laser), along(0, h.size, 22, Role::Light, 41, laser), along(0, h.size, 10, Role::Shine, 43, laser);
+                    Canvas g;
+                    g.disc({0, 0}, 26, Role::Light, ZT1, 44, 0), g.disc({0, 0}, 15, Role::Shine, ZT1, 45, 0);
+                    parts(g, h.x, h.y, in(laser) + (all ? in(all) : ""));
+                    for (float r = 10; r < h.size; r += 20) deadly(h.x + d.x * r, h.y + d.y * r, turned, in(laser) + (all ? in(all) : ""));
+                    hide(aim), hide(laser);
+                    int const warned = std::max(0, h.from - h.warn);
+                    toggle(when(warned), aim, true), toggle(when(h.from), aim, false), toggle(when(h.from), laser, true), toggle(when(h.to), laser, false);
+                    if (all) fire(when(h.from), 1346, fmt::format(",51,{},71,{},68,{:.2f},10,{:.4f},30,0", all, eyes[std::max(0, eyeOf)], -h.spin * (h.to - h.from) / 240 * 180 / kPi, (h.to - h.from) / 240.f));
+                    if (handOf >= 0) reach(warned, handOf, {h.x - d.x * 2, h.y - d.y * 2}, std::min(70, h.from - warned));
+                    continue;
+                }
+                int const mine = fresh();
+                float const time = (h.to - h.from) / 240.f;
+                if (h.type == Hazard::Fist) {
+                    // His own hand goes away for a moment; this one comes from the side.
+                    int const aim = fresh();
+                    Canvas g, w;
+                    hand(g, handOf ? 1.f : -1.f, 1.5f);
+                    parts(g, h.x, h.y, in(mine) + in(shots));
+                    w.rect(kFightX - 285, h.y - 22, kFightX + 285, h.y + 22, Role::Glow, ZB1, 38, 0);
+                    parts(w, 0, 0, in(aim));
+                    hide(aim), toggle(when(std::max(0, h.from - h.warn)), aim, true), toggle(when(h.from + 30), aim, false);
+                    for (int k = 0; k < 9; ++k) deadly(h.x + (k % 3 - 1) * 14.f, h.y + (k / 3 - 1) * 13.f, 0, in(mine) + in(shots));
+                } else {
+                    Canvas g;
+                    g.stroke({-d.x * 16, -d.y * 16}, {d.x * 10, d.y * 10}, 15, Role::Line, ZB3, 90, 0);
+                    g.stroke({-d.x * 14, -d.y * 14}, {d.x * 8, d.y * 8}, 11, Role::Light, ZB3, 91, 0);
+                    g.put(kBlock, {d.x * 8, d.y * 8}, 0.29f, 0.29f, Role::Light, ZB3, 91, 0).rot = turned + 45;
+                    g.stroke({-d.x * 8, -d.y * 8}, {d.x * 8, d.y * 8}, 4, Role::Shine, ZB3, 93, 0);
+                    parts(g, h.x, h.y, in(mine) + in(shots));
+                    for (float side : {-4.f, 4.f}) deadly(h.x + side, h.y, 0, in(mine) + in(shots));
+                }
+                move(h.from, mine, h.vx * time, h.vy * time, h.to - h.from, 0);
+            }
+            // He has lost: his hands come back, and the next crystal is there.
+            int const end = when(a.length);
+            for (int k = 0; k < 2; ++k) reach(a.length, k, rest[k], 90);
+            toggle(end, shots, false);
+            fire(end, trigger::Alpha, fmt::format(",51,{},10,0.3,35,0", bar[rounds - 1 - i]));
+            fire(end, trigger::Shake, ",75,4,10,0.4,84,0.02");
+            fire(end, trigger::Pulse, fmt::format(",51,{},7,255,8,255,9,255,45,0,46,0.1,47,0.4,48,0", channel(Role::Fill)));
+            if (i + 1 < rounds) toggle(end, crystal[i + 1], true);
+            else {
+                toggle(end, first, false);
+                for (int what : {body, hands[0], hands[1]}) fire(end, trigger::Move, fmt::format(",51,{},28,0,29,-240,10,1.2,30,2,85,2", what)), fire(end, trigger::Alpha, fmt::format(",51,{},10,1,35,0", what));
+                toggle(when(a.length + 240), out, true);
+            }
+        }
+        // The way out
+        Canvas g;
+        g.orb({0, 0}, 110, Role::Glow, ZB1, 38, 0), g.ring({0, 0}, 62, Role::Light, ZB1, 40, 0), g.disc({0, 0}, 40, Role::Light, ZB1, 40, 0), g.disc({0, 0}, 24, Role::Shine, ZB1, 41, 0);
+        parts(g, kFightX, kFightY, in(out));
+        put(3600, kFightX, kFightY, ",11,1", in(out));
+        hide(out);
+        return groups;
+    }
+
+    /// The screens of Rooms: one bright colour each, its name and number, and what takes the player and the camera there
+    template <class Put>
+    static void roomScreens(platformer::Level const& level, uint64_t seed, int movers, int first, std::map<int, int> const& channels, Put&& put) {
+        using namespace platformer;
+        auto in = [](int group) { return fmt::format(".{}", group); };
+        auto parts = [&](Canvas& g, int channel, std::string const& to) {
+            g.splitLarge();
+            for (auto const& o : g.out) put(o.id, o.x, o.y, fmt::format(",21,{},24,{},25,{},121,1,64,1,67,1,128,{:.4f},129,{:.4f}", o.base == Role::Shine ? 1011 : channel, static_cast<int>(o.zLayer), o.zOrder, o.sx, o.sy)
+                + (std::abs(o.rot) > 0.01f ? fmt::format(",6,{:.2f}", o.rot) : ""), fmt::format(".{}{}", kBossGroup, to));
+        };
+        struct Run { float x0, x1, y0, y1; int mover; };
+        auto solid = [](Piece const& p) { return p.id == part::Block || p.id == part::Plank; };
+        for (size_t i = 0; i < level.rooms.size(); ++i) {
+            auto const& r = level.rooms[i];
+            auto const colour = kRoomColours[(seed + i) % kRoomColours.size()];
+            int const channel = channels.at(static_cast<int>(kBossRoles[(seed + i) % kRoomColours.size()]));
+            int const start = movers + static_cast<int>(i) * 2, camera = start + 1;
+            float const x0 = r.midX - kScreenWide * 15.f, x1 = r.midX + kScreenWide * 15.f, y0 = r.midY - kScreenHigh * 15.f, y1 = r.midY + kScreenHigh * 15.f;
+            std::vector<Piece const*> here;
+            for (auto const& p : level.pieces) if (solid(p) && std::abs(p.x - r.midX) < 400) here.push_back(&p);
+            // Blocks beside each other become one, and then those on top of each other
+            std::sort(here.begin(), here.end(), [](auto a, auto b) { return std::tie(a->mover, a->y, a->x) < std::tie(b->mover, b->y, b->x); });
+            std::vector<Run> runs;
+            for (auto p : here) {
+                float const half = hitbox(p->id).h / 2;
+                if (!runs.empty() && runs.back().mover == p->mover && std::abs(runs.back().y0 - p->y + half) < 0.1f && std::abs(runs.back().y1 - p->y - half) < 0.1f && p->x - 15 <= runs.back().x1 + 0.1f) runs.back().x1 = std::max(runs.back().x1, p->x + 15);
+                else runs.push_back({p->x - 15, p->x + 15, p->y - half, p->y + half, p->mover});
+            }
+            std::sort(runs.begin(), runs.end(), [](Run const& a, Run const& b) { return std::tie(a.mover, a.x0, a.x1, a.y0) < std::tie(b.mover, b.x0, b.x1, b.y0); });
+            std::vector<Run> blocks;
+            for (auto const& b : runs) {
+                if (!blocks.empty() && blocks.back().mover == b.mover && std::abs(blocks.back().x0 - b.x0) < 0.1f && std::abs(blocks.back().x1 - b.x1) < 0.1f && std::abs(blocks.back().y1 - b.y0) < 0.1f) blocks.back().y1 = b.y1;
+                else blocks.push_back(b);
+            }
+            std::map<int, Canvas> looks;
+            for (auto const& b : blocks) looks[b.mover].rect(b.x0 - 0.3f, b.y0 - 0.3f, b.x1 + 0.3f, b.y1 + 0.3f, Role::Fill, ZB1, 20, 0);
+            // A white edge where somebody can stand or bump into it
+            for (auto const& b : runs) {
+                auto covered = [&](float x, float y) { return std::any_of(runs.begin(), runs.end(), [&](Run const& o) { return o.mover == b.mover && x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1; }); };
+                for (bool top : {true, false}) {
+                    float const y = top ? b.y1 : b.y0;
+                    if (y < y0 - 1 || y > y1 + 1) continue;
+                    float from = -1e9f;
+                    for (float x = b.x0; x <= b.x1 + 0.1f; x += 7.5f) {
+                        bool const open = x < b.x1 - 0.1f && !covered(x + 3.7f, y + (top ? 1 : -1)) && x > x0 - 1 && x < x1 - 1;
+                        if (open && from < -1e8f) from = x;
+                        if (!open && from > -1e8f) looks[b.mover].rect(from, y - (top ? 2 : 0), x, y + (top ? 0 : 2), Role::Shine, ZB1, 22, 0), from = -1e9f;
+                    }
+                }
+                for (bool right : {true, false}) {
+                    float const x = right ? b.x1 : b.x0;
+                    if (x < x0 - 1 || x > x1 + 1) continue;
+                    float from = -1e9f;
+                    for (float y = b.y0; y <= b.y1 + 0.1f; y += (b.y1 - b.y0) / 2) {
+                        bool const open = y < b.y1 - 0.1f && !covered(x + (right ? 1 : -1), y + 3) && y > y0 - 1 && y < y1 - 1;
+                        if (open && from < -1e8f) from = y;
+                        if (!open && from > -1e8f) looks[b.mover].rect(x - (right ? 2 : 0), from, x + (right ? 0 : 2), y, Role::Shine, ZB1, 22, 0), from = -1e9f;
+                    }
+                }
+            }
+            for (auto& [mover, look] : looks) parts(look, channel, mover >= 0 ? in(first + mover * 3) : "");
+            // The same colour all around it, also on a wide screen
+            Canvas around;
+            around.rect(x0 - 240, y0 - 120, x0 - 29, y1 + 120, Role::Fill, ZB1, 20, 0), around.rect(x1 + 29, y0 - 120, x1 + 240, y1 + 120, Role::Fill, ZB1, 20, 0);
+            around.rect(x0 - 30, y0 - 120, x1 + 30, y0 - 29, Role::Fill, ZB1, 20, 0), around.rect(x0 - 30, y1 + 29, x1 + 30, y1 + 120, Role::Fill, ZB1, 20, 0);
+            parts(around, channel, "");
+            auto write = [&](std::string const& words, float x) {
+                put(914, x, y1 + 19, fmt::format(",31,{},21,1011,24,{},25,30,128,0.6,129,0.6,121,1", utils::base64::encode(words, utils::base64::Base64Variant::UrlWithPad), static_cast<int>(ZT1)), "");
+            };
+            write(r.name, x0 + 4.2f * std::strlen(r.name) * 1.25f), write(std::to_string(i + 1), x1 - 14);
+
+            // Coming in
+            put(1764, r.x, r.y, ",135,1", in(first + start));
+            put(1764, r.midX, r.midY, ",135,1", in(first + camera));
+            put(1914, r.x, r.y, fmt::format(",71,{},10,0,101,0,11,1,87,1", first + camera), "");
+            put(899, r.x, r.y, fmt::format(",7,{},8,{},9,{},10,0,35,1,23,1000,11,1,87,1", colour.r / 5, colour.g / 5, colour.b / 5), "");
+            if (!i) put(3022, 0, 15, fmt::format(",51,{},11,1,87,1", first + start), "");
+            // And out
+            if (i + 1 < level.rooms.size()) {
+                Canvas g;
+                g.orb({r.toX + 30, r.toY + 30}, 60, Role::Fill, ZB1, 18, 0).sy *= 2.2f;
+                g.disc({r.toX + 30, r.toY + 30}, 24, Role::Shine, ZB1, 19, 0).sy *= 3;
+                parts(g, channel, "");
+                put(2902, r.toX + 30, r.toY + 30, fmt::format(",51,{}", first + start + 2), "");
+            } else {
+                Canvas g;
+                g.orb({r.toX + 30, r.toY + 12}, 90, Role::Fill, ZB1, 38, 0), g.ring({r.toX + 30, r.toY + 12}, 50, Role::Shine, ZB1, 40, 0), g.disc({r.toX + 30, r.toY + 12}, 26, Role::Shine, ZB1, 41, 0);
+                parts(g, channel, "");
+            }
+        }
+    }
+
     Result<size_t> editor::placePlatformer(LevelEditorLayer* layer, platformer::Config const& config, platformer::Level const& level, int bossStyle, uint32_t bossSeed) {
         if (isPlaytesting(layer)) return Err("Stop the playtest first.");
         if (!level.verified) return Err("No playable level came out of this. Please try again.");
         if (auto removed = removeBuilt(layer); removed.isErr()) return Err(removed.unwrapErr());  // also makes the backup
 
         // Three groups for everything that moves: what it moves, and two that start each other
-        bool const boss = config.kind == platformer::Kind::Boss && level.rooms.size() > 1;
+        bool const boss = config.kind == platformer::Kind::Boss && level.rooms.size() > 1, ship = config.kind == platformer::Kind::ShipBoss;
         int const movers = static_cast<int>(level.movers.size()), rounds = boss ? static_cast<int>(level.rooms.size()) - 1 : 0;
         BossPlan plan;
-        plan.groups = movers * 3 + (boss ? 1 + rounds * 2 : 0);
+        bool const screens = config.kind == platformer::Kind::Rooms;
+        plan.groups = movers * 3 + (boss ? 1 + rounds * 2 : 0) + (screens ? static_cast<int>(level.rooms.size()) * 2 : 0);
+        if (ship) plan.groups = shipFight(level, bossStyle, bossSeed, 1, {}, [](auto&&...) {}) + 1;
         std::optional<BossSlots> slots = BossSlots::find(layer, plan);
         if (!slots) return Err("There are not enough free groups and colors for this level.");
         int const first = slots->firstGroup, body = first + movers * 3, hearts = body + 1, buttons = hearts + rounds;
 
         std::string data;
         size_t count = 0;
+        // The camera cannot look past the start of a level, so the fight with a ship is further on.
+        float const away = ship ? platformer::kFightAway : 0;
         auto put = [&](int id, float x, float y, std::string const& extra = "", std::string const& groups = "") {
+            if (x > -100) x += away;  // what starts with the level stays in front of it
             data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{}{}{};", id, x, y, kBuiltGroup, kBuiltGroup + 1, groups, extra);
             ++count;
         };
-        for (auto const& p : level.pieces) put(p.id, p.x, p.y, (p.flipY ? ",5,1" : std::string()) + (p.rot != 0 ? fmt::format(",6,{:.0f}", p.rot) : ""), p.mover >= 0 ? fmt::format(".{}", first + p.mover * 3) : "");
+        for (auto const& p : level.pieces) put(p.id, p.x, p.y, (p.flipY ? ",5,1" : std::string()) + (p.rot != 0 ? fmt::format(",6,{:.0f}", p.rot) : "") + (p.hidden || (screens && (p.id == part::Block || p.id == part::Plank)) ? ",135,1" : ""),
+            p.mover >= 0 ? fmt::format(".{}", first + p.mover * 3) : p.set == platformer::kBody ? fmt::format(".{}", first) : "");
         // There and back again, for ever. Everything starts with the level, so it goes the way it did in the test.
         for (int i = 0; i < movers; ++i) {
             auto const& m = level.movers[i];
@@ -621,9 +889,29 @@ namespace {
             move(0, 1, there), spawn(30, back, time, there);
             move(60, -1, back), spawn(90, there, time, back);
         }
-        for (size_t i = 1; i < level.rooms.size(); ++i) if (level.rooms[i].checkpoint) put(2063, level.rooms[i].x, level.rooms[i].y, ",11,1");
-        put(3600, level.endX, level.endY + 15, ",11,1");
+        if (!ship) for (size_t i = 1; i < level.rooms.size(); ++i) if (level.rooms[i].checkpoint) put(2063, level.rooms[i].x, level.rooms[i].y, ",11,1");
+        if (!ship) put(3600, level.endX, level.endY + 15, ",11,1");
+        else {
+            for (auto role : kBossRoles) {
+                auto const look = bossLook(bossStyle, bossSeed, role);
+                int const id = slots->channels.at(static_cast<int>(role));
+                BossSlots::s_mine.insert(id);
+                setChannel(layer, id, toCC(look.color), look.opacity, look.blending);
+            }
+            shipFight(level, bossStyle, bossSeed, first, slots->channels, put);
+            put(1764, 0, 15, ",135,1", fmt::format(".{}", first + plan.groups - 1));
+            data += fmt::format("1,3022,2,0,3,15,57,{}.{},51,{},11,1,87,1;", kBuiltGroup, kBuiltGroup + 1, first + plan.groups - 1), ++count;
+            for (float y = 15; y < 300; y += 30) put(part::Block, -60, y);
+        }
 
+        if (screens) {
+            for (size_t i = 0; i < kRoomColours.size(); ++i) {
+                int const id = slots->channels.at(static_cast<int>(kBossRoles[i]));
+                BossSlots::s_mine.insert(id);
+                setChannel(layer, id, kRoomColours[i], 1, false);
+            }
+            roomScreens(level, config.seed, movers * 3, first, slots->channels, put);
+        }
         if (boss) {
             for (auto role : kBossRoles) {
                 auto const look = bossLook(bossStyle, bossSeed, role);
@@ -672,7 +960,7 @@ namespace {
         pushUndo(layer, created, UndoCommand::Paste);
         auto settings = layer->m_levelSettings;
         settings->m_platformerMode = true;
-        settings->m_startMode = 0;
+        settings->m_startMode = ship ? 1 : 0;
         settings->m_startSpeed = Speed::Normal;
         settings->m_startMini = settings->m_startDual = settings->m_isFlipped = settings->m_mirrorMode = settings->m_twoPlayerMode = false;
         settings->m_fixGravityBug = settings->m_fixRobotJump = settings->m_fixRadiusCollision = settings->m_enable22Changes = settings->m_decreaseBoostSlide = settings->m_enableImpulseFix = false;
@@ -799,6 +1087,7 @@ namespace {
             return false;
         }
         m_queue = std::move(generated.objects);
+        m_follows = std::move(generated.follows);
         m_result.dropped = generated.dropped;
 
         // From here on the level changes.
@@ -836,8 +1125,10 @@ namespace {
         size_t first = o.style < 0 ? 0 : kRoleCount * (1 + (std::find(m_styles.begin(), m_styles.end(), o.style) - m_styles.begin()));
         auto channel = [&](Role role) { return role == Role::Sky ? 1000 : m_channels.at(first + static_cast<size_t>(role)); };
         float rot = std::fmod(o.rot, 360.f);
-        auto s = fmt::format("1,{},2,{:.2f},3,{:.2f},21,{},24,{},25,{},57,{}.{},121,1",
-            o.id, o.x, o.y, channel(o.base), static_cast<int>(o.zLayer), o.zOrder, m_group, m_group + 1);
+        std::string along;
+        if (o.follow >= 0) for (int g : m_follows[o.follow]) along += fmt::format(".{}", g);
+        auto s = fmt::format("1,{},2,{:.2f},3,{:.2f},21,{},24,{},25,{},57,{}.{}{},121,1",
+            o.id, o.x, o.y, channel(o.base), static_cast<int>(o.zLayer), o.zOrder, m_group, m_group + 1, along);
         if (o.detail != Role::None) s += fmt::format(",22,{}", channel(o.detail));
         if (std::abs(rot) > 0.01f) s += fmt::format(",6,{:.2f}", rot);
         if (o.flipX) s += ",4,1";

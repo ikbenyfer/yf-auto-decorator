@@ -53,6 +53,7 @@ namespace {
                 sync << index << " level " << result.steps.size() / 240.f << " music " << engine->getMusicTimeMS(0) / 1000.f << " " << std::string(engine->getActiveMusic(0)) << std::endl;
             }
             if (s.x > runs[index].until) return this->end();
+            if (static int const often = std::getenv("YFAD_SHOTSTEPS") ? std::atoi(std::getenv("YFAD_SHOTSTEPS")) : 0; often && result.steps.size() % often == 0) later(schedule_selector(Bot::takeShot), 0.f);
             if (runs[index].shots && s.x > nextShot) nextShot += std::getenv("YFAD_SHOT") ? std::atof(std::getenv("YFAD_SHOT")) : 1500, later(schedule_selector(Bot::takeShot), 0.f);
             bool want = runs[index].input(s);
             if (want != down) { down = want; layer->handleButton(want, 1, true); }
@@ -90,6 +91,7 @@ class $modify(PlayLayer) {
         auto bot = Bot::get();
         // The game calls this once at the start for its own anti-cheat spike.
         bool fake = object && object == m_anticheatSpike;
+        if (bot->active && !fake && !bot->ended && bot->runs[bot->index].lives > 1) log::info("death at step {} {} {} by {}", bot->result.steps.size(), m_player1->getPositionX(), m_player1->getPositionY(), object ? object->m_objectID : 0);
         if (bot->active && !fake && !bot->ended && ++bot->deaths >= bot->runs[bot->index].lives) { bot->result.died = true; bot->result.killer = object ? object->m_objectID : 0; bot->end(); }
         PlayLayer::destroyPlayer(player, object);
     }

@@ -25,6 +25,7 @@ void botPlay(std::vector<BotRun> runs, std::function<void(size_t, BotResult cons
 void devPhysics();
 void devPlatformerPhysics();
 void devPlatformerPlay();
+void devSongs();
 void devSwitches();
 void devElements();
 void devOrbs();

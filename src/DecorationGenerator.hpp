@@ -6,6 +6,7 @@
 namespace yfad {
     struct GenerationResult {
         std::vector<Placement> objects;
+        std::vector<std::vector<int>> follows;  // groups for what is on something that moves
         size_t dropped = 0;  // removed because of the object limit
     };
 

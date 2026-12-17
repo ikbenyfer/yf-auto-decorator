@@ -74,6 +74,7 @@ namespace yfad {
         LevelEditorLayer* m_layer = nullptr;
         GenerationConfig m_config;
         std::vector<Placement> m_queue;
+        std::vector<std::vector<int>> m_follows;  // groups of what moves along
         size_t m_next = 0;
         geode::Ref<cocos2d::CCArray> m_created;
         std::vector<int> m_channels;      // for every role, first of the menu and then of m_styles

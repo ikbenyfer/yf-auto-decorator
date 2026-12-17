@@ -33,7 +33,12 @@ Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes 
 - **NCS** en **Saved** naast Song ID: kies een nummer uit de NCS-lijst of uit je opgeslagen nummers.
 - **Main Game Song**: heb je een nummer vervangen met de mod **Jukebox** (een NONG), dan volgt het level dat nummer. Die nummers zijn blauw.
 - **Betere beat sync**: klikken vallen op geluiden die je echt hoort, ook bij shuffle en bij nummers waarvan het tempo een beetje schuift. De snelheid van elk deel volgt het tempo en de drukte van het nummer.
-- **Platformer** (tab in Build Level): levels in platformermodus, elke keer een ander en met dezelfde seed steeds hetzelfde. Kies uit **Rooms** (kamers met een deur), **Obby**, **Only Up** en **Boss Fight**, met alle 10 moeilijkheden, checkpoints en bewegende platforms. Elke seed heeft een eigen thema: een berg, een grot, een vulkaan, de ruimte en nog 12 andere. Elke kamer wordt eerst uitgespeeld in een simulatie van het spel; wat daar niet te halen is, krijg je niet.
+- **Platformer** (tab in Build Level): levels in platformermodus, elke keer een ander en met dezelfde seed steeds hetzelfde, met alle 10 moeilijkheden. Elke kamer wordt eerst uitgespeeld in een simulatie van het spel; wat daar niet te halen is, krijg je niet.
+  - **Rooms**: kleine kamers van één scherm met een portaal naar de volgende. Elke kamer heeft één idee, een eigen kleur, een naam en een nummer (geïnspireerd op How to Platformer van TheArmyAnts).
+  - **Obby** en **Only Up**: met orbs en pads, en je kiest zelf hoeveel checkpoints er komen (0 mag ook).
+  - **Boss Fight**: kom langs de aanvallen en raak de knop aan het eind van elke ronde.
+  - **Ship Boss**: vlieg met een ship om de baas heen en ontwijk lasers uit zijn ogen en handen, vuisten en kristallen (geïnspireerd op Kristal van akreik).
+  - 16 thema's, bewegende platforms en spikes die mee versierd worden, en automatische muziek uit het spel of van Newgrounds.
 - **Boss fight** in Extras: het level eindigt met een baas, of het hele level is een gevecht. Elk van de 19 thema's heeft een eigen baas, die op de beat lasers uit zijn ogen schiet en blokken gooit. Met **New boss** krijg je elke keer een nieuwe baas; met een seed steeds dezelfde.
 - **Daily Challenge** in het menu van de mod: elke dag (UTC) krijgt iedereen met dezelfde versie van de mod hetzelfde nieuwe level, met een andere moeilijkheid en een ander thema.
 - **Use triggers** in Build Level: effecten op de beat, zoals pulsen, zoom, kantelen, schudden, glitch en bewegende blokken. Met **Trigger Effects** kies je welke. Ze veranderen alleen hoe het level eruitziet.

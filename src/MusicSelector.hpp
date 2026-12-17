@@ -30,6 +30,10 @@ namespace yfad::music {
     /// Sets the song of the level and returns its title.
     std::string apply(GJGameLevel* level, int style, float energy, float atLeast = 0);
 
+    /// For a platformer level: one of the game or of Newgrounds, always the same for a seed. The game downloads it when
+    /// it is not there yet; a song that cannot be had becomes one of the game. Empty when the user picked a song.
+    std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed);
+
     /// Seconds the song of a level lasts, or 0 when that is not known (not downloaded).
     float lengthOf(GJGameLevel* level);
     /// The main levels, from Stereo Madness to Dash

@@ -13,11 +13,28 @@ namespace yfad::platformer {
 
         constexpr bool isSpike(int id) { return id == part::Spike || id == part::Pit || id == part::SmallSpike || id == part::MiniSpike; }
         constexpr bool isSolid(int id) { return id == part::Block || id == part::Plank; }
+        /// What an orb or a pad gives, as a part of the speed of a jump
+        constexpr double strength(int id) {
+            switch (id) {
+                case part::OrbYellow: return 1;
+                case part::OrbPink: return 0.72;
+                case part::OrbRed: return 1.38;
+                case part::PadYellow: return 16 / kJump;
+                case part::PadPink: return 10.4 / kJump;
+                case part::PadRed: return 20 / kJump;
+            }
+            return 0;
+        }
+        constexpr bool isOrb(int id) { return id == part::OrbYellow || id == part::OrbPink || id == part::OrbRed; }
         int columnOf(double x) { return static_cast<int>(std::floor(x / kCell)); }
     }
 
-    Walker::Walker(std::vector<Piece> const& pieces, std::vector<Mover> const& movers) : m_movers(movers) {
+    Walker::Walker(std::vector<Piece> const& pieces, std::vector<Mover> const& movers, bool ship) : m_movers(movers), m_ship(ship) {
         float low = 1e9f, high = -1e9f;
+        for (auto const& p : pieces) if (strength(p.id) > 0 && !p.look) {
+            auto const size = hitbox(p.id);
+            m_bouncers.push_back({p.x, p.y, size.w / 2, size.h / 2, -1, false, false, p.id});
+        }
         for (auto const& p : pieces) {
             if (p.look || (!isSolid(p.id) && !isSpike(p.id))) continue;
             float const away = p.mover >= 0 ? movers[p.mover].dx : 0;
@@ -35,6 +52,12 @@ namespace yfad::platformer {
         }
     }
 
+    double Walker::bounce(State const& s, bool orbs, Margin const& margin) const {
+        double const less = margin.side * 0.5;
+        for (auto const& o : m_bouncers) if (isOrb(o.id) == orbs && std::abs(s.x - o.x) < o.hw + kHalf - less && std::abs(s.y - o.y) < o.hh + kHalf - (orbs ? less : 0)) return strength(o.id);
+        return 0;
+    }
+
     double Walker::phase(Mover const& m, int time) {
         int const t = ((time % (2 * m.half)) + 2 * m.half) % (2 * m.half);
         double const f = static_cast<double>(t < m.half ? t : t - m.half) / m.half;
@@ -44,8 +67,10 @@ namespace yfad::platformer {
 
     void Walker::step(State& s, int way, bool down, Margin const& margin) const {
         if (s.dead) return;
+        if (m_ship) return this->fly(s, way, down, margin);
         bool const pressed = down && !s.down;
         s.down = down;
+        s.wants = down && (pressed || s.wants);
         ++s.time;
 
         // To the side
@@ -69,7 +94,9 @@ namespace yfad::platformer {
         double const bottom = s.y - kHalf, head = s.y + kHalf;
         bool const before = s.ground;
         if (margin.side > 0 && down && s.ground && s.edge) return void(s.dead = true);  // too late
-        if (down && s.ground) s.vy = (pressed ? kJump - kPull : kJump) * margin.jump;
+        double const orb = s.wants && !s.ground ? this->bounce(s, true, margin) : 0;
+        if (down && s.ground) s.vy = (pressed ? kJump - kPull : kJump) * margin.jump, s.wants = false;
+        else if (orb > 0) s.vy = (kJump * orb - kPull) * margin.jump, s.wants = false;
         else s.vy = std::max(s.vy - kPull, -15.0);
         bool const standing = s.ground && !down;
         s.ground = s.edge = false;
@@ -128,8 +155,64 @@ namespace yfad::platformer {
             }
             if (px > 0.35 && py > 0.35) s.x = ox + (dx < 0 ? -wide : wide), s.vx = 0;
         }
+        double const pad = m_bouncers.empty() ? 0 : this->bounce(s, false, margin);
+        if (pad > 0 && !s.pad) s.vy = kJump * pad * margin.jump, s.ground = false, s.rides = -1;
+        s.pad = pad > 0;
+        if (s.wants && !s.ground) if (double const late = this->bounce(s, true, margin); late > 0) s.vy = kJump * late * margin.jump, s.wants = false;
         s.edge = strict && s.ground && !firm;
         if (s.edge && !before) s.dead = true;  // landed on the very edge
+    }
+
+    void Walker::fly(State& s, int way, bool down, Margin const& margin) const {
+        constexpr double most = kMax * 0.9, top = 300;
+        s.down = down;
+        ++s.time;
+        if (down) s.slides = false;
+        if (way) {
+            s.slow = 0;
+            if (s.vx * way < 0) s.vx += way * kTurn * 0.9;
+            else if (std::abs(s.vx) < most) s.vx += way * kGain * 0.9;
+            if (std::abs(s.vx) > most) s.vx *= kOver;
+        } else {
+            s.vx *= std::max(0.775, 0.955 - 0.225 * s.slow);
+            s.slow += s.slides ? 0.045 : 0.0045;
+            if (std::abs(s.vx) < 0.01) s.vx = 0;
+        }
+        if (down) s.vy += s.vy > 1.9155 ? 0.086 : 0.108;
+        else s.vy -= s.vy > 1.9155 ? 0.083 : 0.055;
+        s.vy = std::clamp(s.vy, -6.4, 8.0);
+        s.ground = false;
+        double const bottom = s.y - kHalf, head = s.y + kHalf;
+        s.x += s.vx * kMove / 0.9, s.y += s.vy * kMove;
+        if (s.x < -30) s.x = -30, s.vx = 0;
+        if (s.y <= kHalf) s.y = kHalf, s.vy = 0, s.ground = s.slides = true;
+        if (s.y >= top - kHalf) s.y = top - kHalf, s.vy = 0, s.slides = true;
+
+        int const middle = columnOf(s.x) - m_first;
+        for (int c = std::max(0, middle - 1); c <= middle + 1 && c < static_cast<int>(m_columns.size()); ++c) for (auto const& o : m_columns[c]) {
+            double ox = o.x, oy = o.y;
+            if (o.mover >= 0) {
+                auto const& m = m_movers[o.mover];
+                double const at = phase(m, s.time);
+                ox += m.dx * at, oy += m.dy * at;
+            }
+            double const dx = s.x - ox, dy = s.y - oy, px = o.hw + kHalf - std::abs(dx), py = o.hh + kHalf - std::abs(dy);
+            if (!o.solid) {
+                double const more = std::max(0.3, margin.side);
+                if (px > -more && py > -more) return void(s.dead = true);
+                continue;
+            }
+            if (px <= 0 || py <= 0) continue;
+            if (px > kEdge && s.vy <= 0 && bottom >= oy + o.hh - 10) s.y = oy + o.hh + kHalf, s.vy = 0, s.ground = s.slides = true;
+            else if (px > kEdge && s.vy > 0 && head <= oy - o.hh + 10) s.y = oy - o.hh - kHalf, s.vy = 0, s.slides = true;
+            else s.x = ox + (dx < 0 ? -1 : 1) * (o.hw + kHalf), s.vx = 0;
+        }
+    }
+
+    std::vector<Piece> Level::during(Room const& room) const {
+        std::vector<Piece> out;
+        for (auto const& p : pieces) if (p.set == kAlways || p.set == room.set || (p.set == kBody && room.set >= 0)) out.push_back(p);
+        return out;
     }
 
     int settle(Walker::State const& s, double x) {
@@ -201,7 +284,7 @@ namespace yfad::platformer {
                 int const at = open.top().second;
                 open.pop();
                 bool const ground = nodes[at].s.ground;
-                for (int jump = 0; jump <= (ground ? 1 : 0) && end < 0; ++jump) for (int way = -1; way <= 1 && end < 0; ++way) {
+                for (int jump = 0; jump <= (ground || walker.orb(nodes[at].s, margin) ? 1 : 0) && end < 0; ++jump) for (int way = -1; way <= 1 && end < 0; ++way) {
                     Node n {nodes[at].s, at, nodes[at].steps + grain, static_cast<int8_t>(way), jump == 1};
                     bool done = false;
                     for (int i = 0; i < grain && !n.s.dead; ++i) {
@@ -315,6 +398,7 @@ namespace yfad::platformer {
                 switch (m_config.kind) {
                     case Kind::Tower: this->tower(); break;
                     case Kind::OnlyUp: this->onlyUp(); break;
+                    case Kind::Rooms: this->rooms(); break;
                     default: this->obby();
                 }
                 return std::move(m_level);
@@ -338,6 +422,9 @@ namespace yfad::platformer {
             static void spike(Draft& d, float c, float top, bool hangs = false, int mover = -1, int id = part::Spike) {
                 d.pieces.push_back({id, cell(c), hangs ? top - 15 : top + 15, hangs, 0, mover});
             }
+            /// An orb or a pad; y is its middle, or what a pad lies on
+            static void orb(Draft& d, float c, float y, int id) { d.pieces.push_back({id, cell(c), y}); }
+            static void pad(Draft& d, float c, float top, int id) { d.pieces.push_back({id, cell(c), top + hitbox(id).h / 2}); }
             static int mover(Draft& d, float dx, float dy, int half) {
                 d.movers.push_back({dx, dy, half});
                 return static_cast<int>(d.movers.size()) - 1;
@@ -458,8 +545,8 @@ namespace yfad::platformer {
                     auto const s = play(walker, d.room, off, {1.0, 1});
                     if (s.dead || !s.ground || std::abs(s.y - d.room.toY) > 1 || std::abs(s.x - d.room.toX) > 26) return {};
                 }
-                // The rooms before it have to work with it there.
-                for (size_t k = m_level.rooms.size() - std::min<size_t>(m_level.rooms.size(), 5); k < m_level.rooms.size(); ++k) {
+                // The rooms before it have to work with it there. Screens are too far from each other for that.
+                if (!d.room.warp) for (size_t k = m_level.rooms.size() - std::min<size_t>(m_level.rooms.size(), 5); k < m_level.rooms.size(); ++k) {
                     auto const& before = m_level.rooms[k];
                     auto all = this->near({std::min(before.x, before.toX) - 300, before.y - 100, std::max(before.x, before.toX) + 300, before.toY + 200});
                     all.insert(all.end(), d.pieces.begin(), d.pieces.end());
@@ -472,6 +559,7 @@ namespace yfad::platformer {
             }
 
             void obby();
+            void rooms();
             void tower();
             void onlyUp();
             void finish();
@@ -479,9 +567,9 @@ namespace yfad::platformer {
 
         thread_local Rng* Maker::t_rng = nullptr;
 
-        // Nine kinds of rooms beside each other over a pit of spikes
+        // Kinds of obstacles beside each other over a pit of spikes
         void Maker::obby() {
-            bool const boss = m_config.kind == Kind::Boss, walled = boss || m_config.kind == Kind::Rooms;
+            bool const boss = m_config.kind == Kind::Boss, walled = boss;
             constexpr float roof = 525;
             int column = -1;   // where the place to rest starts
             float top = 0;
@@ -527,7 +615,8 @@ namespace yfad::platformer {
                 for (int tries = 0; tries < 12 && !made && !m_config.stopped(); ++tries) {
                     int kind = 0;
                     float best = 1e9f;
-                    for (int k = boss ? 9 : 0; k < (boss ? 14 : 9); ++k) {
+                    for (int k = boss ? 9 : 0; k < (boss ? 14 : 16); ++k) {
+                        if (!boss && k >= 9 && k < 14) continue;
                         if (k == last || (!m_config.moving && (k == 3 || k == 4 || k == 7 || k == 8)) || (m_hard < 2 && (k == 5 || k == 8))) continue;
                         if (float const score = m_used[k] + rng().unit() * 1.5f + tries * rng().unit(); score < best) best = score, kind = k;
                     }
@@ -673,6 +762,36 @@ namespace yfad::platformer {
                                 c = static_cast<float>(start + length);
                                 break;
                             }
+                            case 14: {  // from orb to orb
+                                d.room.name = "orbs";
+                                int const many = 1 + rng().below(1 + m_hard / 3);
+                                for (int i = 0; i < many; ++i) {
+                                    int const id = chance(0.6f) ? part::OrbYellow : chance(0.5f) ? part::OrbPink : part::OrbRed;
+                                    c += roll(2.5f, 3.8f), t = std::clamp(t + 15 * rng().below(4) - 15, low, high);
+                                    orb(d, c, t + 60, id);
+                                }
+                                c += 2.5f + rng().unit();
+                                t = height(t, 30);
+                                floor(d, c, 2, t);
+                                if (chance(m_tune.spikes)) orb(d, c + 4, t + 60, part::OrbYellow), c += 4;
+                                c += 2;
+                                break;
+                            }
+                            case 15: {  // too high or too far without a pad
+                                d.room.name = "pads";
+                                for (int i = 0; i < std::max(1, parts / 2); ++i) {
+                                    int const id = chance(0.6f) ? part::PadYellow : chance(0.4f) ? part::PadPink : part::PadRed;
+                                    c += std::min(3.f, gap()), t = height(t, 30);
+                                    floor(d, c, 2, t);
+                                    pad(d, c + 1, t, id);
+                                    c += 2 + roll(1.5f, id == part::PadRed ? 6.f : 4.f);
+                                    if (id != part::PadPink && chance(m_tune.spikes)) for (float y = t + 60; y > 60; y -= kCell) floor(d, c - 1.5f, 1, y);
+                                    t = std::clamp(t + (id == part::PadPink ? 30.f : id == part::PadYellow ? 75.f : 105.f), low, high + 30);
+                                    floor(d, c, 2, t);
+                                    c += 2;
+                                }
+                                break;
+                            }
                             default: {  // spikes that come up between the platforms
                                 d.room.name = "geysers";
                                 for (int i = 0; i < std::max(1, parts - 1); ++i) {
@@ -702,6 +821,243 @@ namespace yfad::platformer {
                 bool const full = std::any_of(m_level.pieces.begin(), m_level.pieces.end(), [&](Piece const& p) { return p.y < 16 && std::abs(p.x - cell(static_cast<float>(c))) < 25; });
                 if (!full) m_level.pieces.push_back({part::Spike, cell(static_cast<float>(c)), 15});
             }
+        }
+
+        // Small rooms of one screen, with a portal to the next. Every one is about one thing.
+        void Maker::rooms() {
+            constexpr int wide = kScreenWide, high = kScreenHigh, from = 3, to = 14;
+            constexpr std::array names {"gaps", "spiky ascent", "spikes", "pillars", "moving platform", "lift", "patrol", "low roof", "orbs", "pads", "geysers", "drop", "ladder", "bounce", "crushers", "timing"};
+            constexpr auto moves = [](int k) { return k == 4 || k == 5 || k == 6 || k == 10 || k >= 14; };
+            float const step = m_tune.jump >= 0.95 ? 45 : 30, base = 600, roof = base + high * kCell;
+            auto gap = [&] { return std::round(roll(std::max(1.5f, m_tune.gap * 0.6f), m_tune.gap) * 2) / 2; };
+            int last = -1;
+            for (int n = 0; n < m_config.rooms && !m_config.stopped(); ++n) {
+                float const x0 = 20.f + n * 40;  // its first column
+                bool made = false;
+                std::array<float, names.size()> failed {};
+                for (int tries = 0; tries < 20 && !made && !m_config.stopped(); ++tries) {
+                    int kind = 0;
+                    float best = 1e9f;
+                    for (int k = 0; k < static_cast<int>(names.size()); ++k) {
+                        if (k == last || (!m_config.moving && moves(k)) || (m_hard < 2 && (k == 7 || k == 10 || k == 14))) continue;
+                        if (float const score = m_used[k] + failed[k] + rng().unit() * 1.5f; score < best) best = score, kind = k;
+                    }
+                    made = this->add([&](Draft& d) {
+                        auto snap = [](float v) { return 15 * std::round(v / 15); };
+                        auto change = [&](float t, float up) { return std::clamp(t + 15.f * static_cast<int>(roll(-4, up / 15 + 0.99f)), 45.f, 150.f); };
+                        // Heights count from the floor of the room, columns from its left wall.
+                        auto ground = [&](float c, int w, float t, int m = -1, bool thin = false) { floor(d, x0 + c, w, base + t, m, thin); };
+                        auto solid = [&](float c, int w, float t) { for (float y = t; y > 1; y -= kCell) ground(c, w, y); };
+                        auto thorn = [&](float c, float t, bool hangs = false, int m = -1) { spike(d, x0 + c, base + t, hangs, m); };
+                        float in = 45, out = 45;  // how high it starts and ends
+                        float c = from, t = in;
+                        d.room.name = names[kind];
+                        switch (kind) {
+                            case 0: {
+                                in = t = snap(roll(45, 105));
+                                for (int i = 0; i < 6 && to - c > m_tune.gap; ++i) {
+                                    int const w = 1 + rng().below(m_tune.width);
+                                    c += gap(), t = change(t, step);
+                                    if (c + w > to - 1) return false;
+                                    ground(c, w, t, -1, chance(0.4f));
+                                    if (w > 2 && chance(m_tune.spikes)) thorn(c + 1, t);
+                                    c += w;
+                                }
+                                out = change(t, step);
+                                break;
+                            }
+                            case 1: {
+                                in = t = 30;
+                                while (c < to - 1) {
+                                    int const w = std::min(to - static_cast<int>(c), 2 + rng().below(2));
+                                    t = std::min(t + step, 165.f);
+                                    solid(c, w, t);
+                                    if (w > 1 && chance(0.35f + m_tune.spikes * 0.7f)) thorn(c + w - 1, t);
+                                    c += w;
+                                }
+                                out = std::min(t + (t < 150 ? 30 : 0), 165.f);
+                                break;
+                            }
+                            case 2: {
+                                in = out = t = snap(roll(30, 75));
+                                solid(from, to - from, t);
+                                for (c += 1; c < to - 1;) {
+                                    int const many = std::min(to - 1 - static_cast<int>(c), 1 + rng().below(std::min(3, 1 + m_hard / 2)));
+                                    for (int k = 0; k < many; ++k) thorn(c + k, t);
+                                    c += many + (m_hard < 6 ? 3 : 2) + rng().below(2);
+                                }
+                                break;
+                            }
+                            case 3: {
+                                in = t = snap(roll(45, 90));
+                                while (to - c > std::min(3.5f, m_tune.gap)) {
+                                    c += std::min(3.5f, gap()), t = change(t, step);
+                                    if (c > to - 2) return false;
+                                    solid(c, 1, t);
+                                    c += 1;
+                                }
+                                out = change(t, step);
+                                break;
+                            }
+                            case 4: {
+                                in = out = snap(roll(60, 105));
+                                int const w = m_hard < 4 ? 3 : 2;
+                                float const far = (to - from - w - 3 + (m_hard > 5 ? -1 : 0)) * kCell;
+                                int const m = mover(d, far, 0, m_tune.half);
+                                ground(c + 1.5f, w, in, m, true);
+                                int const many = m_hard < 2 ? 0 : 1 + rng().below(1 + m_hard / 4);
+                                for (int i = 0; i < many; ++i) thorn(from + 4.f + i * 3 + rng().below(2), in + 120, true), ground(from + 4.f + i * 3, 2, in + 150);
+                                if (m_hard > 3 && chance(0.5f)) solid(from + 5.f, 1, in - 45);
+                                break;
+                            }
+                            case 5: {
+                                in = 45, out = 165;
+                                int const w = m_hard < 5 ? 3 : 2;
+                                float const at = from + 1.5f + rng().below(4);
+                                if (at > from + 2) ground(from + 1.f, 1, 45);
+                                ground(at, w, 30, mover(d, 0, 120, m_tune.half), true);
+                                float const then = at + w + 1.5f;
+                                if (then < to - 3) {
+                                    int const all = std::min(3, to - 2 - static_cast<int>(std::ceil(then)));
+                                    solid(then, all, 135);
+                                    if (all > 1 && chance(m_tune.spikes)) thorn(then + all - 1, 135);
+                                }
+                                break;
+                            }
+                            case 6: {
+                                in = out = t = snap(roll(30, 75));
+                                solid(from, to - from, t);
+                                int const many = m_hard < 3 ? 1 : 2;
+                                float const part = static_cast<float>(to - from - 1) / many;
+                                for (int i = 0; i < many; ++i) {
+                                    int const m = mover(d, (part - 2) * kCell, 0, many == 1 ? m_tune.half : m_tune.half / (1 + rng().below(2)));
+                                    thorn(from + 1 + i * part, t, false, m);
+                                    if (m_hard > 6) thorn(from + 2 + i * part, t, false, m);
+                                }
+                                break;
+                            }
+                            case 7: {
+                                in = out = t = snap(roll(30, 75));
+                                solid(from, to - from, t);
+                                for (int i = 1; i < to - from - 1; ++i) for (float y = t + 150; y < high * kCell + 1; y += kCell) ground(from + static_cast<float>(i), 1, y);
+                                for (int i = 2; i < to - from - 1; i += 3 + rng().below(2)) {
+                                    if (chance(0.6f)) thorn(from + static_cast<float>(i), t);
+                                    else thorn(from + static_cast<float>(i), t + 120, true);
+                                }
+                                break;
+                            }
+                            case 8: {
+                                in = t = snap(roll(45, 90));
+                                int const many = 1 + rng().below(m_hard < 3 ? 2 : 3);
+                                for (int i = 0; i < many; ++i) {
+                                    c += roll(2, 3.5f), t = std::clamp(t + 15.f * rng().below(4) - 15, 30.f, 120.f);
+                                    if (c > to - 2) return false;
+                                    orb(d, x0 + c, base + t + 60, chance(0.65f) ? part::OrbYellow : chance(0.6f) ? part::OrbPink : part::OrbRed);
+                                }
+                                if (to - c > 5) ground(c + 3, 1, std::clamp(t, 45.f, 120.f), -1, true);
+                                out = change(t, 45);
+                                break;
+                            }
+                            case 9: {
+                                in = 45;
+                                bool const red = chance(0.3f);
+                                float const at = from + static_cast<float>(rng().below(3)), up = red ? 120.f : 90.f;
+                                solid(from, static_cast<int>(at) - from + 2, 45);
+                                pad(d, x0 + at + 1, base + 45, red ? part::PadRed : part::PadYellow);
+                                float const wall = at + 2 + roll(1, 2.5f);
+                                solid(wall, 1, 45 + up - 15);
+                                if (chance(m_tune.spikes)) thorn(wall, 45 + up - 15);
+                                else if (to - wall > 5) ground(wall + 3, 1, 90, -1, true), pad(d, x0 + wall + 3, base + 90, chance(0.5f) ? part::PadPink : part::PadYellow);
+                                out = snap(roll(45, 45 + up));
+                                break;
+                            }
+                            case 10: {
+                                in = out = t = snap(roll(60, 90));
+                                while (c < to - 3) {
+                                    int const m = mover(d, 0, 105, m_tune.half);
+                                    ground(c + 0.5f, 1, t - 60, m), thorn(c + 0.5f, t - 60, false, m);
+                                    c += 2;
+                                    int const w = std::min(2, to - static_cast<int>(c));
+                                    solid(c, w, t), c += w;
+                                }
+                                break;
+                            }
+                            case 11: {
+                                in = 165, out = 30;
+                                solid(from, to - from, 30);
+                                float const at = from + 2.f + rng().below(3);
+                                for (float y = 135 + 15.f * rng().below(2); y < high * kCell + 1; y += kCell) ground(at + 3, 1, y);
+                                if (chance(0.7f)) ground(at - 1, 2, 90, -1, true);
+                                for (int i = from; i < to - 1; ++i) if (chance(0.15f + m_tune.spikes * 0.45f)) thorn(static_cast<float>(i), 30);
+                                break;
+                            }
+                            case 12: {
+                                in = t = 15, out = 165;
+                                solid(from, to - from, 15);
+                                float const at = from + 2.f + rng().below(3);
+                                int side = rng().below(2);
+                                for (t = 60; t < 165; t += 45, side ^= 1) {
+                                    ground(at + (side ? 2.5f + 0.5f * rng().below(1 + m_hard / 4) : 0), 2, t, -1, true);
+                                    if (chance(m_tune.spikes * 0.4f)) thorn(at + (side ? 3.5f : 0), t);
+                                }
+                                // Only the ladder goes over the wall.
+                                solid(to - 1, 1, 165);
+                                if (to - at > 7) ground(at + 5, 2, 150, -1, true);
+                                break;
+                            }
+                            case 13: {
+                                in = 45, out = snap(roll(45, 150));
+                                int const many = 2 + (m_hard > 3 && chance(0.5f));
+                                for (int i = 0; i < many; ++i) {
+                                    c = from + 1.5f + i * roll(3.2f, 4.2f);
+                                    if (c > to - 2) return false;
+                                    solid(c, 1, 45);
+                                    pad(d, x0 + c, base + 45, chance(0.5f) ? part::PadYellow : chance(0.6f) ? part::PadPink : part::PadRed);
+                                }
+                                break;
+                            }
+                            case 14: {
+                                in = out = t = 30;
+                                solid(from, to - from, 30);
+                                int const many = m_hard < 5 ? 2 : 3;
+                                for (int i = 0; i < many; ++i) {
+                                    float const at = from + 1.5f + i * (many == 2 ? 5.f : 3.5f);
+                                    int const m = mover(d, 0, -90, i % 2 ? m_tune.half : m_tune.half / 2);
+                                    for (int k = 0; k < 2; ++k) ground(at + k, 1, 180, m), thorn(at + k, 150, true, m);
+                                }
+                                break;
+                            }
+                            default: {
+                                in = out = snap(roll(60, 90));
+                                int const w = m_hard < 5 ? 2 : 1;
+                                int const many = 2 + (m_hard > 2);
+                                float const part = static_cast<float>(to - from) / many;
+                                for (int i = 0; i < many; ++i) ground(std::round((from + i * part + (part - w) / 2) * 2) / 2, w, in - 45, mover(d, 0, 90, i % 2 ? m_tune.half : m_tune.half / 2), true);
+                            }
+                        }
+                        in = snap(in), out = snap(std::min(out, 165.f));
+                        solid(0, from, in), solid(to, wide - to, out);
+                        // Where there is no floor, there are spikes.
+                        for (int k = from; k < to; ++k) {
+                            float const x = cell(x0 + k);
+                            if (std::none_of(d.pieces.begin(), d.pieces.end(), [&](Piece const& p) { return p.mover < 0 && std::abs(p.x - x) < 24 && p.y < base + 40; })) thorn(static_cast<float>(k), 0);
+                        }
+                        // Closed on every side
+                        for (int k = -1; k <= wide; ++k) ground(static_cast<float>(k), 1, 0), ground(static_cast<float>(k), 1, high * kCell + kCell);
+                        for (int k = 1; k <= high; ++k) ground(-1, 1, k * kCell), ground(static_cast<float>(wide), 1, k * kCell);
+                        d.room.x = cell(x0 + 1), d.room.y = base + in + kHalf;
+                        d.room.toX = cell(x0 + to + 1), d.room.toY = base + out + kHalf;
+                        d.room.warp = true;
+                        d.room.midX = x0 * kCell + wide * kCell / 2, d.room.midY = base + high * kCell / 2;
+                        d.box = {x0 * kCell, base, (x0 + to + 2) * kCell, roof};
+                        return true;
+                    }, 28);
+                    if (made) ++m_used[kind], last = kind;
+                    else failed[kind] += 2;
+                }
+                if (!made) return;
+            }
+            this->finish();
         }
 
         // Rooms of nine by five blocks on top of each other
@@ -819,6 +1175,8 @@ namespace yfad::platformer {
                             float const hop = std::round(roll(1.f, m_tune.gap * 0.8f) * 2) / 2, under = static_cast<float>(y) - kHalf;
                             float from = c;
                             int fromWide = w;
+                            // Now and then too high to jump: there is a pad, or an orb on the way
+                            int const help = lifts || last || !i || !chance(0.3f) ? 0 : chance(0.5f) ? 1 : 2;
                             float up = last ? 30 : 15 * std::floor(roll(30, step + 0.9f) / 15);
                             if (lifts) {
                                 // First something that moves, then a place to stand
@@ -834,6 +1192,13 @@ namespace yfad::platformer {
                                 // At the side it turns around.
                                 if (lifts) return false;
                                 s = -s, since = 0, to = s > 0 ? from + fromWide + hop : from - hop - next;
+                            }
+                            if (help) {
+                                up = 15.f * (6 + rng().below(help == 1 ? 3 : 2));
+                                if (help == 1) {
+                                    if (w < 2) return false;
+                                    pad(t, s > 0 ? c + w - 1 : c, under, part::PadYellow);
+                                } else orb(t, s > 0 ? to - 1 - hop / 2 : to + next + hop / 2, under + 60 + 15 * rng().below(2), part::OrbYellow);
                             }
                             bool const thin = since < 3 || chance(0.35f);
                             floor(t, to, next, under + up, -1, thin);
@@ -877,10 +1242,17 @@ namespace yfad::platformer {
         void Maker::finish() {
             if (m_config.stopped() || m_level.rooms.empty()) return;
             int const often = !m_config.checkpoints ? 0 : m_hard < 6 ? 1 : 2;
-            for (size_t i = 0; i < m_level.rooms.size(); ++i) m_level.rooms[i].checkpoint = often && i && i % often == 0;
+            bool const warp = m_config.kind == Kind::Rooms;
+            int const all = static_cast<int>(m_level.rooms.size()), many = std::min(m_config.howMany, all - 1);
+            for (int i = 0; i < all; ++i) m_level.rooms[i].checkpoint = warp ? m_config.checkpoints : often && i && i % often == 0;
+            if (many >= 0) {
+                for (auto& r : m_level.rooms) r.checkpoint = false;
+                for (int k = 1; k <= many; ++k) m_level.rooms[k * all / (many + 1)].checkpoint = true;
+            }
             auto const& end = m_level.rooms.back();
             m_level.endX = end.toX, m_level.endY = end.toY;
-            if (m_config.kind != Kind::OnlyUp && m_config.kind != Kind::Tower) {
+            if (warp) m_level.endX += kCell;
+            else if (m_config.kind != Kind::OnlyUp && m_config.kind != Kind::Tower) {
                 // Some room to walk out of it
                 for (int i = 2; i < 7; ++i) m_level.pieces.push_back({part::Block, end.toX + i * kCell, end.toY - 30});
                 m_level.endX += 120;
@@ -899,7 +1271,7 @@ namespace yfad::platformer {
         for (uint64_t again = 0; again < 8; ++again) {
             auto copy = config;
             copy.seed += again * 7919;
-            auto level = Maker(copy).make();
+            auto level = config.kind == Kind::ShipBoss ? shipFight(copy) : Maker(copy).make();
             if (level.verified || config.stopped() || again == 7) return level;
         }
         return {};

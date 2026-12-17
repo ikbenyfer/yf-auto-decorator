@@ -10,7 +10,8 @@ namespace yfad {
         int kind = 0;         // platformer::Kind
         int rooms = 10;
         int seed = 0;         // 0 = another level every time
-        bool checkpoints = true, moving = true, decorate = true;
+        int howMany = -1;     // checkpoints in an Obby or Only Up; -1: what fits the difficulty
+        bool checkpoints = true, moving = true, decorate = true, music = true;
     };
     /// Kept while the game runs and saved with the mod.
     PlatformerOptions& platformerOptions();
@@ -49,6 +50,7 @@ namespace yfad {
         cocos2d::CCLabelBMFont* m_status = nullptr;
         cocos2d::CCLabelBMFont* m_about = nullptr;
         cocos2d::CCMenu* m_kinds = nullptr;
+        cocos2d::CCNode* m_checks = nullptr;
         std::shared_ptr<std::atomic<bool>> m_stop;  // of the level that is being built
         bool m_busy = false;
     };

@@ -49,6 +49,7 @@ namespace yfad {
         bool flipX = false, flipY = false;
         bool foreground = false;  // decoration drawn in front of the player
         bool dynamic = false;     // moved, hidden or rotated by a trigger
+        std::vector<int> moves;   // its groups that triggers use; what is put on it needs them too
         bool hidden = false;
         bool deco = false;        // a Deco Block: decoration belongs here
         int decoStyle = -1;       // style of this Deco Block, or the one of the menu
@@ -67,6 +68,7 @@ namespace yfad {
         int16_t zOrder = 0;
         bool highDetail = false;
         bool backdrop = false;  // part of the background
+        int16_t follow = -1;    // moves along with something; see GenerationResult::follows
         int8_t style = -1;      // its colours: a built-in style, or the palette of the menu
         uint8_t priority = 0;   // 0 = essential, higher is dropped first at the object limit
     };

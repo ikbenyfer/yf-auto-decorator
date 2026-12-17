@@ -1,6 +1,7 @@
 #include "DecorationGenerator.hpp"
 #include "Interiors.hpp"
 #include "Scenes.hpp"
+#include <map>
 #include <set>
 
 namespace yfad {
@@ -823,6 +824,31 @@ namespace {
                 all.push_back(o);
             }
         }
-        return finish(std::move(all), config);
+        // What moves gets its own decoration, that moves along.
+        std::map<std::vector<int>, std::vector<ObjInfo>> movers;
+        if (!config.onlyBackground) for (auto const& o : objects) {
+            if (o.moves.empty() || o.hidden || o.deco || (o.kind != ObjKind::Solid && o.kind != ObjKind::Slope && o.kind != ObjKind::Hazard)) continue;
+            auto still = o;
+            still.dynamic = false;
+            movers[o.moves].push_back(still);
+        }
+        std::vector<std::vector<int>> follows;
+        for (auto const& [groups, parts] : movers) {
+            if (follows.size() >= 400) break;
+            auto own = config;
+            own.background = 0;
+            own.levelColors = false;
+            own.scene = -1;
+            own.seed = config.seed + follows.size() + 1;
+            auto const only = LevelAnalyzer::analyze(parts);
+            for (auto o : Builder(only, only, own).run()) if (!o.backdrop) {
+                o.follow = static_cast<int16_t>(follows.size());
+                all.push_back(o);
+            }
+            follows.push_back(groups);
+        }
+        auto result = finish(std::move(all), config);
+        result.follows = std::move(follows);
+        return result;
     }
 }

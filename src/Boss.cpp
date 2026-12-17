@@ -524,6 +524,8 @@ namespace {
 
     std::string bossName(int style, uint32_t seed) { return seed ? Born(seed).name : kLooks[static_cast<size_t>(kindOf(style))].name; }
 
+    Vec bossEye(int style, uint32_t seed) { return seed ? Born(seed).eye : kLooks[static_cast<size_t>(kindOf(style))].eye; }
+
     std::vector<Placement> bossBody(int style, uint32_t seed) {
         Canvas g;
         if (seed) draw(g, Born(seed));

@@ -35,6 +35,21 @@ namespace {
         Song {20, 7.0f, Electronic | Bright},   // Fingerdash
     };
 
+    // Songs of Newgrounds that the game may play; every id was looked up in the game itself.
+    constexpr std::array kNewgrounds {
+        Song {621134, 2.5f, Bright},                // TheFatRat - Unity
+        Song {621144, 4.0f, Bright | Electronic},   // TheFatRat - Infinite Power
+        Song {513064, 5.0f, Bright | Electronic},   // Envy - Uprise
+        Song {223469, 5.5f, Electronic | Dark},     // ParagonX9 - HyperioxX
+        Song {614535, 6.5f, Electronic},            // dexarson - Frontlines
+        Song {582980, 7.0f, Bright | Electronic},   // dexarson - Years
+        Song {533927, 7.5f, Dark | Electronic},     // Rukkus - Nine Circles
+        Song {589289, 8.0f, Dark | Electronic},     // dexarson - Payload
+        Song {579560, 8.5f, Dark | Electronic},     // Xtrullor - Corrosive
+        Song {467339, 8.5f, Bright | Electronic},   // Dimrain47 - At the Speed of Light
+        Song {593661, 9.0f, Bright | Electronic},   // Xtrullor - Supernova
+    };
+
     int moodOf(int style) {
         auto const& key = builtinStyles()[std::clamp(style, 0, kBuiltinStyles - 1)].key;
         for (auto name : {"hell", "fire", "halloween", "null"}) if (key.starts_with(name)) return Dark;
@@ -245,5 +260,65 @@ namespace {
         std::string title = LevelTools::getAudioTitle(track);
         log::info("Music: {} ({}), energy {:.1f}", title, track, energy);
         return title;
+    }
+
+    /// Downloads a song while the user goes on with the level.
+    class SongGetter : public MusicDownloadDelegate {
+        int m_id = 0;
+        Ref<GJGameLevel> m_level;
+        std::function<void(GJGameLevel*)> m_instead;
+        void failed(int id) {
+            if (id != m_id) return;
+            m_id = 0;
+            // Only when it is still the song of this level
+            if (m_level && m_level->m_songID == id) m_instead(m_level);
+            m_level = nullptr;
+        }
+    public:
+        static SongGetter& get() { static SongGetter one; return one; }
+        void start(int id, GJGameLevel* level, std::function<void(GJGameLevel*)> instead) {
+            m_id = id, m_level = level, m_instead = std::move(instead);
+            auto manager = MusicDownloadManager::sharedState();
+            manager->removeMusicDownloadDelegate(this);
+            manager->addMusicDownloadDelegate(this);
+            if (manager->getSongInfoObject(id)) manager->downloadSong(id);
+            else manager->getSongInfo(id, true);
+        }
+        void loadSongInfoFinished(SongInfoObject* object) override { if (m_id && object && object->m_songID == m_id) MusicDownloadManager::sharedState()->downloadSong(m_id); }
+        void loadSongInfoFailed(int id, GJSongError) override { this->failed(id); }
+        void downloadSongFailed(int id, GJSongError) override { this->failed(id); }
+        void downloadSongFinished(int id) override {
+            if (id != m_id) return;
+            m_id = 0, m_level = nullptr;
+            Notification::create(fmt::format("Song: {}", titleOf(id)), NotificationIcon::Success, 2.f)->show();
+        }
+    };
+
+    std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed) {
+        static int s_ours = 0;  // what this picked the last time is not a choice of the user
+        if (hasCustomSong(level) && level->m_songID != s_ours) return "";
+        int const mood = moodOf(style);
+        auto choose = [=](auto const& songs) {
+            auto rng = Rng(seed).fork(0x50D6);
+            int best = 0;
+            float lowest = 1e9f;
+            for (auto const& song : songs) {
+                float const cost = std::abs(song.energy - energy) + (song.moods & mood ? 0 : 1.5f) + rng.range(0, 2.5f);
+                if (cost < lowest) lowest = cost, best = song.track;
+            }
+            return best;
+        };
+        int const track = choose(kSongs);
+        auto own = [track](GJGameLevel* l) { l->m_songID = 0, l->m_audioTrack = track; };
+        s_ours = 0;
+        if (!Rng(seed).fork(0x50D7).chance(0.6f)) {
+            own(level);
+            return trackTitle(track);
+        }
+        int const id = s_ours = choose(kNewgrounds);
+        level->m_songID = id;
+        if (isReady(id)) return titleOf(id);
+        SongGetter::get().start(id, level, own);
+        return "from Newgrounds, downloading";
     }
 }

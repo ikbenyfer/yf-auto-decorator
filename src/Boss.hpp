@@ -25,6 +25,7 @@ namespace yfad {
 
     /// The boss on its own, around 0, 0
     std::vector<Placement> bossBody(int style, uint32_t seed);
+    Vec bossEye(int style, uint32_t seed);  // the right one; the left one is on the other side
 
     /// Adds the fight that config.boss asks for to a level that works. The way through the level stays the same.
     void addBoss(BuildResult& level, BuildConfig const& config);

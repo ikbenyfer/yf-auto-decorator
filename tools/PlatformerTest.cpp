@@ -82,6 +82,40 @@ void devPlatformerPhysics() {
         for (int t = 40; t < 2400;) { int const length = 4 + rng() % 150; holds.push_back({t, t + length, 0}); t += length + 4 + rng() % 120; }
         add(fmt::format("fuzz{}", n), objects, holds, 2400);
     }
+    // Pads, orbs and going to another place
+    for (auto [name, id, y] : {std::tuple {"npad_yellow", 35, 2.f}, {"npad_pink", 140, 2.f}, {"npad_red", 1332, 3.5f}}) add(name, distant + obj(id, 300, y), {{50, 900, 1}}, 900);
+    for (auto [name, id] : {std::pair {"norb_yellow", 36}, {"norb_pink", 141}, {"norb_red", 1333}}) {
+        add(name, distant + obj(id, 330, 75), {{50, 900, 1}, {238, 244, 0}, {290, 294, 0}}, 900);
+        add(std::string(name) + "_held", distant + obj(id, 330, 75), {{50, 900, 1}, {238, 900, 0}}, 900);
+    }
+    add("norb_near", distant + obj(36, 330, 105), {{50, 900, 1}, {238, 244, 0}, {262, 266, 0}, {274, 278, 0}, {286, 290, 0}, {298, 302, 0}}, 700);
+    add("ntele_trigger", distant + obj(3022, 300, 15, ",51,10,11,1") + obj(1764, 900, 75, ",57,10"), {{50, 2000, 1}}, 600);
+    add("ntele_portal", distant + obj(2064, 300, 15, ",51,10") + obj(1764, 900, 75, ",57,10"), {{50, 2000, 1}}, 600);
+    add("ntele_linked", distant + obj(2902, 300, 15, ",51,10") + obj(1764, 900, 75, ",57,10"), {{50, 2000, 1}}, 600);
+    for (auto [name, id] : {std::pair {"opress_yellow", 36}, {"opress_pink", 141}, {"opress_red", 1333}}) {
+        add(name, distant + obj(id, 330, 105), {{50, 900, 1}, {238, 244, 0}, {306, 310, 0}}, 900);
+        add(std::string(name) + "_edge", distant + obj(id, 330, 75), {{50, 900, 1}, {238, 244, 0}, {325, 900, 0}}, 700);
+    }
+    add("opress_twice", distant + obj(36, 330, 75), {{50, 280, 1}, {238, 244, 0}, {310, 312, 0}, {330, 332, 0}, {350, 352, 0}, {370, 372, 0}, {390, 392, 0}, {410, 412, 0}, {430, 432, 0}, {450, 452, 0}}, 700);
+    add("opad_twice", distant + obj(35, 300, 2), {{50, 278, 1}}, 900);
+    add("ostart_tele", distant + obj(3022, 0, 15, ",51,10,11,1") + obj(1764, 900, 675, ",57,10") + obj(1, 900, 645) + obj(1, 930, 645), {{200, 220, 1}}, 400);
+    // The same in a ship
+    size_t const first = runs.size();
+    add("ship_fly", distant, {{100, 900, 1}, {200, 320, 0}, {420, 460, 0}, {520, 530, 0}, {600, 700, 0}}, 1000);
+    add("ship_up", distant, {{50, 1400, 0}}, 1500);
+    add("ship_turn", distant, {{20, 160, 0}, {180, 200, 0}, {230, 250, 0}, {280, 300, 0}, {330, 350, 0}, {380, 400, 0}, {430, 450, 0}, {480, 500, 0}, {100, 400, 1}, {400, 560, -1}}, 700);
+    add("ship_stop", distant, {{20, 160, 0}, {180, 200, 0}, {230, 250, 0}, {280, 300, 0}, {330, 350, 0}, {380, 400, 0}, {430, 450, 0}, {480, 500, 0}, {100, 400, 1}}, 800);
+    add("ship_wall", distant + obj(1, 400, 135) + obj(1, 400, 105) + obj(1, 400, 165) + obj(1, 400, 75) + obj(1, 400, 45) + obj(1, 400, 15), {{20, 160, 0}, {180, 200, 0}, {230, 250, 0}, {280, 300, 0}, {330, 350, 0}, {380, 400, 0}, {100, 600, 1}}, 700);
+    add("ship_spike", distant + obj(8, 400, 15), {{100, 700, 1}}, 700);
+    add("ship_check", distant + obj(2063, 300, 15, ",11,1") + obj(8, 600, 15), {{50, 4000, 1}}, 1200, 2);
+    for (int n = 0; n < 6; ++n) {
+        std::mt19937 rng(4000 + n);
+        std::vector<Hold> holds;
+        for (int t = 30; t < 1500;) { int const way = static_cast<int>(rng() % 3) - 1, length = 20 + rng() % 160; if (way) holds.push_back({t, t + length, way}); t += length; }
+        for (int t = 20; t < 1500;) { int const length = 10 + rng() % 70; holds.push_back({t, t + length, 0}); t += length + 10 + rng() % 70; }
+        add(fmt::format("ship_fuzz{}", n), distant, holds, 1500);
+    }
+    for (size_t i = first; i < runs.size(); ++i) runs[i].mode = 1;
     if (auto only = std::getenv("YFAD_ONLY")) for (size_t i = names.size(); i-- > 0;) if (!names[i].starts_with(only)) names.erase(names.begin() + i), runs.erase(runs.begin() + i);
     CCScheduler::get()->setTimeScale(4);
     botPlay(runs, [](size_t i, BotResult const& r) {
