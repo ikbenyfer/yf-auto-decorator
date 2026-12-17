@@ -8,7 +8,8 @@
     "song-id": "player",
     "deco-layer": "player",
     "no-hitbox": "player",
-    "new-builder": "player"
+    "new-builder": "player",
+    "gets-harder": "player"
   },
   "keys": [{
     "id": "301673c4",
