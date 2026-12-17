@@ -1809,7 +1809,7 @@ namespace {
         /// How far the walls of a detour are from the middle of the player
         float tight(Mode mode, bool mini) const {
             float const half = halfOf(mode, mini);
-            return std::max(half + 6, kTuning[std::min(9, std::max(m_hard, 3) + 3)].ship * 0.9f);
+            return std::max(half + 5, kTuning[std::min(9, std::max(m_hard, 3) + 3)].ship * 0.8f);
         }
 
         // ------------------------------------------------------------ a tunnel beside the normal one
@@ -1967,7 +1967,7 @@ namespace {
             float const half = halfOf(start.mode, start.mini), ceiling = ceilingOf(start.mode, false);
             double const roof = ceiling > 0 ? ceiling - half - 8 : 315;
             for (int attempt = 0; attempt < 6; ++attempt) {
-                int const count = 2 + (m_hard >= 5) + (m_hard >= 8);
+                int const count = std::max(2, 2 + (m_hard >= 5) + (m_hard >= 8) - attempt / 3);
                 auto part = old;
                 Objects orbs;
                 auto s = start;
@@ -1991,7 +1991,7 @@ namespace {
                         return std::abs(o.x - orb.x) < (far ? 44 : size.w / 2 + 18) && std::abs(o.y - orb.y) < (far ? size.h / 2 + 40 : size.h / 2 + 18);
                     });
                     // Nobody on the normal way clicks or holds near it.
-                    for (int k = std::max(0, stepAt(orb.x - 40) - 20), end = std::min(m_size, stepAt(orb.x + 40) + 20); fine && k < end; ++k) {
+                    for (int k = std::max(0, stepAt(orb.x - 34) - 3), end = std::min(m_size, stepAt(orb.x + 34) + 3); fine && k < end; ++k) {
                         if (m_down[k] && std::abs(m_main[k].y - orb.y) < 18 + half + 6) fine = false;
                     }
                     if (!fine) break;
@@ -2019,7 +2019,7 @@ namespace {
                 if (s.dead || to + 40 >= m_size || m_main[to].x > right - 150 || taken(x0, m_main[to].x)) continue;
 
                 // Spikes above and below it, until it comes down again
-                double const gap = half + 2 + std::max(4.0, 22 - 2.2 * m_hard);
+                double const gap = half + 2 + std::max(3.0, 12.0 - m_hard);
                 auto const bare = part;
                 int placed = 0;
                 int const firstColumn = static_cast<int>(std::floor(path[10].x / kCell)) + 1, lastColumn = static_cast<int>(std::floor(path[std::min(path.size() - 1, air + 30)].x / kCell));
