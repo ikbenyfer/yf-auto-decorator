@@ -107,6 +107,13 @@ namespace yfad {
     }
 
     // -------------------------------------------------------------------- menu
+    /// The music file that is followed, or nothing
+    static std::string songFile() { return online::allowed(online::Feature::SongFile) ? buildOptions().songFile : std::string(); }
+    static std::string fileName(std::string const& path) {
+        auto name = path.substr(path.find_last_of("/\\") + 1);
+        return name.substr(0, name.rfind('.'));
+    }
+
     BuildPopup* BuildPopup::open(LevelEditorLayer* layer, Done done) {
         auto popup = new BuildPopup;
         if (!popup->init(layer, std::move(done))) {
@@ -305,12 +312,12 @@ namespace yfad {
         }
         this->updateLength();
         if (chooseSong) {
-            text(m_mainLayer, "Song ID", {24, 52}, 0.35f, "bigFont.fnt", {0, 0.5f});
+            text(m_mainLayer, "Song ID", {24, 46}, 0.35f, "bigFont.fnt", {0, 0.5f});
             m_song = TextInput::create(120.f, "Newgrounds ID", "chatFont.fnt");
             m_song->setCommonFilter(CommonFilter::Uint);
             m_song->setMaxCharCount(9);
             m_song->setScale(0.8f);
-            m_song->setPosition({136, 52});
+            m_song->setPosition({136, 46});
             m_song->setID("song-id");
             if (o.songID) m_song->setString(std::to_string(o.songID));
             m_song->setCallback([this](std::string const& value) {
@@ -324,13 +331,22 @@ namespace yfad {
             auto sprite = ButtonSprite::create("Main Game Song", "bigFont.fnt", "GJ_button_04.png", 0.6f);
             sprite->setScale(0.4f);
             auto songs = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onGameSong));
-            songs->setPosition({240, 52});
+            songs->setPosition({240, 46});
             songs->setID("game-song");
             m_buttonMenu->addChild(songs);
-            m_track = text(m_mainLayer, "", {292, 52}, 0.35f, "goldFont.fnt", {0, 0.5f});
+            m_track = text(m_mainLayer, "", {292, 46}, 0.35f, "goldFont.fnt", {0, 0.5f});
+            if (online::allowed(online::Feature::SongFile)) {
+                auto sprite = ButtonSprite::create("MP3", "bigFont.fnt", "GJ_button_04.png", 0.6f);
+                sprite->setScale(0.4f);
+                auto file = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onSongFile));
+                file->setPosition({303, 46});
+                file->setID("song-file");
+                m_buttonMenu->addChild(file);
+                m_track->setPositionX(322);
+            }
             this->updateSong();
         } else if (chooseSong) {
-            text(m_mainLayer, "The level follows the beat of this song. Empty = automatic.", {192, 52}, 0.5f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(208, 0.5f, 0.1f);
+            text(m_mainLayer, "The level follows the beat of this song. Empty = automatic.", {192, 46}, 0.5f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(208, 0.5f, 0.1f);
         }
 
         m_status = text(m_mainLayer, "", {20, 19}, 0.6f, "chatFont.fnt", {0, 0.5f});
@@ -394,7 +410,7 @@ namespace yfad {
         m_busy = true;
         m_difficulty = difficulty;
         int id = online::allowed(online::Feature::SongId) ? buildOptions().songID : 0;
-        if (id > 0 && !MusicDownloadManager::sharedState()->isSongDownloaded(id)) return this->getSong(id);
+        if (id > 0 && songFile().empty() && !music::isReady(id)) return this->getSong(id);
         this->setStatus(fmt::format("Building and testing a level ({})... Remove Level stops it.", kDifficultyNames[static_cast<size_t>(difficulty)]));
         // The text has to be drawn first.
         this->scheduleOnce(schedule_selector(BuildPopup::run), 0.05f);
@@ -457,9 +473,16 @@ namespace yfad {
         int ownSong = online::allowed(online::Feature::SongId) ? o.songID : 0;
         int const ownTrack = online::allowed(online::Feature::GameSong) ? o.track : -1;
         bool const other = atLeast > 0;  // the one of the user is too short
+        auto const file = songFile();
         m_songName.clear();
         m_beat = {};
-        if (ownSong > 0 && !other) {
+        if (!file.empty()) {
+            // Only the beat comes from the file. The game plays the song of the level, where Jukebox can put the same file.
+            if (ownSong > 0) level->m_songID = ownSong;
+            else if (ownTrack >= 0) level->m_songID = 0, level->m_audioTrack = ownTrack;
+            m_songName = fileName(file);
+            m_beat = music::beatOfFile(file, m_editor->m_levelSettings->m_songOffset);
+        } else if (ownSong > 0 && !other) {
             level->m_songID = ownSong;
             m_songName = music::titleOf(ownSong);
             m_beat = music::beatOf(m_editor);
@@ -486,7 +509,8 @@ namespace yfad {
         bool const everything = online::allowed(online::Feature::NewBuilder);
         if (everything) settings->m_songOffset = buildOptions().songOffset;
         this->chooseSong(0);
-        float const length = everything ? music::lengthOf(level) : 0;
+        auto const file = songFile();
+        float const length = !everything ? 0 : file.empty() ? music::lengthOf(level) : music::lengthOfFile(file);
         if (length <= 0) return this->work(o.seconds);  // not known
         // The level itself goes on for a moment after the last part.
         float const left = length - settings->m_songOffset - 3;
@@ -507,10 +531,10 @@ namespace yfad {
     void BuildPopup::askLength(float left) {
         auto const& o = m_surprise ? *m_surprise : buildOptions();
         float const needed = o.seconds + m_editor->m_levelSettings->m_songOffset + 3;
-        bool const others = music::longest() >= needed;
+        bool const own = !songFile().empty(), others = !own && music::longest() >= needed;
         auto time = [](float s) { return fmt::format("{}:{:02}", static_cast<int>(s) / 60, static_cast<int>(s) % 60); };
         auto message = fmt::format("The level would be <cy>{}</c>, but the song only lasts <cy>{}</c>.", time(static_cast<float>(o.seconds)), time(left));
-        if (!others) message += "\nNo song of the game is that long. Use <cg>Song ID</c> for a longer one.";
+        if (!others && !own) message += "\nNo song of the game is that long. Use <cg>Song ID</c> for a longer one.";
         createQuickPopup("Song too short", message, "Shorter", others ? "Other song" : "Cancel", [self = Ref<BuildPopup>(this), left, needed, others](auto, bool second) {
             if (!self->m_busy) return;
             if (!second) return self->work(static_cast<int>(left));
@@ -580,7 +604,7 @@ namespace yfad {
         bool musicAllowed = o.music && online::allowed(online::Feature::AutoMusic);
         int ownSong = online::allowed(online::Feature::SongId) ? o.songID : 0;
         if (config.beat.found()) song = fmt::format("{} ({:.0f} BPM, clicks on the beat)", song.empty() ? "your song" : song, config.beat.bpm());
-        else if (ownSong > 0 || (o.track >= 0 && !song.empty())) song += ", but it has no steady beat to follow";
+        else if (ownSong > 0 || !songFile().empty() || (o.track >= 0 && !song.empty())) song += ", but it has no steady beat to follow";
         else if (musicAllowed && online::allowed(online::Feature::BeatSync)) song = song.empty() ? "your song, but its beat was not found (is it downloaded?)" : song;
         auto message = fmt::format("{} level built", kDifficultyNames[static_cast<size_t>(m_difficulty)]);
         if (auto const& made = result.unwrap().perfect; config.perfect != std::array<int, 3> {}) {
@@ -631,8 +655,36 @@ namespace yfad {
     void BuildPopup::updateSong() {
         if (!m_track) return;
         auto const& o = buildOptions();
-        m_track->setString((o.track >= 0 ? music::trackTitle(o.track) : o.songID ? std::string("Song ID") : std::string("Automatic")).c_str());
-        m_track->limitLabelWidth(108, 0.35f, 0.05f);
+        auto const file = songFile();
+        m_track->setString((!file.empty() ? fileName(file) : o.track >= 0 ? music::trackTitle(o.track) : o.songID ? std::string("Song ID") : std::string("Automatic")).c_str());
+        m_track->limitLabelWidth(m_track->getPositionX() > 300 ? 80 : 108, 0.35f, 0.05f);
+    }
+
+    void BuildPopup::onSongFile(CCObject*) {
+        if (m_busy) return;
+        if (songFile().empty()) return this->pickFile();
+        createQuickPopup("MP3", fmt::format("The level follows the beat of <cy>{}</c>.", fileName(songFile())), "Remove", "Other file", [self = Ref<BuildPopup>(this)](auto, bool other) {
+            if (other) self->pickFile();
+            else self->useFile("");
+        });
+    }
+
+    void BuildPopup::pickFile() {
+        file::FilePickOptions options;
+        options.filters.push_back({"Music", {"*.mp3", "*.ogg", "*.wav", "*.flac"}});
+        async::spawn(file::pick(file::PickMode::OpenFile, options), [self = Ref<BuildPopup>(this)](file::PickResult result) {
+            if (!self->isRunning() || self->m_busy) return;
+            if (result.isErr()) return self->setStatus("The file could not be opened.", {255, 110, 110});
+            if (auto path = std::move(result).unwrap()) self->useFile(path->string());
+        });
+    }
+
+    void BuildPopup::useFile(std::string const& path) {
+        if (!path.empty() && music::lengthOfFile(path) <= 0) return this->setStatus("The game can not play this file. Choose an MP3.", {255, 110, 110});
+        buildOptions().songFile = path;
+        this->updateSong();
+        if (path.empty()) return this->setStatus("Click a difficulty to build a level.");
+        this->setStatus(Loader::get()->isModLoaded("fleym.nongd") ? "The level follows this file. Choose the same file in Jukebox to hear it." : "The level follows this file. To hear it you need the mod Jukebox.", {140, 255, 140});
     }
 
     void BuildPopup::onParts(CCObject*) { if (!m_busy) PartsPopup::open(); }

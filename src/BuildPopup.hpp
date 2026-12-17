@@ -25,6 +25,7 @@ namespace yfad {
         bool route = false;            // dots that show one way through the level
         bool rising = false;           // harder and harder
         bool naming = false;           // a random name when the level has none
+        std::string songFile;          // a music file whose beat is followed, in UTF-8
         int track = -1;  // song of a main level, or -1
     };
     /// Kept while the game runs and saved with the mod.
@@ -51,6 +52,11 @@ namespace yfad {
         void onEffects(cocos2d::CCObject* sender);
         void onExtras(cocos2d::CCObject* sender);
         void onGameSong(cocos2d::CCObject* sender);
+        void onSongFile(cocos2d::CCObject* sender);
+        void pickFile();
+    public:
+        void useFile(std::string const& path);  // empty = none
+    private:
         void updateSong();
         void onRemove(cocos2d::CCObject* sender);
         void start(Difficulty difficulty);

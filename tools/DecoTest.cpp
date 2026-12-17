@@ -315,6 +315,34 @@ namespace {
                     editor::removeBuilt(layer());
                     later(0.2f);
                 },
+                // The beat of a music file (YFAD_MP3), and the song Jukebox has for Back On Track
+                [this] {
+                    if (!std::getenv("YFAD_MP3")) return later(0.1f);
+                    (void)music::beatOfFile(std::getenv("YFAD_MP3"), 0);  // not UTF-8, may not crash
+                    std::string const file = utils::string::wideToUtf8(_wgetenv(L"YFAD_MP3"));
+                    m_level->m_songID = 0, m_level->m_audioTrack = 1;
+                    auto own = music::beatOf(m_level, 0), wanted = music::beatOfFile(file, 0.5f);
+                    m_out << "jukebox " << Loader::get()->isModLoaded("fleym.nongd") << ": " << own.bpm() << " bpm, file " << wanted.bpm() << " bpm" << std::endl;
+                    if (Loader::get()->isModLoaded("fleym.nongd")) check(std::abs(own.bpm() - wanted.bpm()) < 0.01 && std::abs(own.offset - wanted.offset) < 0.01, "the song of Jukebox is followed, with its offset");
+                    m_built = false, m_waited = 0;
+                    m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
+                    m_build->useFile("C:/nothing.mp3");
+                    check(buildOptions().songFile.empty(), "a file that does not exist is refused");
+                    m_build->useFile(file);
+                    check(buildOptions().songFile == file, "a music file is chosen");
+                    later(0.1f);
+                },
+                [this] { later(1.2f); },  // the file was read, so the menu comes late
+                [this] { if (!std::getenv("YFAD_MP3")) return later(0.1f); devScreenshot("deco_mp3"); m_level->m_audioTrack = 3; m_build->build(Difficulty::Hard); later(0.3f); },
+                [this] { if (std::getenv("YFAD_MP3")) waitForBuild(); else later(0.1f); },
+                [this] {
+                    if (!std::getenv("YFAD_MP3")) return later(0.1f);
+                    check(m_built && m_level->m_audioTrack == 3 && m_level->m_songID == 0, "the song of the level stays: " + m_song);
+                    check(m_song.find("BPM") != std::string::npos, "the level follows the file");
+                    buildOptions().songFile.clear();
+                    (void)editor::removeBuilt(layer());
+                    later(0.2f);
+                },
                 // Remove Level in the middle of a generation made the game crash.
                 [this] { removeHalfway(0); },
                 [this] {

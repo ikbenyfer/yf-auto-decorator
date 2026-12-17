@@ -32,6 +32,7 @@ namespace {
         {"route", "Show route", std::nullopt},
         {"gets-harder", "Gets harder", std::nullopt},
         {"random-name", "Random name", std::nullopt},
+        {"song-file", "Beat of an MP3 file", std::nullopt},
     }};
 
     struct State {

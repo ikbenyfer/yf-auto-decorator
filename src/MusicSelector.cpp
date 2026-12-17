@@ -42,27 +42,74 @@ namespace {
     }
 }
 
-    static float lengthOfFile(std::string path) {
-        if (path.empty()) return 0;
-        path = CCFileUtils::get()->fullPathForFilename(path.c_str(), false);
+    /// Paths are UTF-8, but the game can also give one in the code page of Windows. Never throws.
+    static std::filesystem::path pathOf(std::string const& path) {
+        for (auto [page, flags] : {std::pair<UINT, DWORD> {CP_UTF8, MB_ERR_INVALID_CHARS}, {CP_ACP, 0}}) {
+            int const size = MultiByteToWideChar(page, flags, path.data(), static_cast<int>(path.size()), nullptr, 0);
+            if (size <= 0) continue;
+            std::wstring wide(size, L'\0');
+            MultiByteToWideChar(page, flags, path.data(), static_cast<int>(path.size()), wide.data(), size);
+            return wide;
+        }
+        return {};
+    }
+    static bool exists(std::string const& path) {
+        std::error_code error;
+        return !path.empty() && std::filesystem::is_regular_file(pathOf(path), error);
+    }
+    /// The same file can get other contents while the game runs.
+    static std::string keyOf(std::string const& path) {
+        std::error_code error;
+        auto time = std::filesystem::last_write_time(pathOf(path), error);
+        return fmt::format("{}|{}", path, error ? 0 : time.time_since_epoch().count());
+    }
+
+    /// What is played for a level. Jukebox can have another file for a song, that starts a bit later.
+    struct Source { std::string path; float skip = 0; };
+    static float jukeboxSkip(int id, std::string const& path) {
+        auto jukebox = Loader::get()->getLoadedMod("fleym.nongd");
+        if (!jukebox) return 0;
+        auto data = file::readJson(jukebox->getSaveDir() / "manifest" / fmt::format("{}.json", id));
+        if (data.isErr()) return 0;
+        auto const& song = data.unwrap();
+        auto const active = song["active"].asString().unwrapOr("");
+        auto skip = [&](matjson::Value const& one) { return one["unique_id"].asString().unwrapOr("-") == active ? one["offset"].asInt().unwrapOr(0) / 1000.f : 0.f; };
+        float most = skip(song["default"]);
+        for (auto list : {"locals", "youtube", "hosted"}) if (song[list].isArray()) for (auto const& one : song[list]) most = std::max(most, skip(one));
+        return most;
+    }
+    static Source sourceOf(GJGameLevel* level) {
+        bool const custom = hasCustomSong(level);
+        std::string path = custom ? std::string(MusicDownloadManager::sharedState()->pathForSong(level->m_songID)) : std::string(level->getAudioFileName());
+        if (!path.empty()) path = CCFileUtils::get()->fullPathForFilename(path.c_str(), false);
+        if (custom && !exists(path)) return {};
+        return {path, jukeboxSkip(custom ? level->m_songID : -level->m_audioTrack - 1, path)};
+    }
+    bool isReady(int songID) {
+        auto manager = MusicDownloadManager::sharedState();
+        return manager->isSongDownloaded(songID) || exists(CCFileUtils::get()->fullPathForFilename(manager->pathForSong(songID).c_str(), false));
+    }
+
+    float lengthOfFile(std::string const& name) {
+        if (name.empty()) return 0;
+        std::string const path = CCFileUtils::get()->fullPathForFilename(name.c_str(), false), key = keyOf(path);
         static std::map<std::string, float> known;
-        if (auto it = known.find(path); it != known.end()) return it->second;
+        if (auto it = known.find(key); it != known.end()) return it->second;
         auto system = FMODAudioEngine::sharedEngine()->m_system;
         FMOD::Sound* sound = nullptr;
         unsigned int length = 0;
         if (!system || system->createSound(path.c_str(), FMOD_OPENONLY | FMOD_CREATESTREAM | FMOD_ACCURATETIME, nullptr, &sound) != FMOD_OK || !sound) return 0;
         if (sound->getLength(&length, FMOD_TIMEUNIT_MS) != FMOD_OK) length = 0;
         sound->release();
-        return known[path] = length / 1000.f;
+        return known[key] = length / 1000.f;
     }
 
     float lengthOfTrack(int track) { return lengthOfFile(LevelTools::getAudioFileName(track)); }
     std::string trackTitle(int track) { return LevelTools::getAudioTitle(track); }
 
     float lengthOf(GJGameLevel* level) {
-        if (!hasCustomSong(level)) return lengthOfTrack(level->m_audioTrack);
-        auto manager = MusicDownloadManager::sharedState();
-        return manager->isSongDownloaded(level->m_songID) ? lengthOfFile(manager->pathForSong(level->m_songID)) : 0;
+        auto const source = sourceOf(level);
+        return std::max(0.f, lengthOfFile(source.path) - source.skip);
     }
 
     float longest() {
@@ -146,21 +193,19 @@ namespace {
     BeatMap beatOf(LevelEditorLayer* layer) { return beatOf(layer->m_level, layer->m_levelSettings->m_songOffset); }
 
     BeatMap beatOf(GJGameLevel* level, float songOffset) {
-        std::string path;
-        if (hasCustomSong(level)) {
-            auto manager = MusicDownloadManager::sharedState();
-            if (manager->isSongDownloaded(level->m_songID)) path = manager->pathForSong(level->m_songID);
-        } else {
-            path = LevelTools::getAudioFileName(level->m_audioTrack);
-        }
+        auto const source = sourceOf(level);
+        return beatOfFile(source.path, songOffset + source.skip);
+    }
+
+    BeatMap beatOfFile(std::string const& path, float songOffset) {
         if (path.empty()) return {};
-        path = CCFileUtils::get()->fullPathForFilename(path.c_str(), false);
+        auto const key = keyOf(path);
         // Measured once for every song
         static std::map<std::string, BeatMap> known;
-        auto it = known.find(path);
+        auto it = known.find(key);
         if (it == known.end()) {
             auto samples = decode(path);
-            it = known.emplace(path, findBeat(samples.data(), samples.size())).first;
+            it = known.emplace(key, findBeat(samples.data(), samples.size())).first;
             auto const& m = it->second;
             log::info("Beat: {:.2f} bpm, first bar at {:.3f} s, confidence {:.2f}, {} samples", m.bpm(), m.offset, m.confidence, samples.size());
         }

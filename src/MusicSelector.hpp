@@ -18,6 +18,13 @@ namespace yfad::music {
     BeatMap beatOf(LevelEditorLayer* layer);
     BeatMap beatOf(GJGameLevel* level, float songOffset);
 
+    /// The same for a music file of the player, with a path in UTF-8
+    BeatMap beatOfFile(std::string const& path, float songOffset);
+    float lengthOfFile(std::string const& path);
+
+    /// Can this song be played? Also when Jukebox has another file for it.
+    bool isReady(int songID);
+
     /// Name of a song with this id, as far as the game knows it
     std::string titleOf(int songID);
 
