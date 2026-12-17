@@ -9,7 +9,8 @@
     "deco-layer": "player",
     "no-hitbox": "player",
     "new-builder": "player",
-    "gets-harder": "player"
+    "gets-harder": "player",
+    "themes": "player"
   },
   "keys": [{
     "id": "301673c4",
