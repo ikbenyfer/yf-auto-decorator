@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
             for (auto const& o : l.objects) {
                 kinds.insert(o.id), ++all[o.id];
                 if (c.off.contains(o.id) || (o.id == 291 && c.off.contains(289))) std::printf("  seed %d: object %d is switched off\n", seed, o.id), ++bad;
-                if (o.y < 0 || o.y > 361) std::printf("  object %d at height %.0f\n", o.id, o.y), ++bad;
+                if (o.y < 0 || o.y > 455) std::printf("  object %d at height %.0f\n", o.id, o.y), ++bad;
                 // The game lays the floor this far below the portal; higher than the ground, the ceiling is off too.
                 for (int m = 0; m < kModeCount; ++m) {
                     if (o.id == part::Modes[m] && !o.look && o.y > ceilingOf(static_cast<Mode>(m), true) / 2) std::printf("  seed %d: portal %d at %.0f lifts the ceiling\n", seed, o.id, o.y), ++bad;

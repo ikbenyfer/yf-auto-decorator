@@ -106,6 +106,7 @@ namespace yfad {
             float usedPortal = -1;
             int ramp = 0;           // slopes under the player: 0, 1 or 3 steep ones, 2 = a wide one
             double rampBase = 0;
+            bool stuck = false;     // a ship does not rise before the button is let go after a spider orb
         };
         explicit Simulator(std::vector<BuildObject> const& objects);
         void step(State& s, bool down) const;
@@ -135,7 +136,9 @@ namespace yfad {
     PartSize hitbox(int id);
     /// Height of the ceiling, or nothing for a cube or robot on its own.
     float ceilingOf(Mode mode, bool dual);
+    constexpr bool flies(Mode mode) { return mode == Mode::Ship || mode == Mode::Ufo || mode == Mode::Wave || mode == Mode::Swing; }
     float halfOf(Mode mode, bool mini);
+    float reachOf(Mode mode, bool mini = false);  // for portals, orbs and pads
 
     /// The speed a level should start with on this song
     int startSpeedOf(BeatMap const& beat, Difficulty difficulty);

@@ -25,6 +25,7 @@ namespace {
         int m_failed = 0;
         std::vector<BotRun> m_runs;
         std::vector<BuildResult> m_levels;
+        std::vector<int> m_starts;
     public:
         static BossTest* get() { static auto t = [] { auto n = new BossTest; n->init(); return n; }(); return t; }
         void later(SEL_SCHEDULE s, float t) { CCScheduler::get()->scheduleSelector(s, this, t, 0, 0.f, false); }
@@ -45,6 +46,8 @@ namespace {
             config.modes.fill(true);
             if (m_at % 2 == 0) config.bossSeed = 1000 + static_cast<uint32_t>(m_at);  // a new one
             config.beat = music::beatOfGame(c.track);
+            config.tempo = true;
+            config.startSpeed = startSpeedOf(config.beat, config.difficulty);
             auto level = editor::placeLevel(layer, config, buildWithBoss(config));
             if (level.isErr() || !level.unwrap().boss) {
                 ++m_failed;
@@ -53,7 +56,7 @@ namespace {
             }
             auto const& boss = *level.unwrap().boss;
             m_out << "built " << c.style << ": " << boss.name << " from " << boss.from << " to " << boss.to << ", " << boss.lasers << " lasers, " << boss.blocks << " blocks, " << layer->m_objects->count() << " objects" << std::endl;
-            m_levels.push_back(level.unwrap());
+            m_levels.push_back(level.unwrap()), m_starts.push_back(config.startSpeed);
             GenerationJob::start(layer, GenerationConfig::forStyle(config.bossStyle), nullptr, [this](JobResult const& r) {
                 if (!r.ok()) ++m_failed, m_out << "FAIL decoration " << r.error << std::endl;
                 later(schedule_selector(BossTest::keep), 0.1f);
@@ -73,9 +76,10 @@ namespace {
             this->next();
         }
         /// Where the game and the simulator go different ways for good
-        void compare(BuildResult const& level, BotResult const& r) {
+        void compare(BuildResult const& level, BotResult const& r, int speed) {
             Simulator sim(level.objects);
             Simulator::State s;
+            s.speed = speed;
             std::vector<std::string> log;
             size_t next = 0, off = 0, told = 0;
             bool down = false;
@@ -103,7 +107,7 @@ namespace {
                 if (!r.completed) ++m_failed;
                 m_out << (r.completed ? "ok   " : "FAIL ") << kCases[i].style << " played to x " << r.x << " of " << m_levels[i].endX << ", killer " << r.killer << " at height " << r.y - 90 << std::endl;
                 if (!r.completed) for (auto const& o : m_levels[i].objects) if (std::abs(o.x - r.x) < 50) m_out << "    " << o.id << " at " << o.x << " " << o.y << (o.hidden ? " hidden" : "") << (o.group ? " thrown" : "") << std::endl;
-                this->compare(m_levels[i], r);
+                this->compare(m_levels[i], r, m_starts[i]);
             }, [this] {
                 m_out << "DONE, " << m_failed << " failed" << std::endl;
                 std::ofstream(devOut() + "/done.txt") << "ok";

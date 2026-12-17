@@ -25,6 +25,7 @@ namespace yfad {
         std::vector<float> at;
         at.reserve(static_cast<size_t>(config.seconds) * 260);
         std::vector<int> speeds;
+        std::vector<char> roofed;  // is there a ceiling?
         {
             Simulator const sim(level.objects);
             Simulator::State s;
@@ -39,6 +40,7 @@ namespace yfad {
                 sim.step(s, down);
                 at.push_back(static_cast<float>(s.x));
                 speeds.push_back(s.speed);
+                roofed.push_back(ceilingOf(s.mode, s.dual) > 0);
             }
         }
         if (at.size() < 480) return out;
@@ -84,7 +86,7 @@ namespace yfad {
             if (has(effect)) flashes.push_back({id, effect});
         }
         int lastFlash = -1, lastEnter = -1;
-        float hue = 0, zoom = 1, tilt = 0;
+        float hue = 0, tilt = 0;
         bool trail = false;
         for (size_t i = 0; i < parts.size(); ++i) {
             float const t = parts[i], length = (i + 1 < parts.size() ? parts[i + 1] : total) - t;
@@ -100,11 +102,17 @@ namespace yfad {
                 lastEnter = pick;
                 add(pick < static_cast<int>(enters.size()) ? enters[pick] : trigger::EnterNormal, 4, t);
             }
-            if (has(Effect::Zoom) && i && rng.chance(0.6f)) {
-                constexpr std::array zooms {0.8f, 0.9f, 1.f, 1.1f};
-                float next = zooms[rng.below(4)];
-                if (next == zoom) next = zoom == 1 ? 0.85f : 1.f;
-                add(trigger::Zoom, 5, t, zoom = next, 1.f);
+            if (has(Effect::Zoom) && i) {
+                // Zooming moves the ceiling of the game as well, and then a level plays differently. So only where there
+                // is no ceiling for a while, and it is back to normal well before the next one.
+                auto const step = [&](float time) { return std::clamp(static_cast<int>(time * 240), 0, static_cast<int>(at.size()) - 1); };
+                auto const ceiling = std::find(roofed.begin() + step(t - 0.2f), roofed.end(), char {1});
+                float const open = static_cast<float>(ceiling - roofed.begin()) / 240 - t;
+                if (open > 3.5f && rng.chance(0.8f)) {
+                    constexpr std::array zooms {0.8f, 0.85f, 0.9f, 1.1f};
+                    add(trigger::Zoom, 5, t + 0.1f, zooms[rng.below(4)], 0.8f);
+                    add(trigger::Zoom, 5, t + std::min(open, length) - 1.4f, 1, 0.8f);
+                }
             }
             if (has(Effect::Tilt) && i && (tilt != 0 || rng.chance(0.35f))) {
                 float const next = tilt != 0 ? 0.f : (rng.chance(0.5f) ? -1 : 1) * rng.range(3, 6);

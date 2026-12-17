@@ -758,7 +758,7 @@ namespace {
     };
 
     /// Drops the least important objects, evenly spread over the whole level.
-    size_t applyLimit(std::vector<Placement>& objects, size_t limit) {
+    size_t limitPart(std::vector<Placement>& objects, size_t limit) {
         if (objects.size() <= limit) return 0;
         std::array<size_t, 256> count {}, take {}, seen {};
         for (auto const& o : objects) ++count[o.priority];
@@ -772,6 +772,18 @@ namespace {
             return (i + 1) * t / n == i * t / n;
         });
         return before - objects.size();
+    }
+
+    /// The background has its own part of the limit, so more detail in front never takes pieces out of it.
+    size_t applyLimit(std::vector<Placement>& objects, size_t limit) {
+        if (objects.size() <= limit) return 0;
+        auto const middle = std::stable_partition(objects.begin(), objects.end(), [](Placement const& o) { return o.backdrop; });
+        std::vector<Placement> front(middle, objects.end());
+        objects.erase(middle, objects.end());
+        size_t dropped = limitPart(objects, limit * 7 / 10);
+        dropped += limitPart(front, limit - objects.size());
+        objects.insert(objects.end(), front.begin(), front.end());
+        return dropped;
     }
 }
 

@@ -157,7 +157,7 @@ namespace {
                     // In a short part nobody who walks gets to enough clicks.
                     if (m_hard == 9 && !flies && !final && last - bar - length > shortest) ++length;
                     section(next, bar, bar + length - (final ? 0 : rests), final ? 0 : early);
-                    if (playOn() || attempt >= 14 || m_config.stopped()) {
+                    if ((!m_state.dead && playOn()) || attempt >= 14 || m_config.stopped()) {
                         mode = next;
                         break;
                     }
@@ -263,6 +263,9 @@ namespace {
                 auto o = objects[i];
                 o.y = top - o.y;
                 if (o.id != part::Block) o.flipY = !o.flipY;
+                // The other player has the other gravity.
+                if (o.id == part::GravityDown) o.id = part::GravityUp;
+                else if (o.id == part::GravityUp) o.id = part::GravityDown;
                 o.rot = o.id == part::OrbSpider ? 180 - o.rot : -o.rot;
                 if (std::abs(o.y - objects[i].y) > 1 || o.id != part::Block) objects.push_back(o);
             }
@@ -294,11 +297,16 @@ namespace {
         /// Is this switched on? Nothing (0) never is.
         bool on(int id, Mode mode) const {
             if (id == part::SlopeWide) id = part::Slope;
+            // With two players both touch it, and each turns the gravity of the other back.
+            if (m_state.dual && (id == part::GravityFlip || id == part::OrbBlue || id == part::OrbGreen || id == part::OrbDashFlip || id == part::PadBlue || (id == part::OrbDash && mode == Mode::Swing))) return false;
+            // The spider ones do not work out for the second player.
+            if (m_state.dual && (id == part::OrbSpider || id == part::PadSpider)) return false;
             return id && !m_config.off.contains(id) && !m_config.offIn[static_cast<size_t>(mode)].contains(id);
         }
         bool on(int id) const { return on(id, m_state.mode); }
         /// A portal that turns the gravity, or 0
         int turner(Rng& rng, bool flipped) const {
+            if (m_state.dual) return 0;  // each player turns the other one back
             int plain = flipped ? part::GravityDown : part::GravityUp;
             if (!on(plain) && !on(part::GravityFlip)) return 0;
             return on(part::GravityFlip) && (!on(plain) || rng.chance(0.4f)) ? part::GravityFlip : plain;
@@ -398,6 +406,7 @@ namespace {
         }
 
         void section(Mode mode, int from, int to, int extra) {
+            if (m_state.dead) return;  // crashed on the way here: this part is made again
             m_style = drawStyle();
             if (mode == Mode::Wave) return wave(barStep(from), barStep(to) + extra);
             if (mode == Mode::Ship && !m_config.firework) {
@@ -510,7 +519,7 @@ namespace {
             };
             // Puts something on the path, so it is touched in the next step.
             auto inPath = [&](int id, float offset = 0) {
-                float reach = id == part::Teleport ? 16.f : hitbox(id).w / 2 + half();
+                float reach = id == part::Teleport ? half() : hitbox(id).w / 2 + reachOf(s.mode, s.mini);
                 out.push_back({id, static_cast<float>(s.x + reach + dx * 0.5), static_cast<float>(s.y), false, false, 0, offset});
                 sim = world(out);
             };
@@ -1351,12 +1360,25 @@ namespace {
                 return std::pair {lo, hi};
             };
             int const rows = static_cast<int>(kFlyHeight / kCell);
+            // Demons have spikes on every wall, the floor and the ceiling. They take the place of the last bit of wall.
+            bool const lined = m_hard >= 5;
+            constexpr std::array linings {part::SmallSpike, part::MiniSpike, part::Spike, part::SmallSpike};
+            int const lining = linings[rng.below(m_hard < 8 ? 3 : 4)];
+            float const tall = lining == part::Spike ? 15.f : lining == part::MiniSpike ? 9.5f : 6.75f, bite = lined ? tall + hitbox(lining).h / 2 : 0.f;
+            std::set<int> walls;
+            auto line = [&](int c, float base, bool up) {
+                if (!lined) return;
+                put(out, lining, c, up ? kFlyHeight - base - tall : base + tall, up);
+                if (up && base < 1) put(out, part::Block, c, kFlyHeight + kCell / 2);  // holds the spike
+            };
             auto close = [&](int from, int to, bool tips) {
                 auto [lo, hi] = range(from, to);
                 if (lo > hi) return;
-                float space = clear;
-                for (float x : portals) if (x > from * kCell - 45 && x < to * kCell + 45) space = std::max(space, 52.f);
-                for (float x : orbs) if (x > from * kCell - 20 && x < to * kCell + 20) space = std::max(space, 34.f);
+                tips = tips && !lined;
+                for (int c = from; c < to; ++c) walls.insert(c);
+                float space = clear + bite;
+                for (float x : portals) if (x > from * kCell - 45 && x < to * kCell + 45) space = std::max(space, 52.f + bite);
+                for (float x : orbs) if (x > from * kCell - 20 && x < to * kCell + 20) space = std::max(space, 34.f + bite);
                 for (bool up : {false, true}) {
                     float room = up ? kFlyHeight - hi - space : lo - space;
                     int n = std::clamp(static_cast<int>(std::floor(room / kCell)), 0, rows);
@@ -1371,6 +1393,7 @@ namespace {
                     if (m_hard >= 6 && edge >= 15 && rest >= 4) for (int c = from; c < to; ++c) for (float y : {edge - 7, edge - rest + 7}) {
                         if (y == edge - 7 || rest > 19) put(out, part::Plank, c, up ? kFlyHeight - y : y, up);
                     }
+                    if (room >= 0) for (int c = from; c < to; ++c) line(c, m_hard >= 6 && edge >= 15 && rest >= 4 ? edge : n * kCell, up);
                 }
             };
             auto columnAt = [&](int step) { return static_cast<int>((startX + (step - startStep) * speed) / kCell); };
@@ -1392,7 +1415,15 @@ namespace {
                 // Sometimes the part opens up, or closes
                 if (m_hard < 7 && rng.chance(0.12f)) tunnel = !tunnel, c = std::max(c, to + 4);
             }
-            if (m_style.smooth && on(part::Slope)) {
+            if (lined) for (int c = first; c < last; ++c) if (!walls.contains(c)) {
+                auto [lo, hi] = range(c, c + 1);
+                float space = std::max(clear, 34.f) + bite;
+                for (float x : portals) if (std::abs(x - (c + 0.5f) * kCell) < 70) space = 60 + bite;
+                if (lo > hi) continue;
+                if (lo - space >= 0) line(c, 0, false);
+                if (kFlyHeight - hi - space >= 0) line(c, 0, true);
+            }
+            if (m_style.smooth && !lined && on(part::Slope)) {
                 smooth(out, rng, [&](int c, float height, bool top) {
                     auto [lo, hi] = range(c, c + 1);
                     if (lo > hi || c < first || c >= last) return 0.f;
@@ -1428,6 +1459,12 @@ namespace {
                         if (rest > 19) place(part::Plank, room - rest + 7);
                     }
                 }
+            }
+            if (lined) {  // not inside a block
+                std::set<std::pair<int, int>> full;
+                auto at = [](float x, float y) { return std::pair {static_cast<int>(std::lround(x)), static_cast<int>(std::floor(y / 5))}; };
+                for (auto const& o : out) if (o.id == part::Block || o.id == part::Plank) for (float y = o.y - hitbox(o.id).h / 2 + 2.5f; y < o.y + hitbox(o.id).h / 2; y += 2.5f) full.insert(at(o.x, y));
+                std::erase_if(out, [&](BuildObject const& o) { return o.id == lining && full.contains(at(o.x, o.y)); });
             }
             std::vector<int> useless;
             auto others = orbs;
@@ -1480,6 +1517,13 @@ namespace {
 
         /// Zigzags over the corners of the grid, so the tunnel can be made of slopes.
         void wave(int start, int until) {
+            // A small wave is twice as steep as the slopes. It can only be small when the level starts that way.
+            if (m_state.mini) {
+                Objects portal;
+                put(portal, part::Normal, m_cursor + 2, 45);
+                pass(portal, m_cursor + 2, m_state.dual, Mode::Wave);
+                if (m_state.dead) return;
+            }
             Simulator open {Objects {}};
             auto& s = m_state;
             double const startX = s.x, speed = dx(), half = speed / 2;
@@ -1787,7 +1831,7 @@ namespace {
                 if (s.dual && !two && s.x > (last - 2) * kCell) twin = s, twin.flipped = !s.flipped, twin.ground = false, two = true;
             }
             m_cursor = static_cast<int>(std::ceil(s.x / kCell));
-            while (s.x < m_cursor * kCell) sim.step(s, false), ++m_steps;
+            while (s.x < m_cursor * kCell && !s.dead) sim.step(s, false), ++m_steps;
             for (auto const& o : out) {
                 m_result.objects.push_back(o);
                 if (o.id != part::Block) ++m_used[o.id];
@@ -1998,6 +2042,9 @@ namespace {
         /// How far the walls of a detour are from the middle of the player
         float tight(Mode mode, bool mini) const {
             float const half = halfOf(mode, mini);
+            // More difficult than the normal way of a demon, which is made of slopes
+            constexpr std::array<float, 5> wave {8, 6, 5, 4, 3};
+            if (mode == Mode::Wave && m_hard >= 5) return half + wave[m_hard - 5] * (mini ? 1.4f : 1.f);
             return std::max(half + 5, kTuning[std::min(9, std::max(m_hard, 3) + 3)].ship * 0.8f);
         }
 
@@ -2090,7 +2137,8 @@ namespace {
             }
             // Flies along it in an empty level
             Simulator const empty {Objects {}};
-            constexpr int hold = 16;
+            bool const hard = start.mode == Mode::Wave && m_hard >= 5;
+            int const hold = hard ? 34 - 2 * m_hard : 16;
             auto s = start;
             std::vector<char> downs;
             std::vector<Simulator::State> path;
@@ -2131,7 +2179,7 @@ namespace {
             }
             // And builds walls around it, where the normal way is not
             int const first = static_cast<int>(std::ceil(x0 / kCell)), last = static_cast<int>(std::floor(x1 / kCell));
-            int divider = 0;
+            int divider = 0, open = 0, columns = 0;
             for (int c = first; c < last; ++c) {
                 double const x = (c + 0.5) * kCell;
                 double low = 1e9, high = -1e9;
@@ -2139,18 +2187,22 @@ namespace {
                 if (high < 0) continue;
                 for (int side : {-1, 1}) {
                     double const edge = side < 0 ? low - clear : high + clear;
+                    bool const counts = x > path[out].x && x < path[out + stay].x;
+                    columns += counts;
                     if (edge <= 0 || edge >= kFlyHeight) continue;
+                    open += counts;
                     for (int id : {part::Block, part::Plank}) {
                         double const hh = id == part::Block ? 15 : 7, y = edge + side * hh;
                         if (y < 0 || !offMain(x, y, 15, hh, main)) continue;
                         bool const there = std::any_of(part.begin(), part.end(), [&](auto const& o) { return wall(o.id) && std::abs(o.x - x) < 8 && std::abs(o.y - y) < 8; });
                         if (!there) part.push_back({id, static_cast<float>(x), static_cast<float>(y)});
+                        open -= counts;
                         if ((side > 0) != up) ++divider;
                         break;
                     }
                 }
             }
-            if (divider < 3) return false;
+            if (divider < 3 || (hard && open * 5 > columns)) return false;  // open: no wall on that side
             auto const& middle = path[out + stay / 2];
             BuildObject const coin {part::Coin, static_cast<float>(middle.x), static_cast<float>(middle.y)};
             if (!offMain(coin.x, coin.y, 20, 20, half + 10)) return false;
@@ -2160,7 +2212,7 @@ namespace {
                 for (auto const& p : path) if (std::abs(p.x - x) < hw + half + 1 && std::abs(p.y - y) < hh + half + 1) return false;
                 return true;
             };
-            if (!narrow(part, start, downs, coin, lies) && m_picky) return false;
+            if (!narrow(part, start, downs, coin, lies) && (m_picky || hard)) return false;
             Simulator const before(old), after(part);
             auto t = start;
             for (char down : downs) after.step(t, down);
@@ -2327,6 +2379,36 @@ namespace {
         CoinRoutes(level, config).run();
     }
 
+    /// When the camera goes further away the ceiling of the game moves up. Walls that hang from it go on above it.
+    static void addRoof(BuildResult& level, BuildConfig const& config) {
+        constexpr int more = 4;
+        std::map<int, float> tops;  // how high the ceiling is at every column
+        {
+            Simulator const sim(level.objects);
+            auto s = startOf(config);
+            size_t next = 0;
+            bool down = false;
+            while (s.x < level.endX && !s.dead) {
+                while (next < level.solution.size() && level.solution[next].x <= s.x + 0.01f) down = level.solution[next++].down;
+                tops[static_cast<int>(std::floor(s.x / kCell))] = ceilingOf(s.mode, s.dual);
+                sim.step(s, down);
+            }
+        }
+        std::map<std::pair<int, int>, float> columns;  // from here up, by column and how far it is shifted
+        for (auto const& o : level.objects) {
+            if (o.group || o.hidden || o.look || (o.id != part::Block && o.id != part::Plank && o.id != part::Slope && o.id != part::SlopeWide)) continue;
+            auto const size = hitbox(o.id);
+            for (float x = o.x - size.w / 2 + 15; x < o.x + size.w / 2; x += kCell) {
+                auto const top = tops.find(static_cast<int>(std::floor(x / kCell)));
+                float const edge = o.y + size.h / 2;
+                if (top == tops.end() || top->second <= 0 || edge < top->second - 3 || edge > top->second + 33) continue;
+                auto& from = columns[{static_cast<int>(std::floor(x / kCell)), static_cast<int>(std::lround(x))}];
+                from = std::max(from, edge);
+            }
+        }
+        for (auto const& [at, from] : columns) for (int i = 0; i < more; ++i) level.objects.push_back({part::Block, static_cast<float>(at.second), from + (i + 0.5f) * kCell});
+    }
+
     int startSpeedOf(BeatMap const& beat, Difficulty difficulty) { return tempoSpeed(beat, 0, kTuning[static_cast<size_t>(difficulty)].speeds, 0); }
 
     BuildResult buildEverything(BuildConfig const& config) {
@@ -2348,6 +2430,7 @@ namespace {
             result.objects.push_back({part::DashStop, result.endX, 45});
         }
         if (result.verified && !config.off.contains(part::Coin)) addCoins(result, config);
+        if (result.verified) addRoof(result, config);
         return result;
     }
 }

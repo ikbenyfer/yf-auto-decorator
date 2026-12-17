@@ -221,7 +221,26 @@ static void testExistingDecoration() {
     }
 }
 
-static void testLarge() {
+static /// The sliders for detail and the limit may not change the background.
+void testBackground() {
+    std::vector<ObjInfo> v;
+    for (int c = 0; c < 900; ++c) box(v, c, 0, 1, 1 + c / 6 % 4);
+    auto back = [&](float detail, int most) {
+        auto c = GenerationConfig::forStyle(styleIndex("christmas"));
+        c.detail = detail, c.maxObjects = most, c.background = 70;
+        auto g = DecorationGenerator::generate(v, c);
+        CHECK(static_cast<int>(g.objects.size()) <= most, "%zu objects", g.objects.size());
+        std::string out;
+        for (auto const& o : g.objects) if (o.backdrop) out += std::to_string(o.id) + " " + std::to_string(o.x) + " " + std::to_string(o.y) + ";";
+        return out;
+    };
+    auto const normal = back(50, 500000);
+    CHECK(normal.size() > 1000 && back(0, 500000) == normal && back(100, 500000) == normal, "detail changes the background");
+    auto const limited = back(50, 12000);
+    CHECK(back(100, 12000) == limited, "detail changes the background of a level with too many objects");
+}
+
+void testLarge() {
     auto v = level(12000);
     box(v, 12100, 0, 800, 60);
     auto t0 = std::chrono::steady_clock::now();
@@ -405,6 +424,7 @@ void testDecoStyles() {
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     testBeat();
+    testBackground();
     if (std::getenv("YFAD_ONLY_BEAT")) return g_failed != 0;
     testDecoBlocks();
     testDecoStyles();

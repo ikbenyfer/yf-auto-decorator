@@ -22,15 +22,15 @@ namespace {
         GenerationConfig const& cfg;
         StyleDef const& style;
         Rng root;
-        float amount, glow, detail;
+        static constexpr float detail = 0.6f;  // the slider is about the decoration of blocks
+        float amount, glow;
         float x0 = 0, x1 = 0, top = 0;  // the section being drawn
         float ceiling = 0;         // where hanging scenery starts, above everything the player can reach
 
     public:
         SceneBuilder(Canvas& canvas, Analysis const& analysis, GenerationConfig const& config, Rng rng)
             : g(canvas), a(analysis), cfg(config), style(config.styleDef()), root(rng),
-              amount(std::clamp(config.background / 100, 0.f, 1.f)), glow(std::clamp(config.glow / 100, 0.f, 1.f)),
-              detail(std::clamp(config.detail / 100, 0.f, 1.f)) {}
+              amount(std::clamp(config.background / 100, 0.f, 1.f)), glow(std::clamp(config.glow / 100, 0.f, 1.f)) {}
 
         void run() {
             if (amount <= 0.01f || a.sections.empty()) return;

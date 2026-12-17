@@ -212,6 +212,8 @@ namespace {
                         currentConfig().noHitbox = true;
                         currentConfig().editorLayer = 7;
                         currentConfig().backgroundLayer = 9;
+                        layer()->m_currentLayer = 3;  // the layer that is open makes no difference
+                        currentConfig().detail = 100;
                         press(m_popup, "generate");
                     });
                 },
@@ -222,6 +224,8 @@ namespace {
                         auto objects = editor::findGenerated(layer());
                         check(!objects.empty() && std::all_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 7 || o->m_editorLayer == 9; }) && std::any_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 7; }) && std::any_of(objects.begin(), objects.end(), [](auto o) { return o->m_editorLayer == 9; }), "decoration is on layer 7, the background on layer 9");
                         check(decoblock::count(layer()) == 30, "the Deco Blocks are still there");
+                        layer()->m_currentLayer = -1;
+                        currentConfig().detail = 60;
                     });
                 },
                 [this] {
@@ -469,7 +473,14 @@ namespace {
                     float end = 0;
                     for (auto o : editor::findBuilt(layer())) end = std::max(end, o->getPositionX());
                     auto song = music::lengthOf(layer()->m_level);
-                    float time = layer()->timeForPos({end, 0}, 0, 0, false, 0);
+                    // Through all speed portals, from the speed the level starts with
+                    std::map<float, float> speeds;
+                    auto perSecond = [](int id) { return id == 200 ? 251.16f : id == 202 ? 387.42f : id == 203 ? 468.f : id == 1334 ? 576.f : 311.58f; };
+                    constexpr std::array starts {201, 200, 202, 203, 1334};  // in the order of the game
+                    speeds[0] = perSecond(starts[static_cast<size_t>(layer()->m_levelSettings->m_startSpeed)]);
+                    for (auto o : editor::findBuilt(layer())) if (o->m_objectID >= 200 && o->m_objectID <= 203 || o->m_objectID == 1334) speeds[o->getPositionX()] = perSecond(o->m_objectID);
+                    float time = 0;
+                    for (auto it = speeds.begin(); it != speeds.end(); ++it) time += ((std::next(it) == speeds.end() ? end : std::next(it)->first) - it->first) / it->second;
                     check(song > 30 && time + 5 <= song && time + 5 > song - 25, fmt::format("the level ends with the song: {:.1f} + 5 of {:.1f} s", time, song));
                     check(layer()->m_levelSettings->m_songOffset == 5, "the song starts later");
                     buildOptions().endAtSong = false;

@@ -3,7 +3,7 @@
 	"gd": { "win": "2.2091" },
 	"id": "yf.auto-decorator",
 	"name": "Autobuild",
-	"version": "v1.8.0",
+	"version": "v1.8.1",
 	"developer": "ikbenyfer",
 	"description": "Builds playable levels in every difficulty and decorates them automatically, inside the level editor.",
 	"tags": ["editor", "windows"],

@@ -37,6 +37,7 @@ Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes 
 - **Daily Challenge** in het menu van de mod: elke dag (UTC) krijgt iedereen met dezelfde versie van de mod hetzelfde nieuwe level, met een andere moeilijkheid en een ander thema.
 - **Use triggers** in Build Level: effecten op de beat, zoals pulsen, zoom, kantelen, schudden, glitch en bewegende blokken. Met **Trigger Effects** kies je welke. Ze veranderen alleen hoe het level eruitziet.
 - Wave-delen gebruiken steile slopes; in de makkelijke levels ook brede.
+- Demons hebben in ship, UFO en swing spikes op alle muren, en in de wave is de weg naar een coin smaller dan de gewone weg.
 - **Extras**: *Show route* (stippen laten een weg door het level zien), *Gets harder* (het level begint makkelijker en eindigt op de gekozen moeilijkheid) en *Random name*.
 
 ## Nieuwe levelbouwer (beta)

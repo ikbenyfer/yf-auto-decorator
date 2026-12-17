@@ -21,6 +21,7 @@ namespace {
         float nextShot = 0; int shot = 0;
         void takeShot(float) { if (active) devScreenshot(fmt::format("played_{}_{}", index, shot++)); }
         bool active = false, down = false, ended = false;
+        int way = 0, deaths = 0;
         static Bot* get() { static Bot* b = [] { auto n = new Bot; n->init(); return n; }(); return b; }
         void later(SEL_SCHEDULE s, float t) { CCScheduler::get()->scheduleSelector(s, this, t, 0, 0.f, false); }
 
@@ -28,11 +29,12 @@ namespace {
             if (index >= runs.size()) { CCScheduler::get()->setTimeScale(1); return finished(); }
             result = {};
             down = ended = false;
+            way = deaths = 0;
             auto level = GJGameLevel::create();
             level->m_levelName = "bot";
             level->m_audioTrack = runs[index].track;
             level->m_levelType = GJLevelType::Editor;
-            level->m_levelString = ZipUtils::compressString("kS38,1_40_2_125_3_255_11_255_12_255_13_255_4_-1_6_1000_7_1_15_1_18_0_8_1|1_0_2_102_3_255_11_255_12_255_13_255_4_-1_6_1001_7_1_15_1_18_0_8_1|,kA13,0,kA15,0,kA16,0,kA14,,kA6,0,kA7,0,kA17,0,kA18,0,kS39,0,kA2,0,kA3,0,kA8,0,kA4,0,kA9,0,kA10,0,kA11,0;" + runs[index].objects, false, 0, 11);
+            level->m_levelString = ZipUtils::compressString("kS38,1_40_2_125_3_255_11_255_12_255_13_255_4_-1_6_1000_7_1_15_1_18_0_8_1|1_0_2_102_3_255_11_255_12_255_13_255_4_-1_6_1001_7_1_15_1_18_0_8_1|,kA13,0,kA15,0,kA16,0,kA14,,kA6,0,kA7,0,kA17,0,kA18,0,kS39,0,kA2," + std::to_string(runs[index].mode) + ",kA3,0,kA8,0,kA4,0,kA9,0,kA10,0,kA11,0" + (runs[index].platformer ? ",kA22,1" : "") + runs[index].settings + ";" + runs[index].objects, false, 0, 11);
             if (auto const& full = runs[index].level; !full.empty()) level->m_levelString = full.starts_with("H4sI") ? full : ZipUtils::compressString(full, false, 0, 11);
             nextShot = 900; shot = 0;
             active = true;
@@ -42,7 +44,7 @@ namespace {
             if (!active || ended) return;
             auto p = layer->m_player1;
             if (!p) return;
-            BotStep s {static_cast<float>(p->getPositionX()), static_cast<float>(p->getPositionY()), p->m_yVelocity, p->m_isOnGround, down, p->m_isUpsideDown, p->m_isDashing, p->m_vehicleSize, layer->m_player2 ? static_cast<float>(layer->m_player2->getPositionY()) : 0.f};
+            BotStep s {static_cast<float>(p->getPositionX()), static_cast<float>(p->getPositionY()), p->m_yVelocity, p->m_isOnGround, down, p->m_isUpsideDown, p->m_isDashing, p->m_vehicleSize, layer->m_player2 ? static_cast<float>(layer->m_player2->getPositionY()) : 0.f, way, p->m_platformerXVelocity, p->m_decelerationRamp};
             result.steps.push_back(s);
             result.x = s.x; result.y = s.y;
             if (result.steps.size() % 480 == 0) {
@@ -54,6 +56,11 @@ namespace {
             if (runs[index].shots && s.x > nextShot) nextShot += std::getenv("YFAD_SHOT") ? std::atof(std::getenv("YFAD_SHOT")) : 1500, later(schedule_selector(Bot::takeShot), 0.f);
             bool want = runs[index].input(s);
             if (want != down) { down = want; layer->handleButton(want, 1, true); }
+            if (runs[index].walk) if (int const next = runs[index].walk(s, layer); next != way) {
+                if (way) layer->handleButton(false, way < 0 ? 2 : 3, true);
+                if (next) layer->handleButton(true, next < 0 ? 2 : 3, true);
+                way = next;
+            }
         }
         void end() {
             if (ended) return;
@@ -83,8 +90,12 @@ class $modify(PlayLayer) {
         auto bot = Bot::get();
         // The game calls this once at the start for its own anti-cheat spike.
         bool fake = object && object == m_anticheatSpike;
-        if (bot->active && !fake && !bot->ended) { bot->result.died = true; bot->result.killer = object ? object->m_objectID : 0; bot->end(); }
+        if (bot->active && !fake && !bot->ended && ++bot->deaths >= bot->runs[bot->index].lives) { bot->result.died = true; bot->result.killer = object ? object->m_objectID : 0; bot->end(); }
         PlayLayer::destroyPlayer(player, object);
+    }
+    void checkpointActivated(CheckpointGameObject* object) {
+        if (Bot::get()->active) log::info("checkpoint at {} {} with the player at {} {}", object->getPositionX(), object->getPositionY(), m_player1->getPositionX(), m_player1->getPositionY());
+        PlayLayer::checkpointActivated(object);
     }
     void levelComplete() {
         auto bot = Bot::get();
@@ -108,19 +119,24 @@ void devBuiltLevels() {
     static std::vector<std::unique_ptr<Case>> cases;
     static int failed = 0;
     std::vector<BotRun> runs;
-    for (int seed = first; seed < first + count; ++seed) for (int d = 0; d < kDifficultyCount; ++d) {
+    for (int seed = first; seed < first + count; ++seed) for (int d = std::getenv("YFAD_HARD") ? std::atoi(std::getenv("YFAD_HARD")) : 0; d < kDifficultyCount; ++d) {
         BuildConfig config;
         config.seed = seed; config.seconds = seconds; config.difficulty = static_cast<Difficulty>(d);
         config.everything = true;
         config.modes.fill(true);
+        if (auto mode = std::getenv("YFAD_MODE")) config.modes.fill(false), config.modes[std::atoi(mode)] = true, config.startMode = static_cast<Mode>(std::atoi(mode));
         auto song = GJGameLevel::create();
         song->m_audioTrack = music::pick(d, static_cast<float>(d), -1);
         config.beat = music::beatOf(song, 0);
         auto level = LevelBuilder::build(config);
         auto c = std::make_unique<Case>(Case {config, level, Simulator(level.objects)});
+        c->state.mode = config.startMode, c->state.y = halfOf(config.startMode, false);
         BotRun run;
+        run.mode = static_cast<int>(config.startMode);
         run.track = song->m_audioTrack;
         for (auto const& o : level.objects) run.objects += fmt::format("1,{},2,{},3,{}{};", o.id, o.x, o.y, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : "") + (o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "") + (o.id == part::Teleport ? fmt::format(",54,{:.0f}", o.offset) : ""));
+        if (auto zoom = std::getenv("YFAD_ZOOM")) run.objects += fmt::format("1,1913,2,400,3,400,371,{},10,0.3;", zoom);
+        run.shots = std::getenv("YFAD_SHOT") != nullptr;
         run.input = [c = c.get()](BotStep const& s) {
             float off = std::abs(s.y - 90 - static_cast<float>(c->state.y));
             if (off > 0.5f && s.x < c->level.endX - 700) {
@@ -129,7 +145,7 @@ void devBuiltLevels() {
                       << " sim " << c->state.y << " v " << c->state.v << " g " << c->state.ground << " mode " << static_cast<int>(c->state.mode) << " down " << s.down << "\n";
             }
             if (off > c->drift && s.x < c->level.endX - 700) c->drift = off, c->driftX = s.x;
-            while (c->next < c->level.solution.size() && c->level.solution[c->next].x <= s.x + 0.01f) c->down = c->level.solution[c->next++].down;
+            while (c->next < c->level.solution.size() && c->level.solution[c->next].x <= s.x + 0.6f * static_cast<float>(Simulator::stepX(c->state.speed))) c->down = c->level.solution[c->next++].down;
             c->sim.step(c->state, c->down);
             return c->down;
         };
@@ -141,9 +157,45 @@ void devBuiltLevels() {
     botPlay(runs, [](size_t i, BotResult const& r) {
         auto& c = *cases[i];
         if (!r.completed) ++failed;
+        if (std::getenv("YFAD_DUMP")) {  // for tests/replay.cpp
+            std::ofstream d(devOut() + fmt::format("/run_{}_{}.txt", c.config.seed, static_cast<int>(c.config.difficulty)));
+            d << c.level.objects.size() << "\n";
+            for (auto const& o : c.level.objects) d << o.id << " " << o.x << " " << o.y << " " << o.flipY << " " << o.flipX << " " << o.rot << " " << o.offset << " " << o.tall << " " << o.look << "\n";
+            d << r.steps.size() << "\n";
+            for (auto const& s : r.steps) d << fmt::format("{} {} {} {} {} {} {}\n", s.x, s.y - 90, s.vy, s.ground, s.down, s.flipped, s.size);
+            std::ofstream two(devOut() + fmt::format("/two_{}_{}.txt", c.config.seed, static_cast<int>(c.config.difficulty)));
+            for (auto const& s : r.steps) if (s.y2) two << fmt::format("{} {} {}\n", s.x, s.y - 90, s.y2 - 90);
+        }
         f << (r.completed ? "ok   " : "FAIL ") << "seed " << c.config.seed << " difficulty " << static_cast<int>(c.config.difficulty) << " x " << r.x << " of " << c.level.endX
           << " y " << r.y - 90 << " killer " << r.killer << " drift " << c.drift << " at " << c.driftX << " mode " << static_cast<int>(c.state.mode) << std::endl;
     }, [] { f << "DONE, " << failed << " failed" << std::endl; std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
+}
+
+/// YFAD_DEV=switch : what every portal does to the vertical speed, from every form into every other
+void devSwitches() {
+    static std::vector<std::string> names;
+    std::vector<BotRun> runs;
+    using namespace yfad;
+    for (int from = std::getenv("YFAD_FROM") ? std::atoi(std::getenv("YFAD_FROM")) : 0; from < kModeCount; ++from) for (int to = 0; to < kModeCount; ++to) for (int twice : {0}) {
+        if (from == to) continue;
+        BotRun r;
+        if (from) r.objects = fmt::format("1,{},2,150,3,45;", part::Modes[from]);
+        r.objects += "1,35,2,440,3,2;";
+        r.objects += fmt::format("1,{},2,500,3,105,128,1,129,5;", part::Modes[to]);
+        if (twice) r.objects += fmt::format("1,{},2,500,3,45,121,1;", part::Modes[to]);
+        r.objects += "1,1,2,2000,3,810;";
+        r.input = [from](BotStep const& s) { return from == static_cast<int>(Mode::Wave) && s.x > 430; };
+        r.until = 490;
+        runs.push_back(r);
+        names.push_back(fmt::format("{} to {}{}", from, to, twice ? " twice" : ""));
+    }
+    CCScheduler::get()->setTimeScale(4);
+    static std::ofstream f(devOut() + "/switch.txt");
+    botPlay(runs, [](size_t i, BotResult const& r) {
+        f << names[i];
+        for (size_t k = 1; k < r.steps.size(); ++k) if (r.steps[k].x > 462 && r.steps[k].x < 478) f << fmt::format(" {:.3f}", r.steps[k].vy);
+        f << std::endl;
+    }, [] { std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
 }
 
 void devPhysics() {

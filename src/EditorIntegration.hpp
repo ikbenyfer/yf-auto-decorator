@@ -66,6 +66,7 @@ namespace yfad {
         bool prepare();
         void finish();
         std::string serialize(Placement const& o) const;
+        int layerOf(Placement const& o) const { return std::max(0, o.backdrop ? m_config.backgroundLayer : m_config.editorLayer); }
 
         LevelEditorLayer* m_layer = nullptr;
         GenerationConfig m_config;

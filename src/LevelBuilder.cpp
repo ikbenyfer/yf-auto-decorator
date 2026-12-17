@@ -15,6 +15,7 @@ namespace {
     constexpr std::array<std::array<double, 5>, 3> kRampSpeed {{
         {7.621, 7.505, 8.095, 7.631, 6.181}, {4.215, 5.187, 6.222, 7.608, 3.435}, {7.621, 9.423, 11.339, 13.906, 6.181},
     }};
+    constexpr std::array<double, 5> kTurn {1.9164, 1.9144, 1.9224, 1.9224, 1.8804};
     constexpr double kMove = 0.225;  // distance per step for a vertical speed of 1
 
     constexpr bool isSolid(int id) { return id == part::Block || id == part::Plank; }
@@ -86,6 +87,7 @@ namespace {
         float half = mode == Mode::Wave ? 10.f : mode == Mode::Spider ? 13.5f : 15.f;
         return mini ? half * 0.6f : half;
     }
+    float reachOf(Mode mode, bool mini) { return halfOf(mode, mini) * (mode == Mode::Wave ? 0.5f : 1.f); }
     float ceilingOf(Mode mode, bool dual) {
         switch (mode) {
             case Mode::Cube: case Mode::Robot: return dual ? 270.f : 0.f;
@@ -109,6 +111,8 @@ namespace {
             if (o.look) continue;
             auto size = hitbox(o.id);
             Shape s {o.x, o.y, size.w / 2, size.h / 2 * o.tall, o.id, o.flipX, o.flipY, o.rot, o.offset};
+            // The game rounds; what only just misses here can be a hit there.
+            if (isHazard(o.id)) s.hw += 0.3, s.hh += 0.3;
             for (int c = column(o.x - s.hw); c <= column(o.x + s.hw); ++c) m_columns[c - m_first].push_back(s);
         }
     }
@@ -121,7 +125,7 @@ namespace {
         int gravity = s.flipped ? -1 : 1;
         bool const jumper = s.mode == Mode::Cube || s.mode == Mode::Robot;
         double const size = s.mini ? 0.8 : 1, jumpSpeed = kJump[s.speed] * size;
-        double const pull = s.mode == Mode::Cube ? kGravity[s.speed] : s.mode == Mode::Robot ? kGravity[s.speed] * 0.9 : 0.129;
+        double const pull = s.mode == Mode::Cube ? kGravity[s.speed] : s.mode == Mode::Robot ? kTurn[s.speed] / 2 * kMove * 0.9 : 0.129;
 
         // Everything near the player
         std::array<std::vector<Shape> const*, 5> near {};
@@ -131,22 +135,25 @@ namespace {
             if (c >= 0 && c < static_cast<int>(m_columns.size())) near[i] = &m_columns[c];
         }
         auto each = [&](auto&& visit) { for (auto list : near) if (list) for (auto const& o : *list) visit(o); };
+        // A wave is only half as big for portals, orbs and pads.
+        double const reach = reachOf(s.mode, s.mini);
         auto touches = [&](Shape const& o) {
-            return std::abs(o.x - s.x) < o.hw + half && std::abs(o.y - s.y) < o.hh + half;
+            double const own = isHazard(o.id) || isSlope(o.id) ? half : reach;
+            return std::abs(o.x - s.x) < o.hw + own && std::abs(o.y - s.y) < o.hh + own;
         };
         // The spider, its orb and its pad: straight to the surface on the other side
-        auto teleport = [&](int way) {  // 1 = up
+        auto teleport = [&](int way, double x) {  // 1 = up
             s.flipped = way > 0;
             gravity = -way;
             double target = gravity > 0 ? half : top > 0 ? top - half : 1e9;
             each([&](Shape const& o) {
-                if (!isSolid(o.id) || std::abs(o.x - s.x) >= o.hw + half) return;
+                if (!isSolid(o.id) || std::abs(o.x - x) >= o.hw + half) return;
                 double at = o.y + gravity * (o.hh + half);
                 if (gravity > 0 ? at <= s.y + 0.01 && at > target : at >= s.y - 0.01 && at < target) target = at;
             });
             if (target > 1e8) s.dead = true;
             each([&](Shape const& o) {
-                if (!isHazard(o.id) || std::abs(o.x - s.x) >= o.hw + half) return;
+                if (!isHazard(o.id) || std::abs(o.x - x) >= o.hw + half) return;
                 if (o.y + o.hh > std::min(s.y, target) - half && o.y - o.hh < std::max(s.y, target) + half) s.dead = true;
             });
             s.y = previous = target;
@@ -174,7 +181,7 @@ namespace {
             s.ground = false;
             s.boost = s.ramp = 0;
             s.fast = orb == part::OrbRed || orb == part::OrbBlack;
-            if (orb == part::OrbSpider) teleport(orbUp ? 1 : -1);
+            if (orb == part::OrbSpider) teleport(orbUp ? 1 : -1, s.x + kStepX[s.speed]);  // the game looks one step further for this one
             if (orb == part::OrbBlue || orb == part::OrbGreen || orb == (s.mode == Mode::Swing ? part::OrbDash : part::OrbDashFlip)) s.flipped = !s.flipped, gravity = -gravity;
             if (orb == part::OrbDash || orb == part::OrbDashFlip) s.dash = true;
             double power = powerOf(kOrbs, orb, s.mode);
@@ -182,6 +189,10 @@ namespace {
             if (orb == part::OrbBlack) s.v = -power * gravity;
             else if (power > 0) s.v = (orb == part::OrbBlue ? -1 : 1) * gravity * jumpSpeed * power;
         }
+        // From this speed on a ship or UFO falls slower. The game looks at the real direction, and with two players at both alike.
+        double const turned = kTurn[s.speed] * (s.flipped || s.dual ? -1 : 1);
+        if (!down) s.stuck = false;
+        else if (orb == part::OrbSpider) s.stuck = true;
         if (!s.dash && orb != part::OrbSpider) switch (s.mode) {
             case Mode::Cube: {
                 if (down && s.ground) s.v = gravity * jumpSpeed, s.ground = false, s.ramp = 0;
@@ -208,11 +219,12 @@ namespace {
                 if (!s.ground) s.v -= gravity * 0.129;
                 break;
             case Mode::Spider:
-                if (pressed && s.ground) teleport(gravity);
+                if (pressed && s.ground) teleport(gravity, s.x);
                 else if (!s.ground) s.v -= gravity * 0.129;
                 break;
             case Mode::Ship: {
-                double const slow = s.flipped ? -1.9164 : 1.9164;  // the game looks at the real direction
+                bool const down = s.down && !s.stuck;
+                double const slow = turned;
                 double v = s.v * gravity, cap = s.mini ? 0.85 : 1;
                 double const limit = 6.4 / cap;
                 cap = 8 / cap;
@@ -220,28 +232,28 @@ namespace {
                 if (s.fast && v > cap) v -= down ? (s.mini ? 0.081 : 0.069) : (s.mini ? 0.122 : 0.103);
                 else if (s.fast) v += down ? (s.mini ? 0.127 : 0.108) : (s.mini ? 0.101 : 0.086);
                 else if (down) v += v > slow ? (s.mini ? 0.101 : 0.086) : (s.mini ? 0.127 : 0.108);
-                else if (!s.ground) v -= v > slow ? (s.mini ? 0.122 : 0.103) : (s.mini ? 0.081 : 0.069);
+                else v -= v > slow ? (s.mini ? 0.122 : 0.103) : (s.mini ? 0.081 : 0.069);
                 s.v = (s.fast ? v : std::clamp(v, -limit, cap)) * gravity;
                 if (s.v != 0) s.ground = false;
                 break;
             }
             case Mode::Ufo: {
-                double const slow = s.flipped ? -1.9164 : 1.9164;
+                double const slow = turned;
                 double v = s.v * gravity, cap = s.mini ? 0.85 : 1;
-                if (pressed) v = s.mini ? 6.8 : 7, s.ground = false;
-                if (!s.ground) v -= v > slow ? (s.mini ? 0.152 : 0.129) : (s.mini ? 0.101 : 0.086);
+                if (pressed) v = std::max(v, s.mini ? 6.8 : 7.0), s.ground = false;  // never slower than it already goes
+                v -= v > slow ? (s.mini ? 0.152 : 0.129) : (s.mini ? 0.101 : 0.086);
                 if (s.fast && v <= 8 / cap && v >= -6.4 / cap) s.fast = false;
                 s.v = (s.fast ? v : std::clamp(v, -6.4 / cap, 8 / cap)) * gravity;
                 break;
             }
             case Mode::Swing:
                 if (pressed) s.flipped = !s.flipped, gravity = -gravity, s.v *= 0.8, s.ground = false;
-                if (!s.ground) s.v -= gravity * (s.mini ? 0.129 : 0.086);
+                s.v -= gravity * (s.mini ? 0.129 : 0.086);
                 if (std::abs(s.v) <= (s.mini ? 8 / 0.85 : 8)) s.fast = false;
                 if (!s.fast) s.v = std::clamp(s.v, -8.0, 8.0);
                 break;
             default:
-                s.v = (down ? gravity : -gravity) * kStepX[s.speed] / kMove * (s.mini ? 2 : 1);
+                s.v = (down ? gravity : -gravity) * kStepX[s.speed] * 4;
                 s.ground = false;
         }
         if (jumper || s.mode == Mode::Ball || s.mode == Mode::Spider) s.v = gravity * std::max(gravity * s.v, -15.0);
@@ -249,7 +261,7 @@ namespace {
 
         s.x += kStepX[s.speed];
         if (s.dash) s.v = 0, s.y += kStepX[s.speed] * s.dashSlope;
-        else s.y += s.v * kMove;
+        else s.y += s.v * (s.mode != Mode::Wave ? kMove : s.mini ? 0.5 : 0.25);
         s.ground = false;
 
         // Riding up a slope; it throws the cube off at the top.
@@ -282,6 +294,13 @@ namespace {
             s.ramp = 0;
         }
 
+        // Who walks falls a bit in every step, until the ground or a block stops it.
+        bool const standing = wasGround && s.mode == Mode::Ball && s.v == 0;
+        if (wasGround && walks && !s.ramp && !leaving && !s.ground && !s.dash && s.v == 0 && orb != part::OrbSpider) {
+            s.v = -gravity * pull;
+            s.y += s.v * kMove;
+        }
+
         // The ground, and the ceiling every mode but the cube and robot has
         if (s.y <= half) {
             s.y = half;
@@ -293,6 +312,37 @@ namespace {
             if (jumper && !s.flipped && !s.dash) s.dead = true;
             if (s.v >= 0) s.v = 0, s.ground = s.flipped;
         }
+
+        // Portals come before the blocks, so a player who stands on one already has the speed of falling.
+        each([&](Shape const& o) {
+            if (s.dead || isSolid(o.id) || isHazard(o.id) || !touches(o)) return;
+            bool turn = (o.id == part::GravityDown && s.flipped) || (o.id == part::GravityUp && !s.flipped) || (o.id == part::GravityFlip && s.usedPortal != o.x);
+            if (turn) {
+                if (standing) s.v = 0, s.y = previous;  // a ball does not fall before it has left the block
+                s.usedPortal = o.x;
+                s.flipped = !s.flipped;
+                gravity = -gravity;
+                s.v /= 2;
+                s.ground = false;
+                s.boost = std::min(s.boost, 1);  // a robot stops going up
+            }
+            if (o.id == part::Mini) s.mini = true;
+            if (o.id == part::Normal) s.mini = false;
+            if (o.id == part::Dual) s.dual = true;
+            if (o.id == part::DualEnd) s.dual = false;
+            if (o.id == part::Teleport && s.usedPortal != o.x && std::abs(o.x - s.x) < half) s.usedPortal = o.x, s.y = o.y + o.offset, s.ground = false;
+            for (int i = 0; i < static_cast<int>(kSpeedPortals.size()); ++i) if (o.id == kSpeedPortals[i]) s.speed = i;
+            for (int i = 0; i < kModeCount; ++i) {
+                if (o.id != kModePortals[i] || s.mode == static_cast<Mode>(i)) continue;
+                // Out of a form that flies and into one halves the speed, each once.
+                if (flies(s.mode)) s.v /= 2;
+                s.mode = static_cast<Mode>(i);
+                if (flies(s.mode)) s.v /= 2;
+                s.boost = 0;
+                s.dash = false;
+            }
+        });
+        falling = gravity * s.v <= 0;
 
         each([&](Shape const& o) {
             if (s.dead || !isSolid(o.id)) return;
@@ -307,17 +357,10 @@ namespace {
                 s.ground = true;
             } else if (leaving && above) {
                 return;
-            } else if (std::abs(o.y - s.y) < o.hh + half - 0.01) {
+            } else if (std::abs(o.y - s.y) < o.hh + half - 0.06) {
                 s.dead = true;
             }
         });
-        bool const walker = jumper || s.mode == Mode::Ball || s.mode == Mode::Spider;
-        if (wasGround && !s.ground && s.v == 0 && walker && !s.dash) {
-            // Walked off an edge: gravity works from the same step on.
-            s.v -= gravity * pull;
-            s.y += s.v * kMove;
-        }
-
         each([&](Shape const& o) {
             if (s.dead || isSolid(o.id) || !touches(o)) return;
             // A cube that walks to the foot of a slope goes up it.
@@ -333,34 +376,13 @@ namespace {
             else if (isPad(o.id) && s.usedPad != o.x) {
                 s.usedPad = o.x;
                 s.ramp = 0;
-                if (o.id == part::PadSpider) return teleport(o.flipY ? -1 : 1);
+                if (o.id == part::PadSpider) return teleport(o.flipY ? -1 : 1, s.x);
                 if (o.id == part::PadBlue) s.flipped = !s.flipped;
                 s.fast = o.id == part::PadRed;
                 s.boost = 0;
                 if (s.mode != Mode::Wave) s.v = gravity * (o.id == part::PadRed && s.mini && s.mode == Mode::Ship ? 15.2 : o.id == part::PadRed && s.mini && s.mode == Mode::Ufo ? 15.68 : powerOf(kPads, o.id, s.mode)) * size;  // a blue one throws to the other side
                 gravity = s.flipped ? -1 : 1;
                 s.ground = false;
-            }
-            bool turn = (o.id == part::GravityDown && s.flipped) || (o.id == part::GravityUp && !s.flipped) || (o.id == part::GravityFlip && s.usedPortal != o.x);
-            if (turn) {
-                s.usedPortal = o.x;
-                s.flipped = !s.flipped;
-                gravity = -gravity;
-                s.v /= 2;
-                s.ground = false;
-            }
-            if (o.id == part::Mini) s.mini = true;
-            if (o.id == part::Normal) s.mini = false;
-            if (o.id == part::Dual) s.dual = true;
-            if (o.id == part::DualEnd) s.dual = false;
-            if (o.id == part::Teleport && s.usedPortal != o.x && std::abs(o.x - s.x) < 16) s.usedPortal = o.x, s.y = o.y + o.offset, s.ground = false;
-            for (int i = 0; i < static_cast<int>(kSpeedPortals.size()); ++i) if (o.id == kSpeedPortals[i]) s.speed = i;
-            for (int i = 0; i < kModeCount; ++i) {
-                if (o.id != kModePortals[i] || s.mode == static_cast<Mode>(i)) continue;
-                s.mode = static_cast<Mode>(i);
-                if (s.mode != Mode::Spider) s.v /= 2;
-                s.boost = 0;
-                s.dash = false;
             }
         });
         s.v = std::round(s.v * 1000) / 1000;  // the game does this too

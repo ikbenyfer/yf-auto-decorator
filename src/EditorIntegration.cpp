@@ -743,7 +743,7 @@ namespace {
         if (o.flipY) s += ",5,1";
         if (o.sx != 1.f || o.sy != 1.f) s += fmt::format(",128,{:.4f},129,{:.4f}", o.sx, o.sy);
         if (o.highDetail) s += ",103,1";
-        if (int layer = o.backdrop ? m_config.backgroundLayer : m_config.editorLayer; layer > 0) s += fmt::format(",20,{}", layer);
+        s += fmt::format(",20,{}", this->layerOf(o));
         if (o.zLayer <= ZB3) s += ",64,1,67,1";  // the background does not fade in at the screen edge
         return s + ";";
     }
@@ -760,10 +760,15 @@ namespace {
         auto start = std::chrono::steady_clock::now();
         while (m_next < m_queue.size() && std::chrono::steady_clock::now() - start < std::chrono::milliseconds(12)) {
             std::string chunk;
+            size_t const start = m_next;
             size_t end = std::min(m_next + 50, m_queue.size());
             for (; m_next < end; ++m_next) chunk += this->serialize(m_queue[m_next]);
             auto objects = m_layer->createObjectsFromString(chunk, true, true);
             if (!objects) continue;
+            // Also when the editor itself put them on the layer that is open
+            if (objects->count() == end - start) for (size_t i = start; i < end; ++i) {
+                static_cast<GameObject*>(objects->objectAtIndex(static_cast<unsigned>(i - start)))->m_editorLayer = static_cast<short>(this->layerOf(m_queue[i]));
+            }
             std::vector<Ref<GameObject>> rejected;
             for (auto object : CCArrayExt<GameObject*>(objects)) {
                 // Last line of defence: only objects that can never touch the player stay.

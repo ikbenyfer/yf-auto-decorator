@@ -1,0 +1,93 @@
+// Platformer levels in the real game. Developer tool, not in release builds.
+#include "Bot.hpp"
+#include <Geode/Geode.hpp>
+#include <fstream>
+#include <random>
+using namespace geode::prelude;
+std::string devOut();
+
+// YFAD_DEV=platphys : how somebody walks and jumps in a platformer level. One file for each case.
+void devPlatformerPhysics() {
+    static std::vector<std::string> names;
+    std::vector<BotRun> runs;
+    struct Hold { int from, to, what; };  // steps; -1 left, 1 right, 0 jump
+    auto add = [&](std::string name, std::string objects, std::vector<Hold> holds, int steps, int lives = 1) {
+        BotRun r;
+        r.platformer = true;
+        r.lives = lives;
+        r.objects = objects;
+        auto t = std::make_shared<int>(0);
+        r.input = [=](BotStep const&) { ++*t; for (auto h : holds) if (!h.what && *t >= h.from && *t < h.to) return true; return false; };
+        r.walk = [=](BotStep const&, GJBaseGameLayer* layer) {
+            if (*t == 1) for (auto o : CCArrayExt<GameObject*>(layer->m_objects)) if (o->m_objectID == 2063 || o->m_objectID == 3600) log::info("{}: {}", name, std::string(o->getSaveString(layer)));
+            if (*t > steps) { static_cast<PlayLayer*>(layer)->levelComplete(); return 0; }
+            for (auto h : holds) if (h.what && *t >= h.from && *t < h.to) return h.what;
+            return 0;
+        };
+        runs.push_back(r);
+        names.push_back(name);
+    };
+    auto obj = [](int id, float x, float y, std::string extra = "") { return fmt::format("1,{},2,{},3,{}{};", id, x, y, extra); };
+    std::string const distant = obj(1, 6000, 15);
+    add("walk", distant, {{100, 600, 1}, {900, 1300, -1}, {1300, 1500, 1}}, 1700);
+    add("jump", distant, {{100, 105, 0}, {400, 800, 0}}, 1000);
+    add("runjump", distant, {{50, 900, 1}, {400, 405, 0}}, 900);
+    add("standjump", distant, {{100, 500, 1}, {100, 105, 0}}, 500);
+    add("turn", distant, {{50, 420, 1}, {400, 405, 0}, {420, 700, -1}}, 700);
+    add("stop", distant, {{50, 420, 1}, {400, 405, 0}}, 700);
+    for (int pad : {35, 140, 1332}) add(fmt::format("pad{}", pad), distant + obj(pad, 300, 2), {{50, 900, 1}}, 900);
+    add("orb", distant + obj(36, 500, 45), {{50, 900, 1}, {300, 420, 0}}, 900);
+    add("wall", distant + obj(1, 615, 15) + obj(1, 615, 45), {{50, 900, 1}, {400, 405, 0}}, 900);
+    // Does the level end here, and how?
+    add("end_x", distant + obj(3600, 600, 200), {{50, 1500, 1}}, 1500);
+    add("end_touch", distant + obj(3600, 600, 45, ",11,1"), {{50, 1500, 1}}, 1500);
+    add("end_none", obj(1, 600, 15), {{50, 2500, 1}, {250, 2500, 0}}, 2500);
+    // A platform that goes from side to side and one that goes up and down, in a loop of spawn triggers
+    auto loop = [&](int group, int dx, int dy, float time) {
+        std::string const spawned = ",62,1,87,1,57,";
+        return obj(1268, -100, 300, fmt::format(",51,{},63,0", group + 1)) + obj(901, 0, 330, fmt::format(",51,{},28,{},29,{},10,{},30,1,85,2{}{}", group, dx, dy, time, spawned, group + 1))
+            + obj(1268, 0, 360, fmt::format(",51,{},63,{}{}{}", group + 2, time, spawned, group + 1)) + obj(901, 0, 390, fmt::format(",51,{},28,{},29,{},10,{},30,1,85,2{}{}", group, -dx, -dy, time, spawned, group + 2))
+            + obj(1268, 0, 420, fmt::format(",51,{},63,{}{}{}", group + 1, time, spawned, group + 2));
+    };
+    for (bool side : {true, false}) {
+        std::string platform;
+        for (int i = 0; i < 4; ++i) platform += obj(1, i * 30 + 315, 15, ",57,10");
+        add(side ? "move_x" : "move_y", distant + platform + loop(10, side ? 90 : 0, side ? 0 : 90, 2), {{50, 250, 1}, {180, 185, 0}, {1500, 1505, 0}, {1900, 1960, 1}, {1905, 1910, 0}}, 2400);
+        auto& r = runs.back();
+        auto file = std::make_shared<std::ofstream>(devOut() + "/pp/" + names.back() + "_platform.csv");
+        auto walk = r.walk;
+        r.walk = [=](BotStep const& s, GJBaseGameLayer* layer) {
+            if (auto list = layer->m_groups.size() > 10 ? layer->m_groups[10] : nullptr; list && list->count()) {
+                auto o = static_cast<GameObject*>(list->objectAtIndex(0));
+                *file << s.x << "," << s.y << "," << o->getPositionX() << "," << o->getPositionY() << "," << s.ground << "\n";
+            }
+            return walk(s, layer);
+        };
+    }
+    add("checkpoint", distant + obj(2063, 300, 15) + obj(8, 900, 15) + obj(2063, 600, 15), {{50, 4000, 1}}, 2500, 3);
+    add("checkpoint_touch", distant + obj(2063, 300, 15, ",11,1") + obj(8, 900, 15) + obj(2063, 600, 15, ",11,1"), {{50, 4000, 1}}, 2000, 3);
+    add("checkpoint_spawn", distant + obj(2063, 300, 45, ",11,1,448,21") + obj(1, 300, 75, ",57,21") + obj(8, 900, 15), {{50, 4000, 1}}, 2000, 3);
+    add("ceiling", distant + obj(1, 300, 105) + obj(1, 330, 105) + obj(1, 360, 105), {{50, 900, 1}, {170, 175, 0}}, 700);
+    add("spike", distant + obj(8, 400, 15), {{50, 900, 1}}, 900);
+    // Random blocks and random buttons, to compare the simulator with
+    for (int n = 0; n < 24; ++n) {
+        std::mt19937 rng(1000 + n);
+        std::string objects = distant;
+        std::ofstream list(devOut() + fmt::format("/pp/fuzz{}_objects.csv", n));
+        auto put = [&](int id, float x, float y) { objects += obj(id, x, y), list << id << "," << x << "," << y << "\n"; };
+        list << "1,6000,15\n";
+        for (int c = 4; c < 30; ++c) for (int r = 0; r < 9; ++r) if (int const roll = rng() % 100; roll < 14) put(roll < 10 ? 1 : 40, c * 30 + 15.f, r * 30 + (roll < 10 ? 15.f : roll % 2 ? 23.f : 7.f));
+        std::vector<Hold> holds;
+        for (int t = 30; t < 2400;) { int const way = rng() % 5 < 3 ? 1 : rng() % 4 ? -1 : 0, length = 20 + rng() % 220; if (way) holds.push_back({t, t + length, way}); t += length; }
+        for (int t = 40; t < 2400;) { int const length = 4 + rng() % 150; holds.push_back({t, t + length, 0}); t += length + 4 + rng() % 120; }
+        add(fmt::format("fuzz{}", n), objects, holds, 2400);
+    }
+    if (auto only = std::getenv("YFAD_ONLY")) for (size_t i = names.size(); i-- > 0;) if (!names[i].starts_with(only)) names.erase(names.begin() + i), runs.erase(runs.begin() + i);
+    CCScheduler::get()->setTimeScale(4);
+    botPlay(runs, [](size_t i, BotResult const& r) {
+        std::ofstream f(devOut() + "/pp/" + names[i] + ".csv");
+        f.precision(9);
+        for (auto const& s : r.steps) f << s.x << "," << s.y - 90 << "," << s.vy << "," << s.ground << "," << s.down << "," << s.way << "," << s.vx << "," << s.ramp << "\n";
+        log::info("{} steps {} died {} by {} completed {} at {} {}", names[i], r.steps.size(), r.died, r.killer, r.completed, r.x, r.y);
+    }, [] { std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
+}
