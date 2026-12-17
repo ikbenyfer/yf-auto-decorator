@@ -1,0 +1,47 @@
+name: build
+on:
+  push:
+    branches: [fix-ceiling]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: compile
+        shell: cmd
+        run: |
+          mkdir bt
+          set CL_EXE="C:\Program Files\LLVM\bin\clang-cl.exe"
+          %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\free.cpp src\LevelBuilder.cpp src\FreeBuilder.cpp /Fobt\ /Febt\new.exe || exit /b 1
+          git checkout origin/main -- src/FreeBuilder.cpp || exit /b 1
+          %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\free.cpp src\LevelBuilder.cpp src\FreeBuilder.cpp /Fobt\ /Febt\old.exe || exit /b 1
+      - name: old builder shows the bug
+        shell: bash
+        run: |
+          ./bt/old.exe 3 > old.txt || true
+          grep -c "lifts the ceiling" old.txt
+          grep "lifts the ceiling" old.txt | head -5
+      - name: new builder
+        shell: bash
+        run: ./bt/new.exe 10
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod@main
+        id: geode
+        with:
+          sdk: 6.1.0
+          target: Win64
+          build-config: RelWithDebInfo
+          configure-args: -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DFMT_MODULE=OFF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geode
+          path: ${{ steps.geode.outputs.build-output }}
+          if-no-files-found: error
