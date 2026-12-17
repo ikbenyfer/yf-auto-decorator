@@ -18,7 +18,8 @@
     "jukebox": "player",
     "boss-fight": "player",
     "daily": "player",
-    "song-beat": "player"
+    "song-beat": "player",
+    "song-lists": "player"
   },
   "keys": [{
     "id": "301673c4",
