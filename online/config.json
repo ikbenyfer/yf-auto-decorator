@@ -10,7 +10,8 @@
     "no-hitbox": "player",
     "new-builder": "player",
     "gets-harder": "player",
-    "themes": "player"
+    "themes": "player",
+    "random-name": "player"
   },
   "keys": [{
     "id": "301673c4",
