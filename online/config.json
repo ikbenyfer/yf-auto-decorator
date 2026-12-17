@@ -16,7 +16,8 @@
     "game-song": "player",
     "triggers": "player",
     "jukebox": "player",
-    "boss-fight": "player"
+    "boss-fight": "player",
+    "daily": "player"
   },
   "keys": [{
     "id": "301673c4",
