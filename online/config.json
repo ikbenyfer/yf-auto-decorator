@@ -17,7 +17,8 @@
     "triggers": "player",
     "jukebox": "player",
     "boss-fight": "player",
-    "daily": "player"
+    "daily": "player",
+    "song-beat": "player"
   },
   "keys": [{
     "id": "301673c4",
