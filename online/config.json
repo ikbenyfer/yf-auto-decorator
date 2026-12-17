@@ -13,7 +13,8 @@
     "themes": "player",
     "random-name": "player",
     "route": "player",
-    "game-song": "player"
+    "game-song": "player",
+    "triggers": "player"
   },
   "keys": [{
     "id": "301673c4",
