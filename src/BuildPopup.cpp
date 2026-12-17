@@ -41,6 +41,7 @@ namespace yfad {
             }
             o.coins = mod->getSavedValue<bool>("build-coins", true);
             o.firework = mod->getSavedValue<bool>("build-firework", true);
+            o.smooth = mod->getSavedValue<bool>("build-smooth", true);
             o.route = mod->getSavedValue<bool>("build-route", false);
             o.rising = mod->getSavedValue<bool>("build-rising", false);
             o.naming = mod->getSavedValue<bool>("build-naming", false);
@@ -85,6 +86,7 @@ namespace yfad {
         }
         mod->setSavedValue("build-coins", o.coins);
         mod->setSavedValue("build-firework", o.firework);
+        mod->setSavedValue("build-smooth", o.smooth);
         mod->setSavedValue("build-route", o.route);
         mod->setSavedValue("build-rising", o.rising);
         mod->setSavedValue("build-naming", o.naming);
@@ -171,7 +173,7 @@ namespace yfad {
             toggler->setToggled(value);
             toggler->setID(id);
             m_mainLayer->addChild(toggler);
-            text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(112, 0.3f, 0.1f);
         };
         auto& o = buildOptions();
         bool const triggers = everything && online::allowed(online::Feature::Triggers);
@@ -230,19 +232,19 @@ namespace yfad {
 
             // The song
             o.songOffset = layer->m_levelSettings->m_songOffset;
-            toggle("End at song", {278, 71 + up}, o.endAtSong, "end-at-song");
+            toggle("End at song", {278, 72 + up}, o.endAtSong, "end-at-song");
             auto offset = TextInput::create(62.f, "Start 0 s", "chatFont.fnt");
             offset->setCommonFilter(CommonFilter::Float);
             offset->setMaxCharCount(5);
             offset->setScale(0.7f);
-            offset->setPosition({380, 71 + up});
+            offset->setPosition({380, 72 + up});
             offset->setID("song-offset");
             if (o.songOffset > 0) offset->setString(fmt::format("{:g}", o.songOffset));
             offset->setCallback([](std::string const& value) { buildOptions().songOffset = std::clamp(static_cast<float>(std::atof(value.c_str())), 0.f, 600.f); });
             m_mainLayer->addChild(offset);
 
-            text(m_mainLayer, "Space", {272, 53 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
-            auto percent = text(m_mainLayer, "", {400, 53 + up}, 0.28f, "bigFont.fnt", {1, 0.5f});
+            text(m_mainLayer, "Space", {272, 57 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            auto percent = text(m_mainLayer, "", {400, 57 + up}, 0.28f, "bigFont.fnt", {1, 0.5f});
             auto slider = SliderNode::create([percent](SliderNode*, float value) {
                 buildOptions().space = value / 100;
                 percent->setString(fmt::format("{:.0f}%", value).c_str());
@@ -252,19 +254,21 @@ namespace yfad {
             slider->setSnapStep(10);
             slider->setContentSize({56, 10});
             slider->setAnchorPoint({0.5f, 0.5f});
-            slider->setPosition({338, 53 + up});
+            slider->setPosition({338, 57 + up});
             slider->setID("space");
             slider->setValue(o.space * 100);
             percent->setString(fmt::format("{:.0f}%", o.space * 100).c_str());
             m_mainLayer->addChild(slider);
 
-            text(m_mainLayer, "Frame perfects at 60 / 120 / 240 FPS", {334, 38 + up}, 0.5f, "chatFont.fnt", {0.5f, 0.5f})->limitLabelWidth(128, 0.5f, 0.1f);
+            toggle("Smooth gamemode changes", {278, 44 + up}, o.smooth, "smooth");
+
+            text(m_mainLayer, "Frame perfects at 60 / 120 / 240 FPS", {334, 32 + up}, 0.5f, "chatFont.fnt", {0.5f, 0.5f})->limitLabelWidth(128, 0.5f, 0.1f);
             for (int i = 0; i < 3; ++i) {
                 auto input = TextInput::create(50.f, "0", "chatFont.fnt");
                 input->setCommonFilter(CommonFilter::Uint);
                 input->setMaxCharCount(2);
                 input->setScale(0.6f);
-                input->setPosition({292.f + i * 42, 27 + up});
+                input->setPosition({292.f + i * 42, 22 + up});
                 input->setID(fmt::format("perfect-{}", 60 << i));
                 if (o.perfect[i]) input->setString(std::to_string(o.perfect[i]));
                 input->setCallback([i](std::string const& value) { buildOptions().perfect[i] = std::clamp(std::atoi(value.c_str()), 0, 99); });
@@ -274,7 +278,7 @@ namespace yfad {
             auto sprite = ButtonSprite::create("Orbs & Portals", "bigFont.fnt", "GJ_button_05.png", 0.6f);
             sprite->setScale(0.4f);
             auto parts = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onParts));
-            parts->setPosition({334, 11 + up});
+            parts->setPosition({334, 8 + up});
             parts->setID("parts");
             m_buttonMenu->addChild(parts);
         } else {
@@ -537,6 +541,7 @@ namespace yfad {
             for (auto mode : {Mode::Robot, Mode::Spider, Mode::Swing}) config.modes[static_cast<size_t>(mode)] = false;
         } else {
             config.space = o.space;
+            config.smooth = o.smooth;
             config.perfect = o.perfect;
             config.offIn = o.off;
             config.firework = o.firework;
