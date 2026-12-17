@@ -11,7 +11,8 @@
     "new-builder": "player",
     "gets-harder": "player",
     "themes": "player",
-    "random-name": "player"
+    "random-name": "player",
+    "route": "player"
   },
   "keys": [{
     "id": "301673c4",
