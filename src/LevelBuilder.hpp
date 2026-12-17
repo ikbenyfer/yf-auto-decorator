@@ -33,6 +33,7 @@ namespace yfad {
         bool firework = true;      // orbs in the ship that are only there to look at; without it all of them are needed
         bool rising = false;       // starts a few difficulties easier and ends at this one
         float space = 1;           // room between two parts: 1 = normal for the difficulty
+        bool smooth = false;       // from one form into the next in the air, without going back to the ground first
         /// Clicks that have to be right to the frame, at 60, 120 and 240 frames per second
         std::array<int, 3> perfect {};
         std::shared_ptr<std::atomic<bool>> stop;  // set from another thread to give up

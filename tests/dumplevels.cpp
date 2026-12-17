@@ -6,7 +6,7 @@ int main() {
     for (int d : {8, 9}) for (int seed = 1; seed <= 8; ++seed) {
         BuildConfig c;
         c.everything = true, c.seed = seed * 104729, c.difficulty = static_cast<Difficulty>(d), c.seconds = 90;
-        c.modes.fill(true);
+        c.modes.fill(true), c.smooth = true;
         c.beat.period = 60.0 / (128 + seed * 7);
         auto t = std::chrono::steady_clock::now();
         auto l = LevelBuilder::build(c);
