@@ -121,7 +121,9 @@ namespace {
                     m_air = m_config.smooth && !final && !m_state.dual && flies;
                     int rests = restBars, early = restEarly;
                     if (m_air) rests = 0, early = -50;
-                    else if (m_config.smooth && !m_state.dual) rests = std::min(restBars, 1), early = beats(4 * rests - std::min(space, 1.f));
+                    else if (m_config.smooth && !m_state.dual) rests = std::min(restBars, 1), early = beats(4 * rests - std::min(space, 1.f) * (m_hard >= 8 ? 0.3f : 1.f));
+                    // In a short part nobody who walks gets to enough clicks.
+                    if (m_hard == 9 && !flies && !final && last - bar - length > shortest) ++length;
                     section(next, bar, bar + length - (final ? 0 : rests), final ? 0 : early);
                     if (playOn() || attempt >= 14 || m_config.stopped()) {
                         mode = next;
@@ -1548,8 +1550,9 @@ namespace {
             bool const mini = next != Mode::Wave && on(part::Mini, next) && m_rng.chance((m_hard < 8 ? 0.12f : 0.3f) + m_tune.special * 0.3f);
             // Straight through the portal in the air: somebody who flies does that already, the others jump into it.
             bool const jumper = m_state.mode == Mode::Cube || m_state.mode == Mode::Robot || (m_state.mode == Mode::Ball && on(part::GravityDown, current) && on(part::GravityDown, next));
-            bool const leaps = m_config.smooth && !m_state.dual && !m_state.flipped && (!m_state.ground || (jumper && next != current));
-            bool const dual = !leaps && !m_noDual && next != Mode::Spider && next != Mode::Wave && on(part::Dual, next) && m_rng.chance(0.05f + m_tune.special * 0.3f);
+            bool const two = !m_noDual && next != Mode::Spider && next != Mode::Wave && on(part::Dual, next) && m_rng.chance(0.05f + m_tune.special * 0.3f);
+            bool const leaps = m_config.smooth && !m_state.dual && !m_state.flipped && (!m_state.ground || (jumper && next != current && !two));
+            bool const dual = two && !leaps;
             bool const wasDual = m_state.dual;
             std::vector<int> portals;
             if (mini != m_state.mini) portals.push_back(mini ? part::Mini : part::Normal);
