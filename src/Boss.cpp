@@ -524,6 +524,13 @@ namespace {
 
     std::string bossName(int style, uint32_t seed) { return seed ? Born(seed).name : kLooks[static_cast<size_t>(kindOf(style))].name; }
 
+    std::vector<Placement> bossBody(int style, uint32_t seed) {
+        Canvas g;
+        if (seed) draw(g, Born(seed));
+        else draw(g, kindOf(style));
+        return std::move(g.out);
+    }
+
     RoleLook bossLook(int style, uint32_t seed, Role role) {
         auto const kind = kindOf(style);
         auto looks = kLooks[static_cast<size_t>(kind)];

@@ -1,0 +1,317 @@
+#include "PlatformerPopup.hpp"
+#include "EditorIntegration.hpp"
+#include "Online.hpp"
+#include "Textures.hpp"
+#include <random>
+#include <thread>
+
+using namespace geode::prelude;
+
+namespace yfad {
+    using platformer::Kind;
+
+    struct KindInfo { Kind kind; char const* id; char const* name; char const* about; };
+    static constexpr std::array<KindInfo, 4> kKindInfo {{
+        {Kind::Rooms, "rooms", "Rooms", "Closed rooms with a door, and something else to get past in every one of them."},
+        {Kind::Obby, "obby", "Obby", "One obstacle after the other, out in the open above a pit of spikes."},
+        {Kind::OnlyUp, "only-up", "Only Up", "Higher and higher. Falling does not kill you, but you have to climb again."},
+        {Kind::Boss, "boss", "Boss Fight", "Get past its attacks and touch the button at the end of every round to hit it."},
+    }};
+
+    PlatformerOptions& platformerOptions() {
+        static PlatformerOptions options = [] {
+            PlatformerOptions o;
+            auto mod = Mod::get();
+            o.kind = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-kind", 0)), 0, static_cast<int>(kKindInfo.size()) - 1);
+            o.rooms = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-rooms", 10)), 3, 30);
+            o.seed = std::max(0, static_cast<int>(mod->getSavedValue<int64_t>("platformer-seed", 0)));
+            o.checkpoints = mod->getSavedValue<bool>("platformer-checkpoints", true);
+            o.moving = mod->getSavedValue<bool>("platformer-moving", true);
+            o.decorate = mod->getSavedValue<bool>("platformer-decorate", true);
+            return o;
+        }();
+        return options;
+    }
+
+    static void storeOptions() {
+        auto const& o = platformerOptions();
+        auto mod = Mod::get();
+        mod->setSavedValue<int64_t>("platformer-kind", o.kind);
+        mod->setSavedValue<int64_t>("platformer-rooms", o.rooms);
+        mod->setSavedValue<int64_t>("platformer-seed", o.seed);
+        mod->setSavedValue("platformer-checkpoints", o.checkpoints);
+        mod->setSavedValue("platformer-moving", o.moving);
+        mod->setSavedValue("platformer-decorate", o.decorate);
+    }
+
+    // -------------------------------------------------------------------- themes
+    namespace {
+        struct Place { char const* name; char const* style; Backdrop scene; std::optional<Palette> palette; };
+        // Palette order: fill, tile, line, detail, accent, glow, far background, light background | sky, ground
+        std::vector<Place> const& places() {
+            static std::vector<Place> const list {
+                {"Mountain", "nature", Backdrop::Mountains, Palette {{{{70,74,84},{98,104,116},{206,214,224},{120,150,110},{255,220,130},{200,220,240},{92,116,150},{150,176,206}}}, {126,170,214}, {74,92,78}}},
+                {"Cave", "hell", Backdrop::Spires, Palette {{{{34,26,22},{62,48,38},{176,140,100},{104,82,62},{255,200,110},{255,170,80},{52,38,30},{84,62,46}}}, {26,18,14}, {20,14,10}}},
+                {"Volcano", "fire", Backdrop::Volcano, std::nullopt},
+                {"Snow Peak", "ice", Backdrop::Snow, std::nullopt},
+                {"Crystal Cave", "ice", Backdrop::Shards, Palette {{{{34,18,58},{62,36,98},{214,170,255},{140,90,220},{255,240,255},{180,110,255},{70,40,120},{120,80,190}}}, {30,14,54}, {20,10,38}}},
+                {"Forest", "nature", Backdrop::Forest, std::nullopt},
+                {"Space", "space", Backdrop::Cosmos, std::nullopt},
+                {"City", "cyberpunk", Backdrop::City, std::nullopt},
+                {"Factory", "industrial", Backdrop::Factory, std::nullopt},
+                {"Circuit", "tech", Backdrop::Circuit, std::nullopt},
+                {"Prison", "hell", Backdrop::Prison, Palette {{{{36,38,44},{58,62,70},{170,180,196},{100,108,122},{255,90,70},{255,110,80},{48,52,62},{78,84,98}}}, {24,26,32}, {18,20,24}}},
+                {"Deep Sea", "aqua", Backdrop::Ocean, std::nullopt},
+                {"Candy Land", "candy", Backdrop::Candy, std::nullopt},
+                {"Graveyard", "halloween", Backdrop::Graveyard, std::nullopt},
+                {"Winter Village", "christmas", Backdrop::Village, std::nullopt},
+                {"Desert", "desert", Backdrop::Desert, std::nullopt},
+            };
+            return list;
+        }
+    }
+    int sceneryCount() { return static_cast<int>(places().size()); }
+
+    Scenery sceneryOf(uint64_t seed, bool newStyles) {
+        auto rng = Rng(seed).fork(0x7EE);
+        for (;;) {
+            auto const& place = places()[rng.below(sceneryCount())];
+            int const style = styleIndex(place.style);
+            if (style < 0 || (style >= kNewStyles && !newStyles)) continue;
+            Scenery out {place.name, GenerationConfig::forStyle(style)};
+            out.look.scene = static_cast<int>(place.scene);
+            out.look.seed = seed;
+            if (place.palette) out.look.palette = *place.palette, out.look.custom = true;
+            return out;
+        }
+    }
+
+    // -------------------------------------------------------------------- menu
+    PlatformerPopup* PlatformerPopup::open(LevelEditorLayer* layer, Done done, std::function<void()> normal) {
+        auto popup = new PlatformerPopup;
+        if (!popup->init(layer, std::move(done), std::move(normal))) {
+            delete popup;
+            return nullptr;
+        }
+        popup->autorelease();
+        popup->show();
+        return popup;
+    }
+
+    static CCLabelBMFont* text(CCNode* parent, char const* value, CCPoint pos, float scale, char const* font, CCPoint anchor) {
+        auto label = CCLabelBMFont::create(value, font);
+        label->setScale(scale);
+        label->setAnchorPoint(anchor);
+        label->setPosition(pos);
+        parent->addChild(label);
+        return label;
+    }
+
+    bool PlatformerPopup::init(LevelEditorLayer* layer, Done done, std::function<void()> normal) {
+        if (!Popup::init(420.f, 290.f)) return false;
+        m_editor = layer;
+        m_done = std::move(done);
+        m_normal = std::move(normal);
+        this->setID("platformer-popup"_spr);
+        this->setTitle("Platformer", "goldFont.fnt", 0.7f, 16.f);
+
+        auto panel = [&](CCRect area) {
+            auto bg = NineSlice::create("square02b_001.png");
+            bg->setScale(0.5f);
+            bg->setContentSize(area.size * 2.f);
+            bg->setColor({0, 0, 0});
+            bg->setOpacity(75);
+            bg->setPosition({area.getMidX(), area.getMidY()});
+            m_mainLayer->addChild(bg, -1);
+        };
+        panel({14, 88, 392, 130});
+        panel({14, 34, 392, 48});
+
+        auto tab = ButtonSprite::create("Normal", "bigFont.fnt", "GJ_button_04.png", 0.6f);
+        tab->setScale(0.45f);
+        auto back = CCMenuItemSpriteExtra::create(tab, this, menu_selector(PlatformerPopup::onNormal));
+        back->setPosition({66, 273});
+        back->setID("normal");
+        m_buttonMenu->addChild(back);
+
+        m_kinds = CCMenu::create();
+        m_kinds->setPosition({0, 0});
+        m_mainLayer->addChild(m_kinds);
+        m_about = text(m_mainLayer, "", {210, 226}, 0.55f, "chatFont.fnt", {0.5f, 0.5f});
+        this->showKinds();
+
+        // The faces of the game, in the order of the difficulties
+        constexpr std::array frames {1, 2, 3, 4, 5, 7, 8, 6, 9, 10};
+        for (int i = 0; i < kDifficultyCount; ++i) {
+            auto card = CCSprite::create();
+            card->setContentSize({74, 60});
+            if (auto face = yfad::textures::frame(fmt::format("difficulty_{:02}_btn_001.png", frames[i]).c_str())) {
+                auto size = face->getContentSize();
+                face->setScale(std::min(42.f / size.height, 58.f / size.width));
+                face->setPosition({37, 37});
+                card->addChild(face);
+            }
+            if (i >= static_cast<int>(Difficulty::EasyDemon)) {
+                text(card, kDifficultyNames[i], {37, 8}, 0.32f, "bigFont.fnt", {0.5f, 0.5f})->limitLabelWidth(70, 0.32f, 0.1f);
+            }
+            auto button = CCMenuItemSpriteExtra::create(card, this, menu_selector(PlatformerPopup::onDifficulty));
+            button->setTag(i);
+            button->setID(fmt::format("difficulty-{}", i));
+            button->setPosition({54.f + (i % 5) * 78, 185.f - (i / 5) * 63});
+            button->m_scaleMultiplier = 1.1f;
+            m_buttonMenu->addChild(button);
+        }
+
+        auto& o = platformerOptions();
+        auto toggle = [&](char const* name, CCPoint pos, bool& value, char const* id) {
+            auto toggler = Toggler::createWithStandardSprites(0.5f, [&value](Toggler*, bool on) { value = on; });
+            toggler->setAnchorPoint({0.5f, 0.5f});
+            toggler->setPosition(pos);
+            toggler->setToggled(value);
+            toggler->setID(id);
+            m_mainLayer->addChild(toggler);
+            text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(116, 0.3f, 0.1f);
+        };
+        toggle("Checkpoints", {30, 69}, o.checkpoints, "checkpoints");
+        toggle("Moving platforms", {140, 69}, o.moving, "moving");
+        toggle("Decorate", {282, 69}, o.decorate, "decorate");
+        auto input = [&](char const* label, char const* hint, float x, float width, int digits, std::string const& value, char const* id, std::function<void(int)> changed) {
+            text(m_mainLayer, label, {x, 46}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            auto field = TextInput::create(width, hint, "chatFont.fnt");
+            field->setCommonFilter(CommonFilter::Uint);
+            field->setMaxCharCount(digits);
+            field->setScale(0.7f);
+            field->setPosition({x + 50 + width * 0.35f, 46});
+            field->setID(id);
+            field->setString(value);
+            field->setCallback([changed](std::string const& v) { changed(std::atoi(v.c_str())); });
+            m_mainLayer->addChild(field);
+        };
+        input("Rooms", "10", 24, 50, 2, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, 30); });
+        input("Seed", "New every time", 134, 130, 9, o.seed ? std::to_string(o.seed) : "", "seed", [](int n) { platformerOptions().seed = std::max(0, n); });
+        text(m_mainLayer, "Every seed has its own theme", {282, 46}, 0.5f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(118, 0.5f, 0.1f);
+
+        m_status = text(m_mainLayer, "", {20, 19}, 0.6f, "chatFont.fnt", {0, 0.5f});
+        auto remove = ButtonSprite::create("Remove Level", "bigFont.fnt", "GJ_button_06.png", 0.6f);
+        remove->setScale(0.5f);
+        auto button = CCMenuItemSpriteExtra::create(remove, this, menu_selector(PlatformerPopup::onRemove));
+        button->setPosition({368, 19});
+        button->setID("remove-built");
+        m_buttonMenu->addChild(button);
+        this->setStatus("Click a difficulty to make a platformer level.");
+        return true;
+    }
+
+    void PlatformerPopup::showKinds() {
+        m_kinds->removeAllChildren();
+        for (int i = 0; i < static_cast<int>(kKindInfo.size()); ++i) {
+            auto sprite = ButtonSprite::create(kKindInfo[i].name, 120, true, "bigFont.fnt", i == platformerOptions().kind ? "GJ_button_01.png" : "GJ_button_04.png", 28, 0.6f);
+            sprite->setScale(0.68f);
+            auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(PlatformerPopup::onKind));
+            button->setTag(i);
+            button->setID(fmt::format("kind-{}", kKindInfo[i].id));
+            button->setPosition({63.f + i * 98, 245});
+            m_kinds->addChild(button);
+        }
+        m_about->setString(kKindInfo[platformerOptions().kind].about);
+        m_about->limitLabelWidth(390, 0.55f, 0.1f);
+    }
+
+    void PlatformerPopup::onKind(CCObject* sender) {
+        if (m_busy) return;
+        platformerOptions().kind = sender->getTag();
+        // The menu whose button was just clicked cannot go away yet.
+        queueInMainThread([self = Ref<PlatformerPopup>(this)] { self->showKinds(); });
+    }
+
+    void PlatformerPopup::setStatus(std::string const& value, ccColor3B color) {
+        m_status->setString(value.c_str());
+        m_status->setColor(color);
+        m_status->limitLabelWidth(300, 0.6f, 0.1f);
+    }
+
+    void PlatformerPopup::onNormal(CCObject*) {
+        if (m_busy) return;
+        auto open = m_normal;
+        this->onClose(nullptr);
+        if (open) open();
+    }
+
+    void PlatformerPopup::onDifficulty(CCObject* sender) { this->build(static_cast<Difficulty>(sender->getTag())); }
+
+    void PlatformerPopup::build(Difficulty difficulty) {
+        if (m_busy) return;
+        if (editor::findBuilt(m_editor).empty()) return this->start(difficulty);
+        createQuickPopup("Platformer", "The level that was <cy>built before</c> and its decoration are replaced.\nA backup is made first.", "Cancel", "Build",
+            [self = Ref<PlatformerPopup>(this), difficulty](auto, bool yes) { if (yes) self->start(difficulty); });
+    }
+
+    void PlatformerPopup::start(Difficulty difficulty) {
+        if (m_busy) return;
+        if (auto ready = editor::checkLevel(m_editor, {}, true); ready.isErr()) return this->setStatus(ready.unwrapErr(), {255, 190, 90});
+        auto const& o = platformerOptions();
+        m_busy = true;
+        m_stop = std::make_shared<std::atomic<bool>>(false);
+        platformer::Config config;
+        config.kind = kKindInfo[o.kind].kind;
+        config.difficulty = difficulty;
+        config.seed = o.seed ? o.seed : 1 + std::random_device {}() % 999999998;
+        config.rooms = o.rooms;
+        config.checkpoints = o.checkpoints;
+        config.moving = o.moving;
+        config.stop = m_stop;
+        this->setStatus(fmt::format("Making and testing {} ({})... Remove Level stops it.", kKindInfo[o.kind].name, kDifficultyNames[static_cast<size_t>(difficulty)]));
+        this->retain();
+        std::thread([this, config] {
+            auto level = platformer::build(config);
+            queueInMainThread([this, config, level = std::move(level)] {
+                if (!config.stopped() && this->isRunning()) this->place(config, level);
+                this->release();
+            });
+        }).detach();
+    }
+
+    void PlatformerPopup::place(platformer::Config const& config, platformer::Level const& level) {
+        m_busy = false;
+        m_stop = nullptr;
+        auto const scenery = sceneryOf(config.seed, online::allowed(online::Feature::Themes));
+        auto placed = editor::placePlatformer(m_editor, config, level, scenery.look.style, static_cast<uint32_t>(config.seed % 999999 + 1));
+        if (placed.isErr()) return this->setStatus(placed.unwrapErr(), {255, 190, 90});
+        auto const& o = platformerOptions();
+        Notification::create(fmt::format("{} {} built\nTheme: {}\nSeed: {}", kDifficultyNames[static_cast<size_t>(config.difficulty)], kKindInfo[o.kind].name, scenery.name, config.seed), NotificationIcon::Success, 4.f)->show();
+        Ref<PlatformerPopup> keep(this);
+        auto done = std::move(m_done);
+        this->onClose(nullptr);
+        if (done) done(o.decorate ? std::optional(scenery.look) : std::nullopt);
+    }
+
+    void PlatformerPopup::onRemove(CCObject*) {
+        if (m_busy) {
+            if (m_stop) *m_stop = true;
+            m_stop = nullptr;
+            m_busy = false;
+            return this->setStatus("Stopped.", {255, 190, 90});
+        }
+        auto count = editor::findBuilt(m_editor).size();
+        if (!count) return this->setStatus("There is no built level here.", {255, 190, 90});
+        createQuickPopup("Remove Level", fmt::format("Remove the <cy>{}</c> objects that were built, and their decoration?\nYour own objects stay.", count), "Cancel", "Remove",
+            [self = Ref<PlatformerPopup>(this)](auto, bool yes) {
+                if (!yes) return;
+                auto removed = editor::removeBuilt(self->m_editor);
+                if (removed.isErr()) return self->setStatus(removed.unwrapErr(), {255, 110, 110});
+                self->m_editor->m_levelSettings->m_platformerMode = false;
+                self->setStatus(fmt::format("Removed {} objects.", removed.unwrap()), {130, 255, 130});
+            });
+    }
+
+    void PlatformerPopup::onExit() {
+        if (m_stop) *m_stop = true;
+        Popup::onExit();
+    }
+
+    void PlatformerPopup::onClose(CCObject* sender) {
+        if (m_busy) return;
+        storeOptions();
+        Popup::onClose(sender);
+    }
+}

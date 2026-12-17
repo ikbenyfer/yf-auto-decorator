@@ -1,6 +1,7 @@
 #include "EditorIntegration.hpp"
 #include "BackupManager.hpp"
 #include "Boss.hpp"
+#include "Canvas.hpp"
 #include "DecoBlock.hpp"
 #include "Effects.hpp"
 #include "PreviewSystem.hpp"
@@ -302,15 +303,16 @@ namespace {
         return placeLevel(layer, ready.unwrap(), LevelBuilder::build(ready.unwrap()));
     }
 
-    Result<BuildConfig> editor::checkLevel(LevelEditorLayer* layer, BuildConfig config) {
+    Result<BuildConfig> editor::checkLevel(LevelEditorLayer* layer, BuildConfig config, bool platformer) {
         if (GenerationJob::isBusy()) return Err("A generation is already running.");
         if (isPlaytesting(layer)) return Err("Stop the playtest first.");
         auto settings = layer->m_levelSettings;
-        if (settings->m_platformerMode) return Err("This does not work in platformer levels.");
-        if (settings->m_startDual || settings->m_isFlipped || settings->m_mirrorMode || settings->m_twoPlayerMode) {
+        // A platformer level that was built here may be replaced by a normal one.
+        if (!platformer && settings->m_platformerMode && findBuilt(layer).empty()) return Err("This is a platformer level. Use the Platformer tab, or switch platformer mode off.");
+        if (!platformer && (settings->m_startDual || settings->m_isFlipped || settings->m_mirrorMode || settings->m_twoPlayerMode)) {
             return Err("Switch off dual, flipped, mirror and two player mode at the start of the level first.");
         }
-        if (config.everything) {
+        if (!platformer && config.everything) {
             // The level starts the way its settings say. The order of the game is the same as that of Mode.
             if (std::none_of(config.modes.begin(), config.modes.end(), [](bool on) { return on; })) return Err("Switch on at least one form, like the cube or the ship.");
             config.startMode = settings->m_startMode >= 0 && settings->m_startMode < kModeCount ? static_cast<Mode>(settings->m_startMode) : Mode::Cube;
@@ -325,7 +327,7 @@ namespace {
                 default: config.startSpeed = 0;
             }
             config.startMini = settings->m_startMini && config.startMode != Mode::Wave;
-        } else if (settings->m_startMode != 0 || settings->m_startSpeed != Speed::Normal || settings->m_startMini) {
+        } else if (!platformer && (settings->m_startMode != 0 || settings->m_startSpeed != Speed::Normal || settings->m_startMini)) {
             return Err("Set the start of the level to a normal cube at normal speed first.");
         }
         for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
@@ -566,6 +568,7 @@ namespace {
             if (made) created->addObjectsFromArray(made);
         }
         pushUndo(layer, created, UndoCommand::Paste);
+        settings->m_platformerMode = false;
         if (config.everything) {
             // Only different when the form it started with was switched off
             settings->m_startMode = static_cast<int>(config.startMode);
@@ -580,6 +583,104 @@ namespace {
         log::info("Built a level: {:.0f} bpm, {:.1f} ms off the beat, difficulty {}, seed {}, {} objects, {:.0f} s, {} sections", config.beat.bpm(), level.offBeat * 1000, static_cast<int>(config.difficulty), config.seed,
             level.objects.size(), level.seconds, level.sections);
         return Ok(std::move(level));
+    }
+
+    Result<size_t> editor::placePlatformer(LevelEditorLayer* layer, platformer::Config const& config, platformer::Level const& level, int bossStyle, uint32_t bossSeed) {
+        if (isPlaytesting(layer)) return Err("Stop the playtest first.");
+        if (!level.verified) return Err("No playable level came out of this. Please try again.");
+        if (auto removed = removeBuilt(layer); removed.isErr()) return Err(removed.unwrapErr());  // also makes the backup
+
+        // Three groups for everything that moves: what it moves, and two that start each other
+        bool const boss = config.kind == platformer::Kind::Boss && level.rooms.size() > 1;
+        int const movers = static_cast<int>(level.movers.size()), rounds = boss ? static_cast<int>(level.rooms.size()) - 1 : 0;
+        BossPlan plan;
+        plan.groups = movers * 3 + (boss ? 1 + rounds * 2 : 0);
+        std::optional<BossSlots> slots = BossSlots::find(layer, plan);
+        if (!slots) return Err("There are not enough free groups and colors for this level.");
+        int const first = slots->firstGroup, body = first + movers * 3, hearts = body + 1, buttons = hearts + rounds;
+
+        std::string data;
+        size_t count = 0;
+        auto put = [&](int id, float x, float y, std::string const& extra = "", std::string const& groups = "") {
+            data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{}{}{};", id, x, y, kBuiltGroup, kBuiltGroup + 1, groups, extra);
+            ++count;
+        };
+        for (auto const& p : level.pieces) put(p.id, p.x, p.y, (p.flipY ? ",5,1" : std::string()) + (p.rot != 0 ? fmt::format(",6,{:.0f}", p.rot) : ""), p.mover >= 0 ? fmt::format(".{}", first + p.mover * 3) : "");
+        // There and back again, for ever. Everything starts with the level, so it goes the way it did in the test.
+        for (int i = 0; i < movers; ++i) {
+            auto const& m = level.movers[i];
+            int const what = first + i * 3, there = what + 1, back = what + 2;
+            float const x = -220.f - 150 * (i / 12), y = 60.f + (i % 12) * 40, time = m.half / 240.f;
+            auto move = [&](float at, int dir, int group) {
+                put(trigger::Move, x + at, y, fmt::format(",51,{},28,{:.0f},29,{:.0f},10,{:.4f},30,1,85,2,62,1,87,1", what, m.dx * dir, m.dy * dir, time), fmt::format(".{}", group));
+            };
+            auto spawn = [&](float at, int target, float delay, int group) {
+                put(1268, x + at, y, fmt::format(",51,{},63,{:.4f}", target, delay) + (group ? ",62,1,87,1" : ""), group ? fmt::format(".{}", group) : "");
+            };
+            spawn(120, there, 0, 0);
+            move(0, 1, there), spawn(30, back, time, there);
+            move(60, -1, back), spawn(90, there, time, back);
+        }
+        for (size_t i = 1; i < level.rooms.size(); ++i) if (level.rooms[i].checkpoint) put(2063, level.rooms[i].x, level.rooms[i].y, ",11,1");
+        put(3600, level.endX, level.endY + 15, ",11,1");
+
+        if (boss) {
+            for (auto role : kBossRoles) {
+                auto const look = bossLook(bossStyle, bossSeed, role);
+                int const id = slots->channels.at(static_cast<int>(role));
+                BossSlots::s_mine.insert(id);
+                setChannel(layer, id, toCC(look.color), look.opacity, look.blending);
+            }
+            auto middle = [&](int round) { auto const& r = level.rooms[round + 1]; return (r.x + r.toX) / 2; };
+            float const height = 225, x0 = middle(0);  // as high as fits on the screen
+            auto part = [&](Placement const& o, float x, float y, std::string const& groups) {
+                auto color = slots->channels.find(static_cast<int>(o.base));
+                put(o.id, x + o.x, y + o.y, fmt::format(",21,{},24,{},25,{},121,1,64,1,67,1,128,{:.4f},129,{:.4f}", color == slots->channels.end() ? 1011 : color->second, static_cast<int>(o.zLayer), o.zOrder, o.sx, o.sy)
+                    + (std::abs(o.rot) > 0.01f ? fmt::format(",6,{:.2f}", o.rot) : "") + (o.flipX ? ",4,1" : "") + (o.flipY ? ",5,1" : ""), fmt::format(".{}{}", kBossGroup, groups));
+            };
+            for (auto const& o : bossBody(bossStyle, bossSeed)) part(o, x0, height, fmt::format(".{}", body));
+            for (int i = 0; i < rounds; ++i) {
+                // What is left of it, above its head
+                Canvas g;
+                float const w = 104.f / rounds;
+                g.rect(-52 + i * w + 1, 84, -52 + (i + 1) * w - 1, 92, Role::Light, ZB2, 31, 0);
+                for (auto const& o : g.out) part(o, x0, height, fmt::format(".{}.{}", body, hearts + i));
+                // The button at the end of every room
+                auto const& room = level.rooms[i + 1];
+                Canvas b;
+                b.disc({0, 0}, 26, Role::Light, ZB1, 30, 0);
+                b.disc({0, 0}, 16, Role::Accent, ZB1, 31, 0);
+                for (auto const& o : b.out) part(o, room.toX, room.toY, fmt::format(".{}", buttons + i));
+                // Touching it: the boss is hit, loses a piece of its bar and flees to the next room.
+                auto hit = [&](int id, std::string const& extra) { put(id, room.toX, room.toY, extra + ",11,1"); };
+                hit(trigger::Alpha, fmt::format(",51,{},10,0.15,35,0", buttons + i));
+                hit(trigger::Alpha, fmt::format(",51,{},10,0.3,35,0", hearts + rounds - 1 - i));
+                hit(trigger::Shake, ",75,4,10,0.4,84,0.02");
+                for (auto role : {Role::Fill, Role::Accent}) hit(trigger::Pulse, fmt::format(",51,{},7,255,8,255,9,255,45,0,46,0.1,47,0.4,48,0", slots->channels.at(static_cast<int>(role))));
+                if (i + 1 < rounds) hit(trigger::Move, fmt::format(",51,{},28,{:.0f},29,0,10,0.9,30,1,85,2", body, middle(i + 1) - middle(i)));
+                else {
+                    hit(trigger::Move, fmt::format(",51,{},28,0,29,-260,10,1.2,30,2,85,2", body));
+                    hit(trigger::Alpha, fmt::format(",51,{},10,1.2,35,0", body));
+                }
+            }
+        }
+        Ref<CCArray> created = layer->createObjectsFromString(data, true, true);
+        if (!created || created->count() != count) {
+            if (created) for (auto object : CCArrayExt<GameObject*>(created)) layer->removeObject(object, true);
+            return Err("The game did not accept all objects, so the level was not built.");
+        }
+        pushUndo(layer, created, UndoCommand::Paste);
+        auto settings = layer->m_levelSettings;
+        settings->m_platformerMode = true;
+        settings->m_startMode = 0;
+        settings->m_startSpeed = Speed::Normal;
+        settings->m_startMini = settings->m_startDual = settings->m_isFlipped = settings->m_mirrorMode = settings->m_twoPlayerMode = false;
+        settings->m_fixGravityBug = settings->m_fixRobotJump = settings->m_fixRadiusCollision = settings->m_enable22Changes = settings->m_decreaseBoostSlide = settings->m_enableImpulseFix = false;
+        layer->updateLevelColors();
+        s_session.actions.clear();  // not a decoration
+        layer->m_editorUI->updateButtons();
+        log::info("Built a platformer level: kind {}, difficulty {}, seed {}, {} rooms, {} objects", static_cast<int>(config.kind), static_cast<int>(config.difficulty), config.seed, level.rooms.size(), count);
+        return Ok(count);
     }
 
     bool editor::isPlaytesting(LevelEditorLayer* layer) { return layer->m_playbackMode != PlaybackMode::Not; }

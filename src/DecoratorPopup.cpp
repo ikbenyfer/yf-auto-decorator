@@ -5,6 +5,7 @@
 #include "DecoBlock.hpp"
 #include "MusicSelector.hpp"
 #include "Online.hpp"
+#include "PlatformerPopup.hpp"
 #include "PresetStorage.hpp"
 #include "PreviewSystem.hpp"
 #include "ThemePopup.hpp"
@@ -660,6 +661,13 @@ namespace yfad {
         if (m_busy) return;
         if (newSeed) this->onNewSeed(nullptr);
         auto config = usableConfig();
+        if (auto look = std::exchange(m_look, std::nullopt)) {
+            // The theme of a platformer level; the sliders stay those of the player
+            look->density = config.density, look->detail = config.detail, look->glow = config.glow, look->randomness = config.randomness;
+            look->background = std::max(config.background, 40.f), look->symmetry = config.symmetry, look->levelColors = config.levelColors;
+            look->spikes = config.spikes, look->maxObjects = config.maxObjects, look->editorLayer = config.editorLayer, look->backgroundLayer = config.backgroundLayer;
+            config = std::move(*look);
+        }
         this->setBusy(true);
         this->setStatus("Making a backup and analyzing the level...");
         Ref<DecoratorPopup> self(this);
@@ -748,14 +756,24 @@ namespace yfad {
         createQuickPopup("Auto Music", "This level has a <cy>song you picked</c>. Replace it?", "Cancel", "Replace", [choose](auto, bool yes) { if (yes) choose(); });
     }
 
-    void DecoratorPopup::onBuild(CCObject*) {
+    void DecoratorPopup::onBuild(CCObject*) { this->openBuild(); }
+
+    void DecoratorPopup::openBuild() {
         BuildPopup::open(m_editor, [self = Ref<DecoratorPopup>(this)](bool decorate, std::string const& song) {
             self->m_song = song;
             if (decorate) {
                 currentConfig().onlyBackground = false;
                 self->generate(true);
             } else self->setStatus("The level is ready." + (song.empty() ? "" : " Music: " + song + "."), {130, 255, 130});
-        });
+        }, [self = Ref<DecoratorPopup>(this)] { self->openPlatformer(); });
+    }
+
+    void DecoratorPopup::openPlatformer() {
+        PlatformerPopup::open(m_editor, [self = Ref<DecoratorPopup>(this)](std::optional<GenerationConfig> look) {
+            if (!look) return self->setStatus("The platformer level is ready.", {130, 255, 130});
+            self->m_look = std::move(look);
+            self->generate(false);
+        }, [self = Ref<DecoratorPopup>(this)] { self->openBuild(); });
     }
 
     void DecoratorPopup::onBackups(CCObject*) {

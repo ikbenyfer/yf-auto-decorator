@@ -114,8 +114,9 @@ namespace yfad {
     }
 
     // -------------------------------------------------------------------- menu
-    BuildPopup* BuildPopup::open(LevelEditorLayer* layer, Done done) {
+    BuildPopup* BuildPopup::open(LevelEditorLayer* layer, Done done, std::function<void()> platformer) {
         auto popup = new BuildPopup;
+        popup->m_platformer = std::move(platformer);
         if (!popup->init(layer, std::move(done))) {
             delete popup;
             return nullptr;
@@ -310,6 +311,14 @@ namespace yfad {
             surprise->setID("surprise");
             m_buttonMenu->addChild(surprise);
         }
+        if (m_platformer && online::allowed(online::Feature::Platformer)) {
+            auto sprite = ButtonSprite::create("Platformer", "bigFont.fnt", "GJ_button_02.png", 0.6f);
+            sprite->setScale(0.45f);
+            auto tab = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onPlatformer));
+            tab->setPosition({72, kHeight + up - 17});
+            tab->setID("platformer");
+            m_buttonMenu->addChild(tab);
+        }
         this->updateLength();
         if (chooseSong) {
             text(m_mainLayer, "Song ID", {24, 46}, 0.35f, "bigFont.fnt", {0, 0.5f});
@@ -398,6 +407,13 @@ namespace yfad {
         auto difficulty = static_cast<Difficulty>(roll(kDifficultyCount));
         this->build(difficulty);
         m_surprise = std::move(o);
+    }
+
+    void BuildPopup::onPlatformer(CCObject*) {
+        if (m_busy) return;
+        auto open = m_platformer;
+        this->onClose(nullptr);
+        open();
     }
 
     void BuildPopup::onDifficulty(CCObject* sender) { this->build(static_cast<Difficulty>(sender->getTag())); }

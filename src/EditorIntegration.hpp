@@ -1,6 +1,7 @@
 #pragma once
 #include "DecorationGenerator.hpp"
 #include "LevelBuilder.hpp"
+#include "Platformer.hpp"
 #include "Effects.hpp"
 #include <Geode/Geode.hpp>
 
@@ -29,9 +30,11 @@ namespace yfad {
         /// before is replaced. Makes a backup first and can be undone in the editor.
         geode::Result<BuildResult> buildLevel(LevelEditorLayer* layer, BuildConfig config);
         /// The same in three steps, because the middle one (LevelBuilder::build) may run on another thread.
-        geode::Result<BuildConfig> checkLevel(LevelEditorLayer* layer, BuildConfig config);
+        geode::Result<BuildConfig> checkLevel(LevelEditorLayer* layer, BuildConfig config, bool platformer = false);
         geode::Ref<cocos2d::CCArray> placeTriggers(LevelEditorLayer* layer, std::vector<EffectTrigger> const& list);
         geode::Result<BuildResult> placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level, bool route = false);
+        /// A platformer level of Platformer.hpp. Switches the level to platformer mode.
+        geode::Result<size_t> placePlatformer(LevelEditorLayer* layer, platformer::Config const& config, platformer::Level const& level, int bossStyle, uint32_t bossSeed);
         /// Gives a level that is still called "Unnamed" a name. Empty when it already had one.
         std::string nameLevel(LevelEditorLayer* layer, uint64_t seed, int difficulty);
         geode::Result<size_t> removeBuilt(LevelEditorLayer* layer);

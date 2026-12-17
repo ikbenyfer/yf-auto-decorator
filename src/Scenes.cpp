@@ -50,7 +50,7 @@ namespace {
                 last = mode;
 
                 sky();
-                scene(style.backdrops[mode], rng);
+                scene(cfg.scene >= 0 ? static_cast<Backdrop>(cfg.scene) : style.backdrops[mode], rng);
                 haze();
                 upperAir(rng.fork(77));
             }

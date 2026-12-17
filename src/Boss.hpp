@@ -23,6 +23,9 @@ namespace yfad {
     RoleLook bossLook(int style, uint32_t seed, Role role);
     std::string bossName(int style, uint32_t seed = 0);
 
+    /// The boss on its own, around 0, 0
+    std::vector<Placement> bossBody(int style, uint32_t seed);
+
     /// Adds the fight that config.boss asks for to a level that works. The way through the level stays the same.
     void addBoss(BuildResult& level, BuildConfig const& config);
 

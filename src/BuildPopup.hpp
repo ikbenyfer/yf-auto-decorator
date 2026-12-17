@@ -38,7 +38,7 @@ namespace yfad {
     public:
         /// Called after a level was built; the song is empty when the music stayed the same.
         using Done = std::function<void(bool decorate, std::string const& song)>;
-        static BuildPopup* open(LevelEditorLayer* layer, Done done);
+        static BuildPopup* open(LevelEditorLayer* layer, Done done, std::function<void()> platformer = nullptr);
         void build(Difficulty difficulty);
         void stop();
         void useSong(int id);
@@ -51,6 +51,7 @@ namespace yfad {
         void onDifficulty(cocos2d::CCObject* sender);
         void onLength(cocos2d::CCObject* sender);
         void onSurprise(cocos2d::CCObject* sender);
+        void onPlatformer(cocos2d::CCObject* sender);
         void onParts(cocos2d::CCObject* sender);
         void onEffects(cocos2d::CCObject* sender);
         void onExtras(cocos2d::CCObject* sender);
@@ -80,6 +81,7 @@ namespace yfad {
 
         LevelEditorLayer* m_editor = nullptr;
         Done m_done;
+        std::function<void()> m_platformer;  // opens the other tab
         cocos2d::CCLabelBMFont* m_length = nullptr;
         cocos2d::CCLabelBMFont* m_status = nullptr;
         std::optional<BuildOptions> m_surprise;  // random options, for one level

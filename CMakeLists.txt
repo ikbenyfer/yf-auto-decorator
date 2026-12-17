@@ -3,7 +3,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(YFAutoDecorator VERSION 1.8.1)
+project(YFAutoDecorator VERSION 1.9.0)
 
 # In-game object dump + self test. Never enable this for a release build.
 option(YFAD_DEVTOOLS "Build the in-game developer tools" OFF)
@@ -13,7 +13,7 @@ add_library(${PROJECT_NAME} SHARED ${YFAD_SOURCES})
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 
 if (YFAD_DEVTOOLS)
-    target_sources(${PROJECT_NAME} PRIVATE tools/DevTools.cpp tools/SelfTest.cpp tools/Bot.cpp tools/BuildTest.cpp tools/OnlineTest.cpp tools/DecoTest.cpp tools/EffectTest.cpp tools/BossTest.cpp tools/DailyTest.cpp tools/PlatformerTest.cpp)
+    target_sources(${PROJECT_NAME} PRIVATE tools/DevTools.cpp tools/SelfTest.cpp tools/Bot.cpp tools/BuildTest.cpp tools/OnlineTest.cpp tools/DecoTest.cpp tools/EffectTest.cpp tools/BossTest.cpp tools/DailyTest.cpp tools/PlatformerTest.cpp tools/PlatformerPlay.cpp)
     target_compile_definitions(${PROJECT_NAME} PRIVATE YFAD_DEVTOOLS)
     target_link_libraries(${PROJECT_NAME} opengl32)
 endif()

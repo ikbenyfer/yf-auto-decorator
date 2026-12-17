@@ -52,6 +52,8 @@ namespace yfad {
         void onSavePreset(cocos2d::CCObject* sender);
         void onMusic(cocos2d::CCObject* sender);
         void onBuild(cocos2d::CCObject* sender);
+        void openBuild();
+        void openPlatformer();
         void onBackups(cocos2d::CCObject* sender);
 
         LevelEditorLayer* m_editor = nullptr;
@@ -72,6 +74,7 @@ namespace yfad {
         cocos2d::CCMenu* m_swatches = nullptr;
         geode::ProgressBar* m_progress = nullptr;
         bool m_busy = false;
+        std::optional<GenerationConfig> m_look;  // theme of the platformer level that was just built
         std::string m_song;  // chosen for the level that was just built
     };
 

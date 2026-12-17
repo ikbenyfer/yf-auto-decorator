@@ -72,6 +72,7 @@ namespace yfad {
         int backgroundLayer = 0;      // the same for the background
         int editorLayer = 0;          // layer of the editor that the decoration is put on
         int maxObjects = 20000;
+        int scene = -1;               // always this Backdrop; -1 = those of the style. Only for platformer levels.
 
         static GenerationConfig forStyle(int style);
         StyleDef const& styleDef() const { return builtinStyles()[style]; }
