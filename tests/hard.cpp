@@ -1,4 +1,5 @@
 // hard.exe [seeds] : how hard is every difficulty, per way of playing
+#include "Song.hpp"
 #include "LevelBuilder.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -19,6 +20,7 @@ int main(int argc, char** argv) {
             c.everything = true, c.seed = seed * 7919, c.difficulty = static_cast<Difficulty>(d), c.seconds = 60, c.firework = seed % 2;
             c.modes.fill(true);
             c.beat.period = 60.0 / (110 + seed * 37 % 90);
+        if (std::getenv("YFAD_SONG")) addSong(c, seed);
             auto begin = std::chrono::steady_clock::now();
             auto l = LevelBuilder::build(c);
             slow[d] = std::max(slow[d], std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count());

@@ -14,6 +14,8 @@ void devSelfTest();
 void devOnlineTest();
 void devDecoTest();
 void devEffectTest();
+void devBossTest();
+void devDailyTest();
 void devScreenshot(std::string const& name);
 std::string devOut() { auto v = std::getenv("YFAD_OUT"); return v ? v : "."; }
 
@@ -142,6 +144,8 @@ class $modify(MenuLayer) {
             if (env("YFAD_DEV") == "elements") { devElements(); return true; }
             if (env("YFAD_DEV") == "orbs") { devOrbs(); return true; }
             if (env("YFAD_DEV") == "effects") { devEffectTest(); return true; }
+            if (env("YFAD_DEV") == "boss") { devBossTest(); return true; }
+            if (env("YFAD_DEV") == "daily") { devDailyTest(); return true; }
             if (env("YFAD_DEV") == "deco") { devDecoTest(); return true; }
             if (env("YFAD_DEV") == "build") { devBuildTest(); return true; }
             if (env("YFAD_DEV") == "bot") { devBuiltLevels(); return true; }

@@ -1,5 +1,6 @@
 #include "EditorIntegration.hpp"
 #include "BackupManager.hpp"
+#include "Boss.hpp"
 #include "DecoBlock.hpp"
 #include "Effects.hpp"
 #include "PreviewSystem.hpp"
@@ -13,6 +14,8 @@ namespace {
     constexpr int kMarkerFirst = 9961, kMarkerPairs = 18;
     // The same for the objects of the level builder
     constexpr int kBuiltGroup = 9959;
+    // What a boss fight only shows
+    constexpr int kBossGroup = 9958;
     constexpr int kMaxEditorObjects = 80000;
 
     /// What one generation changed. Only valid inside the editor session it was made in.
@@ -170,6 +173,7 @@ namespace {
         out.reserve(layer->m_objects->count());
         for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
             if (isGenerated(object)) continue;
+            if (inGroup(object, kBossGroup) && inGroup(object, kBuiltGroup)) continue;  // not a background of the creator
             ObjInfo o;
             o.id = object->m_objectID;
             o.kind = classify(object);
@@ -349,6 +353,20 @@ namespace {
         auto shader = typeinfo_cast<ShaderGameObject*>(object);
         trigger->m_duration = t.in;
         switch (t.id) {
+            case trigger::Move: {
+                constexpr std::array easings {EasingType::None, EasingType::EaseInOut, EasingType::EaseIn, EasingType::EaseOut};
+                trigger->m_targetGroupID = t.group;
+                trigger->m_moveOffset = ccp(t.dx, t.dy);
+                trigger->m_lockToCameraX = t.follow;
+                trigger->m_moveModX = trigger->m_moveModY = 1;
+                trigger->m_easingType = easings[t.ease];
+                trigger->m_easingRate = 2;
+                break;
+            }
+            case trigger::Alpha:
+                trigger->m_targetGroupID = t.group;
+                trigger->m_opacity = t.value;
+                break;
             case trigger::Pulse:
                 // Changes the colour that is there already, so it goes with every style.
                 trigger->m_targetGroupID = t.channel;
@@ -358,6 +376,11 @@ namespace {
                 trigger->m_fadeInDuration = t.in;
                 trigger->m_holdDuration = t.hold;
                 trigger->m_fadeOutDuration = t.out;
+                if (t.role >= 0) {
+                    trigger->m_pulseMode = 0;
+                    trigger->m_triggerTargetColor = toCC(t.color);
+                    break;
+                }
                 trigger->m_hsvValue.h = t.hold > 0.05f ? t.value : 0;
                 // A bright color cannot get brighter, so it also gets paler.
                 trigger->m_hsvValue.s = t.hold > 0.05f ? 1 : 1.8f - t.value * 0.75f;
@@ -387,6 +410,64 @@ namespace {
                 shader->m_speed = shader->m_waveWidth = shader->m_outer = shader->m_maxSize = t.value;
             }
         }
+    }
+
+    /// Groups and colours for a boss fight that the level itself does not use
+    struct BossSlots {
+        int firstGroup = 0;
+        std::map<int, int> channels;         // Role to channel
+        static inline std::set<int> s_mine;  // channels of earlier fights in this editor
+
+        static std::optional<BossSlots> find(LevelEditorLayer* layer, BossPlan const& plan) {
+            Usage const usage(layer);
+            BossSlots out;
+            int free = 0;
+            for (int id = kBossGroup - 1; id > 0 && free < plan.groups; --id) {
+                free = usage.objectGroups.contains(id) || usage.triggerGroups.contains(id) ? 0 : free + 1;
+                out.firstGroup = id;
+            }
+            if (free < plan.groups) return std::nullopt;
+            auto const& actions = layer->m_levelSettings->m_effectManager->m_colorActionVector;
+            auto taken = [&](int id) { return usage.channels.contains(id) || (id < static_cast<int>(actions.size()) && actions[id] && !s_mine.contains(id)); };
+            int id = 800;
+            for (auto role : kBossRoles) {
+                while (id > 0 && taken(id)) --id;
+                if (id <= 0) return std::nullopt;
+                out.channels[static_cast<int>(role)] = id--;
+            }
+            return out;
+        }
+    };
+
+    static Ref<CCArray> placeBoss(LevelEditorLayer* layer, BossPlan const& plan, BossSlots const& slots, int style, uint32_t seed) {
+        for (auto role : kBossRoles) {
+            auto const look = bossLook(style, seed, role);
+            int const id = slots.channels.at(static_cast<int>(role));
+            BossSlots::s_mine.insert(id);
+            setChannel(layer, id, toCC(look.color), look.opacity, look.blending);
+        }
+        std::string data;
+        for (auto const& part : plan.parts) {
+            auto const& o = part.look;
+            auto color = slots.channels.find(static_cast<int>(o.base));
+            data += fmt::format("1,{},2,{:.2f},3,{:.2f},21,{},24,{},25,{},121,1,64,1,67,1,128,{:.4f},129,{:.4f},57,{}.{}.{}", o.id, o.x, o.y,
+                color == slots.channels.end() ? 1011 : color->second, static_cast<int>(o.zLayer), o.zOrder, o.sx, o.sy, kBossGroup, kBuiltGroup, kBuiltGroup + 1);
+            for (int g : part.groups) data += fmt::format(".{}", slots.firstGroup + g);
+            if (std::abs(o.rot) > 0.01f) data += fmt::format(",6,{:.2f}", o.rot);
+            data += std::string(o.flipX ? ",4,1" : "") + (o.flipY ? ",5,1" : "") + ";";
+        }
+        Ref<CCArray> made = layer->createObjectsFromString(data, true, true);
+        if (!made) made = CCArray::create();
+        auto triggers = plan.triggers;
+        for (auto& t : triggers) {
+            if (t.group >= 0) t.group += slots.firstGroup;
+            if (t.role < 0) continue;
+            if (t.channel) t.color = bossLook(style, seed, static_cast<Role>(t.role)).color;
+            else t.channel = slots.channels.at(t.role);
+        }
+        if (auto placed = editor::placeTriggers(layer, triggers)) made->addObjectsFromArray(placed);
+        layer->updateLevelColors();
+        return made;
     }
 
     Ref<CCArray> editor::placeTriggers(LevelEditorLayer* layer, std::vector<EffectTrigger> const& list) {
@@ -450,9 +531,22 @@ namespace {
         auto removed = removeBuilt(layer);  // also makes the backup
         if (removed.isErr()) return Err(removed.unwrapErr());
 
+        std::optional<BossSlots> slots;
+        if (level.boss) {
+            slots = BossSlots::find(layer, *level.boss);
+            if (!slots) return Err("There are not enough free groups and colors for a boss fight.");
+        }
+        std::map<int, BossPlan::Throw> throws;
+        if (slots) for (auto const& t : level.boss->throws) throws[t.group + 1] = t;
         std::string data;
         for (auto const& o : level.objects) {
-            data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{}{};", o.id, o.x, o.y, kBuiltGroup, kBuiltGroup + 1, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : "")
+            float dx = 0, dy = 0;  // a block that is thrown starts at the boss
+            std::string group;
+            if (auto it = throws.find(o.group); it != throws.end()) {
+                dx = it->second.dx, dy = it->second.dy;
+                group = fmt::format(".{}", slots->firstGroup + o.group - 1);
+            }
+            data += fmt::format("1,{},2,{:.2f},3,{:.2f},57,{}.{}{}{};", o.id, o.x + dx, o.y + dy, kBuiltGroup, kBuiltGroup + 1, group, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : "")
                 + (o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "") + (o.id == part::Teleport ? fmt::format(",54,{:.0f}", o.offset) : "")
                 + (o.tall != 1 ? fmt::format(",128,1,129,{:.4f}", o.tall) : "") + (o.look ? ",121,1" : "") + (o.hidden ? ",135,1" : ""));
         }
@@ -464,6 +558,7 @@ namespace {
         if (auto const effects = planEffects(level, config); !effects.empty()) {
             if (auto triggers = placeTriggers(layer, effects)) created->addObjectsFromArray(triggers);
         }
+        if (slots) created->addObjectsFromArray(placeBoss(layer, *level.boss, *slots, config.bossStyle, config.bossSeed));
         if (route) {
             size_t count = 0;
             auto const dots = routeOf(level, config, count);
@@ -475,6 +570,10 @@ namespace {
             // Only different when the form it started with was switched off
             settings->m_startMode = static_cast<int>(config.startMode);
             settings->m_startMini = config.startMini;
+            constexpr std::array speeds {Speed::Normal, Speed::Fast, Speed::Faster, Speed::Fastest, Speed::Slow};
+            settings->m_startSpeed = speeds[config.startSpeed];
+            // The physics that the simulator knows. With these corrections of the game a way through can be a bit different.
+            settings->m_fixGravityBug = settings->m_fixRobotJump = settings->m_fixRadiusCollision = settings->m_enable22Changes = settings->m_decreaseBoostSlide = settings->m_enableImpulseFix = false;
         }
         s_session.actions.clear();  // not a decoration
         layer->m_editorUI->updateButtons();

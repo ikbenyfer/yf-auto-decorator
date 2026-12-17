@@ -1,3 +1,4 @@
+#include "Song.hpp"
 #include "LevelBuilder.hpp"
 #include <chrono>
 #include <cstdio>
@@ -58,6 +59,7 @@ int main(int argc, char** argv) {
             if (seed == 7) c.perfect = {10, 5, 5};
             c.beat.period = 60.0 / (110 + seed * 37 % 90);
             c.beat.offset = seed % 7 * 0.1;
+        if (seed % 2) addSong(c, seed);
             c.startMode = static_cast<Mode>(seed % kModeCount);
             c.startSpeed = seed % 5;
             c.startMini = seed % 11 == 0 && c.startMode != Mode::Wave;

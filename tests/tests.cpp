@@ -1,6 +1,7 @@
 // Unit tests for the analyzer, database and generator. They run without Geometry Dash:
 //   tests\run-tests.bat
 // The editor side (inserting, undo, saving) is covered by the in-game self test in tools/DevTools.cpp.
+#include "DailyPlan.hpp"
 #include "Canvas.hpp"
 #include "DecorationGenerator.hpp"
 #include "LevelBuilder.hpp"
@@ -253,9 +254,47 @@ void testBeat() {
         CHECK(m.found() && std::abs(m.bpm() - bpm) < 0.05, "%.1f bpm is measured as %.2f", bpm, m.bpm());
         CHECK(std::abs(error) < 0.006, "%.1f bpm: beats are %.1f ms off", bpm, error * 1000);
     }
+    // A shuffle, and a song that gets out of step with itself
+    for (bool shuffle : {true, false}) {
+        std::vector<float> v(kBeatRate * 60);
+        Rng rng(6);
+        std::vector<double> times;
+        for (int b = 0; b < 125; ++b) for (double part : {0., shuffle ? 2 / 3. : 0.5}) times.push_back(0.2 + (b + part) * 60 / 130. + (shuffle ? 0 : 0.04 * std::sin(b / 125. * 6.28)));
+        for (size_t i = 0; i < times.size(); ++i) {
+            size_t const at = static_cast<size_t>(times[i] * kBeatRate);
+            float const loud = i % 2 ? 0.35f : 1.f;  // the beat itself is the loudest
+            for (int k = 0; k < 900 && at + k < v.size(); ++k) v[at + k] += loud * 0.5f * std::exp(-k / 400.f) * std::sin(k * 0.04f) + loud * 0.2f * std::exp(-k / 80.f) * rng.range(-1, 1);
+        }
+        auto m = findBeat(v.data(), v.size());
+        CHECK(m.swing[2] > 0.6 == shuffle, "shuffle %d is seen as %.2f at %.1f bpm", shuffle, m.swing[2], m.bpm());
+        double worst = 0;
+        for (int q = 16; q < 440; q += 2) {
+            double near = 1;
+            for (double t : times) near = std::min(near, std::abs(t - m.at(q)));
+            worst = std::max(worst, near);
+        }
+        CHECK(worst < 0.012, "shuffle %d: a beat is %.1f ms off", shuffle, worst * 1000);
+        CHECK(m.hit(32) > 0.6f && m.hit(34) > 0.6f && m.hit(33) < 0.4f, "what is heard: %.2f %.2f %.2f", m.hit(32), m.hit(33), m.hit(34));
+        auto later = m;
+        later.startAt(10);
+        CHECK(later.offset >= 0 && std::abs(std::remainder(later.at(40) + 10 - m.at(40), 0.0001)) < 1, "starts later");
+        int const bars = static_cast<int>(std::lround((later.offset + 10 - m.offset) / (m.period * 4)));
+        CHECK(std::abs(later.at(40) + 10 - m.at(40 + bars * 16)) < 1e-6, "the same beat when the song starts later");
+    }
     std::vector<float> silence(kBeatRate * 20);
     CHECK(!findBeat(silence.data(), silence.size()).found(), "silence has no beat");
     CHECK(!findBeat(nullptr, 0).found(), "no samples, no beat");
+}
+
+void testDaily() {
+    CHECK(daily::planOf(0).date == "1970-01-01" && daily::planOf(20804).date == "2026-12-17", "dates");
+    std::set<int> themes, songs, difficulties, bosses;
+    for (int day = 20800; day < 21500; ++day) {
+        auto const a = daily::planOf(day), b = daily::planOf(day + 1);
+        CHECK(a.style != b.style && a.track != b.track && a.difficulty != b.difficulty && a.seed != b.seed, "day %d is like the day after", day);
+        themes.insert(a.style), songs.insert(a.track), difficulties.insert(static_cast<int>(a.difficulty)), bosses.insert(static_cast<int>(a.boss));
+    }
+    CHECK(themes.size() == kBuiltinStyles && songs.size() == daily::kTracks && difficulties.size() == kDifficultyCount && bosses.size() == 3, "everything gets its turn");
 }
 
 void testLevelBuilder() {
@@ -364,10 +403,15 @@ void testDecoStyles() {
 }
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    testBeat();
+    if (std::getenv("YFAD_ONLY_BEAT")) return g_failed != 0;
     testDecoBlocks();
     testDecoStyles();
-    testBeat();
+    testDaily();
+    std::printf("beats tested\n");
     testLevelBuilder();
+    std::printf("levels tested\n");
     testAnalyzer();
     testDatabase();
     testStyles();

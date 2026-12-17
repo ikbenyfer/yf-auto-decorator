@@ -1,5 +1,6 @@
 #include "SongPopup.hpp"
 #include "MusicSelector.hpp"
+#include "Online.hpp"
 
 using namespace geode::prelude;
 
@@ -38,6 +39,7 @@ namespace yfad {
             name->setPosition({6, kH / 2 - 1});
             name->limitLabelWidth(track < 0 ? kW - 16 : kW - 42, 0.35f, 0.05f);
             card->addChild(name);
+            if (track >= 0 && music::isReplaced(track)) name->setColor({120, 255, 255});  // a NONG of Jukebox
             if (seconds > 0) {
                 auto time = CCLabelBMFont::create(fmt::format("{}:{:02}", static_cast<int>(seconds) / 60, static_cast<int>(seconds) % 60).c_str(), "chatFont.fnt");
                 time->setScale(0.55f);
@@ -51,6 +53,13 @@ namespace yfad {
             button->setID(fmt::format("track-{}", track));
             button->setPosition({81.f + (i % kColumns) * kW, 216.f - (i / kColumns) * kH});
             m_buttonMenu->addChild(button);
+        }
+        if (Loader::get()->isModLoaded("fleym.nongd") && online::allowed(online::Feature::Jukebox)) {
+            auto about = CCLabelBMFont::create("Blue = a NONG from Jukebox. The level follows that song.", "chatFont.fnt");
+            about->setScale(0.5f);
+            about->setPosition({215, 10});
+            about->setColor({120, 255, 255});
+            m_mainLayer->addChild(about);
         }
         return true;
     }

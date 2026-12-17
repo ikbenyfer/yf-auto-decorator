@@ -12,5 +12,11 @@ namespace yfad {
 
     protected:
         bool init();
+
+    private:
+        void updateBoss();
+        void onBoss(cocos2d::CCObject* sender);
+        float m_top = 160;  // height of the row of the boss
+        cocos2d::CCMenu* m_bossMenu = nullptr;
     };
 }

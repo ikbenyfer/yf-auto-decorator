@@ -32,7 +32,12 @@ namespace {
         {"route", "Show route", std::nullopt},
         {"gets-harder", "Gets harder", std::nullopt},
         {"random-name", "Random name", std::nullopt},
-        {"song-file", "Beat of an MP3 file", std::nullopt},
+        {"jukebox", "Jukebox songs (NONG)", std::nullopt},
+        {"boss-fight", "Boss fight", std::nullopt},
+        {"daily", "Daily challenge", std::nullopt},
+        {"song-beat", "Better beat sync", std::nullopt},
+        {"song-lists", "NCS and saved songs", std::nullopt},
+        {"new-boss", "New boss every time", std::nullopt},
     }};
 
     struct State {

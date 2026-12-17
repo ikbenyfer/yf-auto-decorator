@@ -18,9 +18,8 @@ namespace yfad::music {
     BeatMap beatOf(LevelEditorLayer* layer);
     BeatMap beatOf(GJGameLevel* level, float songOffset);
 
-    /// The same for a music file of the player, with a path in UTF-8
-    BeatMap beatOfFile(std::string const& path, float songOffset);
-    float lengthOfFile(std::string const& path);
+    /// The beat of a main song the way it comes with the game, the same for every player
+    BeatMap beatOfGame(int track);
 
     /// Can this song be played? Also when Jukebox has another file for it.
     bool isReady(int songID);
@@ -37,6 +36,8 @@ namespace yfad::music {
     constexpr int kMainSongs = 22;
     float lengthOfTrack(int track);
     std::string trackTitle(int track);
+    /// Does Jukebox play another file (a NONG) for this main song?
+    bool isReplaced(int track);
 
     /// The longest song that comes with the game, in seconds
     float longest();

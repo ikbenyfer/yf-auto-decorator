@@ -1,4 +1,5 @@
 #include "ModMenu.hpp"
+#include "DailyPopup.hpp"
 #include "Textures.hpp"
 
 using namespace geode::prelude;
@@ -59,7 +60,8 @@ namespace {
     }
 
     bool ModMenu::init() {
-        if (!Popup::init(400.f, 200.f)) return false;
+        bool const daily = online::allowed(online::Feature::Daily);
+        if (!Popup::init(400.f, daily ? 236.f : 200.f)) return false;
         this->setID("mod-menu"_spr);
         this->setTitle("Autobuild", "goldFont.fnt", 0.75f, 18.f);
         panel(m_mainLayer, {16, 84, 368, 80});
@@ -74,6 +76,8 @@ namespace {
         m_rank = text(m_mainLayer, "", {94, 126}, 0.42f, "bigFont.fnt", {0, 0.5f});
         m_player = text(m_mainLayer, "", {94, 103}, 0.6f, "chatFont.fnt", {0, 0.5f});
         m_status = text(m_mainLayer, "", {200, 71}, 0.6f, "chatFont.fnt");
+
+        if (daily) button(m_buttonMenu, this, "Daily Challenge", "GJ_button_03.png", 170, {200, 187}, menu_selector(ModMenu::onDaily), "daily", 0.8f);
 
         m_row = CCMenu::create();
         m_row->setPosition({0, 0});
@@ -118,6 +122,8 @@ namespace {
         m_status->setColor(color);
         m_status->limitLabelWidth(370, 0.6f, 0.1f);
     }
+
+    void ModMenu::onDaily(CCObject*) { if (!m_busy) DailyPopup::open(); }
 
     void ModMenu::onUpdate(CCObject*) {
         if (m_busy) return;

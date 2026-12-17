@@ -58,7 +58,7 @@ namespace yfad {
             if (portal) marks.push_back(timeAt(o.x));
         }
         std::sort(marks.begin(), marks.end());
-        double const beat = config.beat.period, offset = config.beat.offset;
+        double const beat = config.beat.period, offset = config.beat.at(0);
         std::vector<float> parts {0.35f};
         for (float m : marks) {
             while (m - parts.back() > 16) parts.push_back(parts.back() + static_cast<float>(beat * 16));
@@ -68,7 +68,7 @@ namespace yfad {
 
         if (has(Effect::Pulse)) {
             int i = 0;
-            for (double t = offset; t < total - 0.3; t += beat, ++i) {
+            for (double t = offset; t < total - 0.3; t = config.beat.at(++i * 4)) {
                 bool const strong = i % 4 == 0;
                 float const fade = static_cast<float>(std::min(0.5, beat * 0.9));
                 add(trigger::Pulse, 0, static_cast<float>(t), strong ? 1.7f : 1.3f, 0, 0.02f, fade, 1000);

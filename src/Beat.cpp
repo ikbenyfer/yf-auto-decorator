@@ -32,6 +32,94 @@ namespace {
     }
 }
 
+    /// The fine work: where every sound starts to within a few milliseconds, songs that shuffle, songs whose
+    /// tempo is not quite steady, and at which quarters of a beat there is something to hear.
+    static void followAttacks(BeatMap& map, float const* samples, size_t count) {
+        constexpr int hop = 32, window = 128;
+        constexpr double late = 0.0037;  // a click is seen this much before its time
+        int const frames = static_cast<int>((count - window) / hop);
+        std::vector<double> sum(count + 1);
+        for (size_t i = 0; i < count; ++i) {
+            double const d = samples[i] - (i ? samples[i - 1] : 0.f);  // high sounds have the sharpest start
+            sum[i + 1] = sum[i] + d * d;
+        }
+        std::vector<float> loud(frames), attack(frames);
+        for (int f = 0; f < frames; ++f) loud[f] = static_cast<float>(std::log(sum[static_cast<size_t>(f) * hop + window] - sum[static_cast<size_t>(f) * hop] + 1e-4));
+        for (int f = 3; f < frames; ++f) attack[f] = std::max(0.f, loud[f] - loud[f - 3]);
+        auto heard = [&](double time, int wide) {
+            int const f = static_cast<int>(std::lround((time - late) * kBeatRate / hop));
+            float most = 0;
+            for (int i = std::max(0, f - wide); i <= std::min(frames - 1, f + wide); ++i) most = std::max(most, attack[i]);
+            return most;
+        };
+        int const bars = static_cast<int>(map.energy.size());
+        if (bars < 4) return;
+        auto phase = [&](double place, double moved) {
+            double out = 0;
+            for (int b = 0; b < bars * 4; ++b) out += heard(map.offset + (b + place) * map.period + moved, 1);
+            return out / (bars * 4);
+        };
+        // The shuffle: the second half of a beat comes at two thirds.
+        double half = 0, third = 0, early = 0;
+        for (double d = -0.012; d <= 0.0121; d += 0.004) half = std::max(half, phase(0.5, d)), third = std::max(third, phase(2 / 3.0, d)), early = std::max(early, phase(1 / 3.0, d));
+        // The long note of a shuffle comes first, so then the short one was taken for the beat.
+        if (early > half * 2 && early > third * 2) map.offset += map.period / 3, third = early;
+        if (third > half * 2) map.swing = {0, 1 / 3.0, 2 / 3.0, 5 / 6.0};
+
+        // Everything at once
+        double best = 0, moved = 0;
+        for (double d = -0.028; d <= 0.0281; d += 0.002) {
+            double const v = phase(0, d) + 0.7 * phase(map.swing[2], d) - std::abs(d) * 0.5;
+            if (v > best) best = v, moved = d;
+        }
+        map.offset += moved;
+
+        // Every bar on its own, where a jump from one bar to the next has to be worth it
+        constexpr int reach = 26;
+        constexpr double step = 0.003;
+        std::vector<std::array<float, reach * 2 + 1>> fits(bars);
+        for (int b = 0; b < bars; ++b) for (int k = -reach; k <= reach; ++k) {
+            float v = 0;
+            for (int i = 0; i < 4; ++i) {
+                double const t = map.offset + (b * 4 + i) * map.period + k * step;
+                v += heard(t, 1) + 0.7f * heard(t + map.swing[2] * map.period, 1);
+            }
+            fits[b][k + reach] = v;
+        }
+        auto total = fits;
+        std::vector<std::array<int, reach * 2 + 1>> came(bars);
+        for (int b = 1; b < bars; ++b) for (int k = 0; k <= reach * 2; ++k) {
+            float most = -1e9f;
+            for (int from = std::max(0, k - 12); from <= std::min(reach * 2, k + 12); ++from) {
+                float const v = total[b - 1][from] - 1.3f * static_cast<float>(std::abs(from - k));
+                if (v > most) most = v, came[b][k] = from;
+            }
+            total[b][k] += most;
+        }
+        int at = static_cast<int>(std::max_element(total.back().begin(), total.back().end()) - total.back().begin());
+        float steady = 0, moving = 0;
+        std::vector<float> shift(bars);
+        for (int b = bars; b-- > 0;) {
+            shift[b] = static_cast<float>((at - reach) * step);
+            steady += fits[b][reach], moving += fits[b][at];
+            at = came[b][at];
+        }
+        // A steady song stays exactly steady.
+        if (moving > steady * 1.12f) map.shift = std::move(shift);
+
+        int const ticks = bars * 16;
+        std::vector<float> raw(ticks);
+        for (int q = 0; q < ticks; ++q) raw[q] = heard(map.at(q), 4);
+        map.hits.resize(ticks);
+        std::vector<float> around;
+        for (int q = 0; q < ticks; ++q) {
+            around.assign(raw.begin() + std::max(0, q - 32), raw.begin() + std::min(ticks, q + 32));
+            auto const high = around.begin() + static_cast<std::ptrdiff_t>(around.size() * 85 / 100);
+            std::nth_element(around.begin(), high, around.end());
+            map.hits[q] = *high > 0.6f ? std::min(1.f, raw[q] / *high) : 0.5f;  // nothing to hear: no opinion
+        }
+    }
+
     BeatMap findBeat(float const* samples, size_t count) {
         BeatMap map;
         if (count < kBeatRate * 8) return map;
@@ -143,6 +231,24 @@ namespace {
             loudest = std::max(loudest, map.energy.back());
         }
         for (auto& e : map.energy) e /= loudest;
+        for (int b = 0; b < static_cast<int>(map.energy.size()); ++b) {
+            double const t = map.offset + b * 4 * map.period, part = std::min(t, 8 * map.period);
+            if (part < map.period) { map.change.push_back(1); continue; }
+            double const before = std::log(mean(power, t - part, t) + 1e-3), after = std::log(mean(power, t, t + 8 * map.period) + 1e-3);
+            map.change.push_back(static_cast<float>(std::min(1.0, std::abs(after - before) / 1.6)));
+        }
+        followAttacks(map, samples, count);
         return map;
+    }
+
+    void BeatMap::startAt(double start) {
+        double const bar = period * 4;
+        int const skipped = std::max(0, static_cast<int>(std::ceil((start - offset) / bar)));
+        offset += skipped * bar - start;
+        auto cut = [](std::vector<float>& v, size_t n) { v.erase(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(std::min(n, v.size()))); };
+        size_t const n = static_cast<size_t>(skipped);
+        float const last = shift.empty() ? 0 : shift.back();
+        cut(energy, n), cut(change, n), cut(shift, n), cut(hits, n * 16);
+        if (shift.empty() && last != 0) shift.push_back(last);
     }
 }

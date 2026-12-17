@@ -1,5 +1,6 @@
 #include "MusicSelector.hpp"
 #include "EditorIntegration.hpp"
+#include "Online.hpp"
 #include "StylePresets.hpp"
 #include <random>
 
@@ -66,9 +67,10 @@ namespace {
 
     /// What is played for a level. Jukebox can have another file for a song, that starts a bit later.
     struct Source { std::string path; float skip = 0; };
-    static float jukeboxSkip(int id, std::string const& path) {
+    static bool followsJukebox() { return online::allowed(online::Feature::Jukebox); }
+    static float jukeboxSkip(int id) {
         auto jukebox = Loader::get()->getLoadedMod("fleym.nongd");
-        if (!jukebox) return 0;
+        if (!jukebox || !followsJukebox()) return 0;
         auto data = file::readJson(jukebox->getSaveDir() / "manifest" / fmt::format("{}.json", id));
         if (data.isErr()) return 0;
         auto const& song = data.unwrap();
@@ -80,17 +82,25 @@ namespace {
     }
     static Source sourceOf(GJGameLevel* level) {
         bool const custom = hasCustomSong(level);
-        std::string path = custom ? std::string(MusicDownloadManager::sharedState()->pathForSong(level->m_songID)) : std::string(level->getAudioFileName());
+        std::string path = custom ? std::string(MusicDownloadManager::sharedState()->pathForSong(level->m_songID)) : std::string(followsJukebox() ? level->getAudioFileName() : LevelTools::getAudioFileName(level->m_audioTrack));
         if (!path.empty()) path = CCFileUtils::get()->fullPathForFilename(path.c_str(), false);
         if (custom && !exists(path)) return {};
-        return {path, jukeboxSkip(custom ? level->m_songID : -level->m_audioTrack - 1, path)};
+        return {path, jukeboxSkip(custom ? level->m_songID : -level->m_audioTrack - 1)};
     }
+    static Source sourceOf(int track) {
+        auto level = GJGameLevel::create();
+        level->m_songID = 0;
+        level->m_audioTrack = track;
+        return sourceOf(level);
+    }
+    static std::string gameFile(int track) { return CCFileUtils::get()->fullPathForFilename(LevelTools::getAudioFileName(track).c_str(), false); }
+    bool isReplaced(int track) { return sourceOf(track).path != gameFile(track); }
     bool isReady(int songID) {
         auto manager = MusicDownloadManager::sharedState();
-        return manager->isSongDownloaded(songID) || exists(CCFileUtils::get()->fullPathForFilename(manager->pathForSong(songID).c_str(), false));
+        return manager->isSongDownloaded(songID) || followsJukebox() && exists(CCFileUtils::get()->fullPathForFilename(manager->pathForSong(songID).c_str(), false));
     }
 
-    float lengthOfFile(std::string const& name) {
+    static float lengthOfFile(std::string const& name) {
         if (name.empty()) return 0;
         std::string const path = CCFileUtils::get()->fullPathForFilename(name.c_str(), false), key = keyOf(path);
         static std::map<std::string, float> known;
@@ -104,7 +114,10 @@ namespace {
         return known[key] = length / 1000.f;
     }
 
-    float lengthOfTrack(int track) { return lengthOfFile(LevelTools::getAudioFileName(track)); }
+    float lengthOfTrack(int track) {
+        auto const source = sourceOf(track);
+        return std::max(0.f, lengthOfFile(source.path) - source.skip);
+    }
     std::string trackTitle(int track) { return LevelTools::getAudioTitle(track); }
 
     float lengthOf(GJGameLevel* level) {
@@ -192,12 +205,15 @@ namespace {
 
     BeatMap beatOf(LevelEditorLayer* layer) { return beatOf(layer->m_level, layer->m_levelSettings->m_songOffset); }
 
+    static BeatMap beatOfFile(std::string const& path, float songOffset);
+    BeatMap beatOfGame(int track) { return beatOfFile(gameFile(track), 0); }
+
     BeatMap beatOf(GJGameLevel* level, float songOffset) {
         auto const source = sourceOf(level);
         return beatOfFile(source.path, songOffset + source.skip);
     }
 
-    BeatMap beatOfFile(std::string const& path, float songOffset) {
+    static BeatMap beatOfFile(std::string const& path, float songOffset) {
         if (path.empty()) return {};
         auto const key = keyOf(path);
         // Measured once for every song
@@ -212,10 +228,7 @@ namespace {
         auto map = it->second;
         if (!map.found()) return {};
         // The level may start later in the song.
-        double bar = map.period * 4, start = songOffset;
-        int skipped = std::max(0, static_cast<int>(std::ceil((start - map.offset) / bar)));
-        map.offset += skipped * bar - start;
-        map.energy.erase(map.energy.begin(), map.energy.begin() + std::min<size_t>(skipped, map.energy.size()));
+        map.startAt(songOffset);
         return map;
     }
 

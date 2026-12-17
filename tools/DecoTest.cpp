@@ -2,6 +2,8 @@
 // real editor. Needs YFAD_RANK=beta. Results go to YFAD_OUT/deco.txt, screenshots to YFAD_OUT/deco_*.ppm
 #include "../src/BuildPopup.hpp"
 #include "../src/PartsPopup.hpp"
+#include "../src/ExtrasPopup.hpp"
+#include "../src/Online.hpp"
 #include "../src/MusicSelector.hpp"
 #include "../src/DecoBlock.hpp"
 #include "../src/DecoratorPopup.hpp"
@@ -315,32 +317,47 @@ namespace {
                     editor::removeBuilt(layer());
                     later(0.2f);
                 },
-                // The beat of a music file (YFAD_MP3), and the song Jukebox has for Back On Track
+                // A NONG of Jukebox on Back On Track: choosing that song is enough. Expects the mod Jukebox and a manifest.
                 [this] {
-                    if (!std::getenv("YFAD_MP3")) return later(0.1f);
-                    (void)music::beatOfFile(std::getenv("YFAD_MP3"), 0);  // not UTF-8, may not crash
-                    std::string const file = utils::string::wideToUtf8(_wgetenv(L"YFAD_MP3"));
+                    if (!std::getenv("YFAD_NONG")) return later(0.1f);
                     m_level->m_songID = 0, m_level->m_audioTrack = 1;
-                    auto own = music::beatOf(m_level, 0), wanted = music::beatOfFile(file, 0.5f);
-                    m_out << "jukebox " << Loader::get()->isModLoaded("fleym.nongd") << ": " << own.bpm() << " bpm, file " << wanted.bpm() << " bpm" << std::endl;
-                    if (Loader::get()->isModLoaded("fleym.nongd")) check(std::abs(own.bpm() - wanted.bpm()) < 0.01 && std::abs(own.offset - wanted.offset) < 0.01, "the song of Jukebox is followed, with its offset");
+                    auto own = music::beatOfGame(1), used = music::beatOf(m_level, 0);
+                    m_out << "jukebox: " << own.bpm() << " bpm without, " << used.bpm() << " bpm with a NONG, " << music::lengthOfTrack(1) << " s" << std::endl;
+                    check(music::isReplaced(1) && !music::isReplaced(2), "only the song with a NONG is marked");
+                    check(std::abs(own.bpm() - used.bpm()) > 1, "the level follows the NONG");
+                    check(std::abs(music::lengthOf(m_level) - music::lengthOfTrack(1)) < 0.01f, "the list shows the length of the NONG");
+                    buildOptions().songID = 0, buildOptions().track = 1;
                     m_built = false, m_waited = 0;
                     m_build = BuildPopup::open(layer(), [this](bool, std::string const& song) { m_built = true; m_song = song; });
-                    m_build->useFile("C:/nothing.mp3");
-                    check(buildOptions().songFile.empty(), "a file that does not exist is refused");
-                    m_build->useFile(file);
-                    check(buildOptions().songFile == file, "a music file is chosen");
                     later(0.1f);
                 },
-                [this] { later(1.2f); },  // the file was read, so the menu comes late
-                [this] { if (!std::getenv("YFAD_MP3")) return later(0.1f); devScreenshot("deco_mp3"); m_level->m_audioTrack = 3; m_build->build(Difficulty::Hard); later(0.3f); },
-                [this] { if (std::getenv("YFAD_MP3")) waitForBuild(); else later(0.1f); },
+                [this] { if (!std::getenv("YFAD_NONG")) return later(0.1f); press(m_build, "game-song"); later(1.2f); },
                 [this] {
-                    if (!std::getenv("YFAD_MP3")) return later(0.1f);
-                    check(m_built && m_level->m_audioTrack == 3 && m_level->m_songID == 0, "the song of the level stays: " + m_song);
-                    check(m_song.find("BPM") != std::string::npos, "the level follows the file");
-                    buildOptions().songFile.clear();
+                    if (!std::getenv("YFAD_NONG")) return later(0.1f);
+                    devScreenshot("deco_nong");
+                    press(CCDirector::get()->getRunningScene(), "track-1");
+                    m_build->build(Difficulty::Hard);
+                    later(0.3f);
+                },
+                [this] { if (std::getenv("YFAD_NONG")) waitForBuild(); else later(0.1f); },
+                [this] {
+                    if (!std::getenv("YFAD_NONG")) return later(0.1f);
+                    check(m_built && m_level->m_audioTrack == 1 && m_level->m_songID == 0 && m_song.find("BPM") != std::string::npos, "built on the NONG: " + m_song);
+                    buildOptions().track = -1;
                     (void)editor::removeBuilt(layer());
+                    later(0.2f);
+                },
+                // The boss in Extras
+                [this] { ExtrasPopup::open(); later(1.2f); },
+                [this] {
+                    auto scene = CCDirector::get()->getRunningScene();
+                    if (online::allowed(online::Feature::BossFight)) {
+                        press(scene, "boss-1");
+                        check(buildOptions().boss == 1, "Boss fight at the end can be chosen");
+                    }
+                    devScreenshot("deco_boss_menu");
+                    buildOptions().boss = 0;
+                    if (auto popup = scene->getChildByIDRecursive("extras-popup"_spr)) popup->removeFromParent();
                     later(0.2f);
                 },
                 // Remove Level in the middle of a generation made the game crash.

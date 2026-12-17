@@ -15,6 +15,7 @@ namespace yfad {
         bool init() override;
 
     private:
+        void onDaily(cocos2d::CCObject* sender);
         void onUpdate(cocos2d::CCObject* sender);
         void onNormal(cocos2d::CCObject* sender);
         void install(online::Update const& update);

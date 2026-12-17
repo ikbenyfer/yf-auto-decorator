@@ -16,6 +16,9 @@ namespace yfad {
         "Easy", "Normal", "Hard", "Harder", "Insane", "Easy Demon", "Medium Demon", "Hard Demon", "Insane Demon", "Extreme Demon"
     };
 
+    enum class BossMode : uint8_t { None, End, Whole };
+    struct BossPlan;  // see Boss.hpp
+
     struct BuildConfig {
         uint64_t seed = 1;
         int seconds = 60;
@@ -33,11 +36,15 @@ namespace yfad {
         bool firework = true;      // orbs in the ship that are only there to look at; without it all of them are needed
         bool rising = false;       // starts a few difficulties easier and ends at this one
         float space = 1;           // room between two parts: 1 = normal for the difficulty
+        BossMode boss = BossMode::None;
+        int bossStyle = 0;         // theme that decides who the boss is
+        uint32_t bossSeed = 0;     // another boss, that is put together from this number; 0 = the one of the theme
         bool smooth = false;       // from one form into the next in the air, without going back to the ground first
         /// Clicks that have to be right to the frame, at 60, 120 and 240 frames per second
         std::array<int, 3> perfect {};
         std::shared_ptr<std::atomic<bool>> stop;  // set from another thread to give up
         bool stopped() const { return stop && *stop; }
+        bool tempo = false;        // the speed of every part goes with the tempo of the song
         BeatMap beat;  // the clicks follow it; times count from the start of the level
     };
 
@@ -51,6 +58,7 @@ namespace yfad {
         float tall = 1;     // stretched this much upwards and downwards
         bool look = false;  // only there to look at: nobody can touch it
         bool hidden = false;  // cannot be seen while playing
+        int group = 0;        // thrown by the boss: 1 + the group in its plan
     };
 
     /// The button changes at the first physics step at or after x.
@@ -75,6 +83,7 @@ namespace yfad {
         bool verified = false;             // the solution was played through in the simulator
         std::array<int, 3> perfect {};     // frame perfect clicks that were made, at 60, 120 and 240 FPS
         std::vector<Detour> detours;
+        std::shared_ptr<BossPlan> boss;    // when there is a fight
         float failedAt = 0;                // where it went wrong, for the tests
     };
 
@@ -127,6 +136,9 @@ namespace yfad {
     /// Height of the ceiling, or nothing for a cube or robot on its own.
     float ceilingOf(Mode mode, bool dual);
     float halfOf(Mode mode, bool mini);
+
+    /// The speed a level should start with on this song
+    int startSpeedOf(BeatMap const& beat, Difficulty difficulty);
 
     BuildResult buildEverything(BuildConfig const& config);
 

@@ -1,4 +1,5 @@
 // surprise.exe [levels per difficulty] : random options like Surprise Me, every level has to work out
+#include "Song.hpp"
 #include "LevelBuilder.hpp"
 #include <atomic>
 #include <chrono>
@@ -25,6 +26,7 @@ int main(int argc, char** argv) {
             for (int m = 0; m < kModeCount && !c.modes[static_cast<size_t>(c.startMode)]; ++m) if (c.modes[m]) c.startMode = static_cast<Mode>(m);
             if (c.startMode == Mode::Wave) c.startMini = false;
             c.beat.period = 60.0 / (90 + r() % 110);
+            if (i % 3) addSong(c, i);
             if (argc > 2) {
                 std::string modes;
                 for (bool m : c.modes) modes += m ? '1' : '0';

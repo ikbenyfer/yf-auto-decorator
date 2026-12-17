@@ -51,7 +51,7 @@ namespace {
                 sync << index << " level " << result.steps.size() / 240.f << " music " << engine->getMusicTimeMS(0) / 1000.f << " " << std::string(engine->getActiveMusic(0)) << std::endl;
             }
             if (s.x > runs[index].until) return this->end();
-            if (runs[index].shots && s.x > nextShot) nextShot += 1500, later(schedule_selector(Bot::takeShot), 0.f);
+            if (runs[index].shots && s.x > nextShot) nextShot += std::getenv("YFAD_SHOT") ? std::atof(std::getenv("YFAD_SHOT")) : 1500, later(schedule_selector(Bot::takeShot), 0.f);
             bool want = runs[index].input(s);
             if (want != down) { down = want; layer->handleButton(want, 1, true); }
         }

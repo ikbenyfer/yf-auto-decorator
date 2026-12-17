@@ -24,21 +24,24 @@ namespace yfad {
         uint32_t effects = 0xffffffff; // which ones
         bool route = false;            // dots that show one way through the level
         bool rising = false;           // harder and harder
+        int boss = 0;                  // BossMode
+        bool newBoss = true;           // another boss every time instead of the one of the theme
+        int bossSeed = 0;              // always this new one; 0 = a random one
         bool naming = false;           // a random name when the level has none
-        std::string songFile;          // a music file whose beat is followed, in UTF-8
         int track = -1;  // song of a main level, or -1
     };
     /// Kept while the game runs and saved with the mod.
     BuildOptions& buildOptions();
 
     /// One button for every difficulty. A click builds a level.
-    class BuildPopup : public geode::Popup, public MusicDownloadDelegate {
+    class BuildPopup : public geode::Popup, public MusicDownloadDelegate, public MusicBrowserDelegate, public GJDropDownLayerDelegate {
     public:
         /// Called after a level was built; the song is empty when the music stayed the same.
         using Done = std::function<void(bool decorate, std::string const& song)>;
         static BuildPopup* open(LevelEditorLayer* layer, Done done);
         void build(Difficulty difficulty);
         void stop();
+        void useSong(int id);
 
     protected:
         bool init(LevelEditorLayer* layer, Done done);
@@ -52,12 +55,11 @@ namespace yfad {
         void onEffects(cocos2d::CCObject* sender);
         void onExtras(cocos2d::CCObject* sender);
         void onGameSong(cocos2d::CCObject* sender);
-        void onSongFile(cocos2d::CCObject* sender);
-        void pickFile();
-    public:
-        void useFile(std::string const& path);  // empty = none
-    private:
         void updateSong();
+        void onNCS(cocos2d::CCObject* sender);
+        void onSaved(cocos2d::CCObject* sender);
+        void musicBrowserClosed(MusicBrowser* browser) override;
+        void dropDownLayerWillClose(GJDropDownLayer* layer) override;
         void onRemove(cocos2d::CCObject* sender);
         void start(Difficulty difficulty);
         void run(float);

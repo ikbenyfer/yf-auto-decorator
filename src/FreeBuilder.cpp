@@ -56,6 +56,29 @@ namespace {
         int width = 3, every = 4;
     };
 
+    /// The speed that goes with the tempo: the faster the song the faster the player, and once more so in its loud parts.
+    int tempoSpeed(BeatMap const& beat, int bar, std::array<int, 5> const& chances, float extra) {
+        constexpr std::array order {4, 0, 1, 2, 3};  // slow, 1x, 2x, 3x, 4x
+        double bpm = beat.bpm();
+        while (bpm < 85) bpm *= 2;
+        float want = 1 + static_cast<float>((std::min(bpm, 200.) - 112) / 24);
+        if (auto const& e = beat.energy; !e.empty()) {
+            float mean = 0, now = 0;
+            int n = 0;
+            for (float v : e) mean += v / static_cast<float>(e.size());
+            for (int i = std::max(0, bar); i < std::min<int>(bar + 4, static_cast<int>(e.size())); ++i) now += e[i], ++n;
+            if (n) want += std::clamp((now / static_cast<float>(n) / std::max(0.01f, mean) - 1) * 3, -1.4f, 1.2f);
+        }
+        want += extra;
+        int best = 0;
+        float least = 1e9f;
+        for (int i = 0; i < 5; ++i) {
+            if (!chances[order[i]]) continue;
+            if (float const off = std::abs(want - static_cast<float>(i)); off < least) least = off, best = order[i];
+        }
+        return best;
+    }
+
     Simulator::State startOf(BuildConfig const& config) {
         Simulator::State s;
         s.mode = config.startMode;
@@ -100,6 +123,15 @@ namespace {
             while (true) {
                 int const shortest = shortestPart();
                 int length = shortest + m_rng.below(shortest);
+                // A new part starts where the music changes.
+                if (auto const& change = m_config.beat.change; !change.empty()) {
+                    float most = 0;
+                    for (int n = shortest; n < shortest * 2; ++n) {
+                        if (bar + n >= static_cast<int>(change.size())) break;
+                        float const value = change[bar + n] + ((bar + n) % 4 ? 0.f : 0.12f) + (n == length ? 0.08f : 0.f);
+                        if (value > most) most = value, length = n;
+                    }
+                }
                 if (last - bar - length < shortest) length = last - bar;
                 bool final = bar + length >= last;
                 bool again = false;
@@ -186,12 +218,27 @@ namespace {
         Simulator::State firstState() const { return startOf(m_config); }
 
         // ---------------------------------------------------------------- time
-        int tickStep(int quarters) const { return static_cast<int>(std::lround((m_config.beat.offset + quarters * m_config.beat.period / 4) * 240)); }
+        int tickStep(int quarters) const { return static_cast<int>(std::lround(m_config.beat.at(quarters) * 240)); }
         int barStep(int bar) const { return tickStep(bar * 16); }
         int nextTick(int step, int unit) const {
             int n = static_cast<int>(std::floor((step / 240.0 - m_config.beat.offset) / (m_config.beat.period / 4 * unit))) * unit;
+            while (tickStep(n - unit) >= step) n -= unit;
             while (tickStep(n) < step) n += unit;
             return n;
+        }
+        /// The same for a click: a little later when there is something to hear at that moment and nothing at the first one.
+        int hitTick(int step, int unit) const {
+            auto const& beat = m_config.beat;
+            int const first = nextTick(step, unit), fine = std::max(1, unit / 2);
+            if (beat.hits.empty()) return first;
+            int best = first;
+            float most = -1;
+            for (int n = nextTick(step, fine); n <= first + unit; n += fine) {
+                float const late = static_cast<float>(n - first) / static_cast<float>(unit);
+                float const value = beat.hit(n) - (late > 0 ? 0.45f * late : 0.f) - (n % unit ? 0.2f : 0.f);
+                if (value > most) most = value, best = n;
+            }
+            return best;
         }
         int beats(float count) const { return static_cast<int>(count * m_config.beat.period * 240); }
         double dx() const { return Simulator::stepX(m_state.speed); }
@@ -484,7 +531,7 @@ namespace {
                 double feet = s.y + (s.flipped ? half() : -half());
                 if (!s.ground || s.flipped != next.top || std::abs(feet - next.level * kCell) > 0.5) return false;
                 bool home = !next.top && next.level == 0;
-                int at = nextTick(now + slip + 1, m_tune.unit);
+                int at = hitTick(now + slip + 1, m_tune.unit);
                 if (!spider && rng.chance(m_hard < 8 ? 0.3f : 0.1f)) at += m_tune.unit * (1 + rng.below(m_hard < 5 ? 2 : 1));
                 int jump = tickStep(at);
                 bool last = home && !first && until - now <= beats(tail);
@@ -612,7 +659,7 @@ namespace {
                         air = true;
                         continue;
                     }
-                    int moment = nextTick(now + std::max(static_cast<int>(70 / dx), 28), m_tune.unit) + m_tune.unit * rng.below(m_tune.unit == 1 ? 3 : 2);
+                    int moment = hitTick(now + std::max(static_cast<int>(70 / dx), 28), m_tune.unit) + m_tune.unit * rng.below(m_tune.unit == 1 ? 3 : 2);
                     if (until - tickStep(moment) < 110) break;
                     if (!run(tickStep(moment) - now)) { undo(); break; }
                     if (s.ground || s.y < 48 || s.y > (two ? rows * kCell - 48 : 235)) { undo(); break; }
@@ -626,7 +673,7 @@ namespace {
                     int length = 0;
                     if (id == part::OrbDash || id == part::OrbDashFlip) {
                         // The dash orb is aimed: at a height to fly to, reached when the button is let go on a beat.
-                        int stop = nextTick(now + 34, m_tune.unit) + m_tune.unit * rng.below(m_tune.unit == 4 ? 1 : 3);
+                        int stop = hitTick(now + 34, m_tune.unit) + m_tune.unit * rng.below(m_tune.unit == 4 ? 1 : 3);
                         length = tickStep(stop) - now;
                         if (until - tickStep(stop) < 110 || length > 170) { undo(); break; }
                         float goal = rng.range(60, two ? rows * kCell - 60 : 200);
@@ -1140,6 +1187,8 @@ namespace {
                         cost += off * off / length;
                         if (t.y < low - 15 || t.y > high + 15) cost += 400;
                     }
+                    // A click belongs to a sound.
+                    if (choice && !m_config.beat.hits.empty()) cost += std::max(0.f, 0.5f - m_config.beat.hit(tick)) * (m_hard >= 8 ? 500 : ship ? 900 : 1600);
                     cost += static_cast<float>(t.v * t.v) * (ship ? 60 : swing ? 25 : 4);
                     if (depth > 1) cost += self(self, t, tick + unit, depth - 1).first;
                     if (cost < best.first) best = {cost, choice};
@@ -1470,6 +1519,11 @@ namespace {
                     tick = nextTick(startStep + static_cast<int>(((at + length) * kCell - startX) / speed) - 4, 1);
                 } else {
                     auto pick = options[rng.below(std::min<int>(static_cast<int>(options.size()), wild + 1))];
+                    if (!m_config.beat.hits.empty() && rng.chance(0.75f)) {
+                        for (size_t i = 0; i < options.size() && i < static_cast<size_t>(wild) + 2; ++i) {
+                            if (m_config.beat.hit(options[i].tick) > m_config.beat.hit(pick.tick) + 0.2f) pick = options[i];
+                        }
+                    }
                     length = pick.length;
                     tick = pick.tick;
                 }
@@ -1557,6 +1611,8 @@ namespace {
                     speed = 0;
                     while (pick >= chances[speed]) pick -= chances[speed++];
                 } else for (int i = 0; i < 5; ++i) if (on(part::Speeds[i], next)) speed = i;  // only one this difficulty never takes
+                if (total && m_config.tempo && m_config.beat.found()) speed = tempoSpeed(m_config.beat, bar, chances, m_rng.range(-0.5f, 0.5f) * (m_hard >= 8 ? 2 : 1));
+                else {
                 // Loud parts of the song are faster than quiet ones.
                 auto const& energy = m_config.beat.energy;
                 if (bar < static_cast<int>(energy.size())) {
@@ -1564,6 +1620,7 @@ namespace {
                     for (float e : energy) mean += e / energy.size();
                     if (energy[bar] > mean * 1.08f && speed == 4 && on(part::Speeds[0], next)) speed = 0;
                     if (energy[bar] < mean * 0.85f && speed > 0 && speed < 4 && on(part::Speeds[speed - 1], next)) --speed;
+                }
                 }
             }
             bool const mini = next != Mode::Wave && on(part::Mini, next) && m_rng.chance((m_hard < 8 ? 0.12f : 0.3f) + m_tune.special * 0.3f);
@@ -2269,6 +2326,8 @@ namespace {
     static void addCoins(BuildResult& level, BuildConfig const& config) {
         CoinRoutes(level, config).run();
     }
+
+    int startSpeedOf(BeatMap const& beat, Difficulty difficulty) { return tempoSpeed(beat, 0, kTuning[static_cast<size_t>(difficulty)].speeds, 0); }
 
     BuildResult buildEverything(BuildConfig const& config) {
         BuildResult result;

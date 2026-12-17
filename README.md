@@ -30,7 +30,11 @@ Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes 
 - **No hitbox**: decoreert ook blokken zonder hitbox. **Layer**: de editorlaag waar de decoratie op komt.
 - **Song ID** in Build Level: bouwt op de beat van een eigen nummer en downloadt het als dat nodig is.
 - **Main Game Song** in Build Level: bouwt op een van de 22 nummers van het spel zelf.
-- **MP3** in Build Level: kies een muziekbestand en het level volgt de beat daarvan. Het spel speelt het bestand niet zelf af; kies hetzelfde bestand in de mod **Jukebox** om het te horen. Nummers die je in Jukebox al hebt vervangen, herkent de mod vanzelf.
+- **NCS** en **Saved** naast Song ID: kies een nummer uit de NCS-lijst of uit je opgeslagen nummers.
+- **Main Game Song**: heb je een nummer vervangen met de mod **Jukebox** (een NONG), dan volgt het level dat nummer. Die nummers zijn blauw.
+- **Betere beat sync**: klikken vallen op geluiden die je echt hoort, ook bij shuffle en bij nummers waarvan het tempo een beetje schuift. De snelheid van elk deel volgt het tempo en de drukte van het nummer.
+- **Boss fight** in Extras: het level eindigt met een baas, of het hele level is een gevecht. Elk van de 19 thema's heeft een eigen baas, die op de beat lasers uit zijn ogen schiet en blokken gooit. Met **New boss** krijg je elke keer een nieuwe baas; met een seed steeds dezelfde.
+- **Daily Challenge** in het menu van de mod: elke dag (UTC) krijgt iedereen met dezelfde versie van de mod hetzelfde nieuwe level, met een andere moeilijkheid en een ander thema.
 - **Use triggers** in Build Level: effecten op de beat, zoals pulsen, zoom, kantelen, schudden, glitch en bewegende blokken. Met **Trigger Effects** kies je welke. Ze veranderen alleen hoe het level eruitziet.
 - Wave-delen gebruiken steile slopes; in de makkelijke levels ook brede.
 - **Extras**: *Show route* (stippen laten een weg door het level zien), *Gets harder* (het level begint makkelijker en eindigt op de gekozen moeilijkheid) en *Random name*.
