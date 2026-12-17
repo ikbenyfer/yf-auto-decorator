@@ -45,7 +45,7 @@ namespace {
             if (std::getenv("YFAD_RESPAWN") && room == 3 && at >= 30) { way = r.ship || time % 480 < 60 ? 0 : 1, down = false; return; }
             if (at < 0) {
                 // Through the portal, or still where it started
-                bool const through = room && level.rooms[room - 1].warp && std::abs(s.x - level.rooms[room - 1].toX) < 80;
+                bool const through = room && level.rooms[room - 1].warp && std::abs(s.x - level.rooms[room - 1].toX) < 80 && std::abs(y - level.rooms[room - 1].toY) < 200;
                 if (through) { way = 1, down = false; return; }
                 if (!room && r.warp && s.x < 100) { way = 0, down = false; return; }
             }
@@ -155,7 +155,7 @@ namespace {
             auto const& c = kCases[m_at];
             auto layer = LevelEditorLayer::get();
             platformer::Config config;
-            config.kind = c.kind, config.difficulty = static_cast<Difficulty>(c.difficulty), config.seed = c.seed, config.rooms = 6;
+            config.kind = c.kind, config.difficulty = static_cast<Difficulty>(c.difficulty), config.seed = c.seed, config.rooms = std::getenv("YFAD_ROOMS") ? std::atoi(std::getenv("YFAD_ROOMS")) : 6;
             auto player = std::make_shared<Player>();
             auto const scenery = sceneryOf(c.seed, true);
             auto const eye = bossEye(scenery.look.style, static_cast<uint32_t>(c.seed));

@@ -138,6 +138,8 @@ namespace yfad::platformer {
 
     /// Inside of a screen in Rooms, in blocks
     constexpr int kScreenWide = 17, kScreenHigh = 8;
+    /// The most rooms somebody can ask for
+    constexpr int mostRooms(Kind kind) { return kind == Kind::Rooms ? 100 : 30; }
 
     /// Which way to walk to come to a stop at x; 0 when there. For between two rooms.
     int settle(Walker::State const& s, double x);

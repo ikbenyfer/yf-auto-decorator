@@ -14,7 +14,7 @@ namespace yfad {
 
     struct KindInfo { Kind kind; char const* id; char const* name; char const* about; };
     static constexpr std::array<KindInfo, 5> kKindInfo {{
-        {Kind::Rooms, "rooms", "Rooms", "Small rooms of one screen, with a portal to the next one. Every room has its own idea."},
+        {Kind::Rooms, "rooms", "Rooms", "Small rooms of one screen, with a portal to the next one. Up to 100 rooms."},
         {Kind::Obby, "obby", "Obby", "One obstacle after the other above a pit of spikes, with orbs and pads."},
         {Kind::OnlyUp, "only-up", "Only Up", "Higher and higher. Falling does not kill you, but you have to climb again."},
         {Kind::Boss, "boss", "Boss Fight", "Get past its attacks and touch the button at the end of every round to hit it."},
@@ -26,7 +26,7 @@ namespace yfad {
             PlatformerOptions o;
             auto mod = Mod::get();
             o.kind = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-kind", 0)), 0, static_cast<int>(kKindInfo.size()) - 1);
-            o.rooms = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-rooms", 10)), 3, 30);
+            o.rooms = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-rooms", 10)), 3, platformer::mostRooms(Kind::Rooms));
             o.seed = std::max(0, static_cast<int>(mod->getSavedValue<int64_t>("platformer-seed", 0)));
             o.checkpoints = mod->getSavedValue<bool>("platformer-checkpoints", true);
             o.howMany = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-checkpoint-count", -1)), -1, 29);
@@ -193,7 +193,7 @@ namespace yfad {
             field->setCallback([changed](std::string const& v) { changed(std::atoi(v.c_str())); });
             m_mainLayer->addChild(field);
         };
-        input("Rooms", "10", 24, 50, 2, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, 30); });
+        input("Rooms", "10", 24, 50, 3, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, platformer::mostRooms(Kind::Rooms)); });
         input("Seed", "New every time", 134, 112, 9, o.seed ? std::to_string(o.seed) : "", "seed", [](int n) { platformerOptions().seed = std::max(0, n); });
         toggle("Auto music", {290, 46}, o.music, "music");
 
@@ -288,7 +288,7 @@ namespace yfad {
         config.kind = kKindInfo[o.kind].kind;
         config.difficulty = difficulty;
         config.seed = o.seed ? o.seed : 1 + std::random_device {}() % 999999998;
-        config.rooms = o.rooms;
+        config.rooms = std::min(o.rooms, platformer::mostRooms(config.kind));
         bool const counted = config.kind == Kind::Obby || config.kind == Kind::OnlyUp;
         config.checkpoints = counted || o.checkpoints;
         config.howMany = counted ? o.howMany : -1;

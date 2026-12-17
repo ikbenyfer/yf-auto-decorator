@@ -828,11 +828,12 @@ namespace yfad::platformer {
             constexpr int wide = kScreenWide, high = kScreenHigh, from = 3, to = 14;
             constexpr std::array names {"gaps", "spiky ascent", "spikes", "pillars", "moving platform", "lift", "patrol", "low roof", "orbs", "pads", "geysers", "drop", "ladder", "bounce", "crushers", "timing"};
             constexpr auto moves = [](int k) { return k == 4 || k == 5 || k == 6 || k == 10 || k >= 14; };
-            float const step = m_tune.jump >= 0.95 ? 45 : 30, base = 600, roof = base + high * kCell;
+            float const step = m_tune.jump >= 0.95 ? 45 : 30;
             auto gap = [&] { return std::round(roll(std::max(1.5f, m_tune.gap * 0.6f), m_tune.gap) * 2) / 2; };
             int last = -1;
             for (int n = 0; n < m_config.rooms && !m_config.stopped(); ++n) {
-                float const x0 = 20.f + n * 40;  // its first column
+                // Rows of 20 screens, so a long level does not get too wide for the game
+                float const x0 = 20.f + n % 20 * 40, base = 600.f + n / 20 * 600, roof = base + high * kCell;  // its first column and its floor
                 bool made = false;
                 std::array<float, names.size()> failed {};
                 for (int tries = 0; tries < 20 && !made && !m_config.stopped(); ++tries) {

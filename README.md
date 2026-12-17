@@ -34,7 +34,7 @@ Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes 
 - **Main Game Song**: heb je een nummer vervangen met de mod **Jukebox** (een NONG), dan volgt het level dat nummer. Die nummers zijn blauw.
 - **Betere beat sync**: klikken vallen op geluiden die je echt hoort, ook bij shuffle en bij nummers waarvan het tempo een beetje schuift. De snelheid van elk deel volgt het tempo en de drukte van het nummer.
 - **Platformer** (tab in Build Level): levels in platformermodus, elke keer een ander en met dezelfde seed steeds hetzelfde, met alle 10 moeilijkheden. Elke kamer wordt eerst uitgespeeld in een simulatie van het spel; wat daar niet te halen is, krijg je niet.
-  - **Rooms**: kleine kamers van één scherm met een portaal naar de volgende. Elke kamer heeft één idee, een eigen kleur, een naam en een nummer (geïnspireerd op How to Platformer van TheArmyAnts).
+  - **Rooms**: 3 tot 100 kleine kamers van één scherm met een portaal naar de volgende. Elke kamer heeft één idee, een eigen kleur, een naam en een nummer (geïnspireerd op How to Platformer van TheArmyAnts).
   - **Obby** en **Only Up**: met orbs en pads, en je kiest zelf hoeveel checkpoints er komen (0 mag ook).
   - **Boss Fight**: kom langs de aanvallen en raak de knop aan het eind van elke ronde.
   - **Ship Boss**: vlieg met een ship om de baas heen en ontwijk lasers uit zijn ogen en handen, vuisten en kristallen (geïnspireerd op Kristal van akreik).

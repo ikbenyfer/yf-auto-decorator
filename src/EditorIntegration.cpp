@@ -774,7 +774,7 @@ namespace {
             int const start = movers + static_cast<int>(i) * 2, camera = start + 1;
             float const x0 = r.midX - kScreenWide * 15.f, x1 = r.midX + kScreenWide * 15.f, y0 = r.midY - kScreenHigh * 15.f, y1 = r.midY + kScreenHigh * 15.f;
             std::vector<Piece const*> here;
-            for (auto const& p : level.pieces) if (solid(p) && std::abs(p.x - r.midX) < 400) here.push_back(&p);
+            for (auto const& p : level.pieces) if (solid(p) && std::abs(p.x - r.midX) < 400 && std::abs(p.y - r.midY) < 300) here.push_back(&p);
             // Blocks beside each other become one, and then those on top of each other
             std::sort(here.begin(), here.end(), [](auto a, auto b) { return std::tie(a->mover, a->y, a->x) < std::tie(b->mover, b->y, b->x); });
             std::vector<Run> runs;
