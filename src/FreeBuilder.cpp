@@ -986,6 +986,7 @@ namespace {
         // ---------------------------------------------------------------- ship, UFO and swing
         struct Sample { float x, y; };
 
+    public:
         /// Is there a way for the ship to get from here to there, whatever the player does?
         static bool passes(Simulator const& sim, std::vector<Simulator::State> states, double to) {
             while (!states.empty()) {
@@ -1003,6 +1004,7 @@ namespace {
             return false;
         }
 
+    private:
         struct FlyOrb { float x; int tick; size_t at; };  // at: step of the path where it is clicked
 
         /// Does a ship that does not click this orb always crash, and one that clicks a little early or late not?
@@ -1689,8 +1691,385 @@ namespace {
         }
     }
 
-    /// Three coins on the way through the level, so they can always be taken.
+    /// Coins on ways of their own: a narrow tunnel beside the normal one, or a chain of orbs past spikes. Both leave
+    /// the normal way and come back to it, and are played in the simulator. The normal way stays exactly as it was.
+    class CoinRoutes {
+    public:
+        CoinRoutes(BuildResult& level, BuildConfig const& config) : m_level(level), m_config(config), m_rng(Rng(config.seed).fork(0xC014)) {
+            m_hard = static_cast<int>(config.difficulty);
+            m_room = kTuning[config.rising ? std::max(0, m_hard - 3) : m_hard].ship;
+            Simulator const sim(level.objects);
+            auto s = startOf(config);
+            size_t next = 0;
+            bool down = false;
+            while (s.x < level.endX && !s.dead) {
+                while (next < level.solution.size() && level.solution[next].x <= s.x + 0.01f) down = level.solution[next++].down;
+                m_main.push_back(s);
+                m_down.push_back(down);
+                sim.step(s, down);
+            }
+            m_size = static_cast<int>(m_main.size());
+            sort();
+        }
+
+        void run() {
+            for (int i = 0; i < 3 && !m_config.stopped(); ++i) {
+                int const from = static_cast<int>(m_size * (0.08f + 0.29f * i)), to = static_cast<int>(m_size * (0.08f + 0.29f * (i + 1)));
+                if (!search(from, to, 260)) search(static_cast<int>(m_size * 0.05f), static_cast<int>(m_size * 0.97f), 400);
+            }
+        }
+
+    private:
+        BuildResult& m_level;
+        BuildConfig const& m_config;
+        Rng m_rng;
+        int m_hard = 0, m_size = 0;
+        float m_room = 0;
+        std::vector<Simulator::State> m_main;  // before every step of the normal way
+        std::vector<char> m_down;
+
+        static constexpr bool solid(int id) { return id == part::Block || id == part::Plank; }
+        static constexpr bool wall(int id) {
+            return solid(id) || id == part::Spike || id == part::Pit || id == part::SmallSpike || id == part::MiniSpike || id == part::Slope || id == part::SlopeWide;
+        }
+        static bool thrower(int id) {
+            for (int other : {35, 36, 67, 84, 140, 141, 1022, 1330, 1332, 1333, 1704, 1751, 3004, 3005}) if (id == other) return true;
+            return false;
+        }
+        static bool quiet(int id) { return wall(id) || id == part::DashStop || id == part::Coin; }
+        bool allowed(int id, Mode mode) const { return !m_config.off.contains(id) && !m_config.offIn[static_cast<size_t>(mode)].contains(id); }
+
+        void sort() { std::stable_sort(m_level.objects.begin(), m_level.objects.end(), [](auto const& a, auto const& b) { return a.x < b.x; }); }
+        Objects between(double from, double to) const {
+            auto first = std::lower_bound(m_level.objects.begin(), m_level.objects.end(), from, [](auto const& o, double x) { return o.x < x; });
+            auto last = std::lower_bound(first, m_level.objects.end(), to, [](auto const& o, double x) { return o.x < x; });
+            return {first, last};
+        }
+        int stepAt(double x) const {
+            auto it = std::lower_bound(m_main.begin(), m_main.end(), x, [](auto const& s, double x) { return s.x < x; });
+            return std::clamp(static_cast<int>(it - m_main.begin()), 0, m_size - 1);
+        }
+
+        /// Does something of this size stay this far away from the normal way?
+        bool offMain(double x, double y, double hw, double hh, double room) const {
+            for (int i = stepAt(x - hw - 24); i < m_size && m_main[i].x < x + hw + 24; ++i) if (std::abs(m_main[i].y - y) < hh + room) return false;
+            return true;
+        }
+
+        /// The normal way ends the same, and who clicks a little early or late gets as far as before.
+        bool mainFine(Simulator const& before, Simulator const& after, int from, int to) const {
+            auto play = [&](Simulator const& sim, int late) {
+                auto s = m_main[from];
+                for (int i = from; i < to && !s.dead; ++i) sim.step(s, m_down[std::clamp(i - late, 0, m_size - 1)]);
+                return s;
+            };
+            auto const s = play(after, 0);
+            auto const& goal = m_main[to];
+            if (s.dead || std::abs(s.y - goal.y) > 1e-6 || std::abs(s.v - goal.v) > 1e-6 || s.flipped != goal.flipped || s.mode != goal.mode) return false;
+            for (int late : {-18, -10, -5, -2, 2, 5, 10, 18}) if (!play(before, late).dead && play(after, late).dead) return false;
+            return true;
+        }
+
+        bool taken(double from, double to) const {
+            for (auto const& d : m_level.detours) if (to > m_main[d.from].x - 300 && from < m_main[std::min(m_size - 1, d.from + static_cast<int>(d.downs.size()))].x + 300) return true;
+            return false;
+        }
+
+        bool search(int from, int to, int tries) {
+            for (int i = 0; i < tries && !m_config.stopped(); ++i) {
+                int const at = from + m_rng.below(std::max(1, to - from));
+                if (at < 60 || at + 700 >= m_size || m_main[at].dual || m_main[at].dash) continue;
+                switch (m_main[at].mode) {
+                    case Mode::Ship: case Mode::Ufo: case Mode::Swing: case Mode::Wave: if (tunnel(at)) return true; break;
+                    case Mode::Cube: case Mode::Robot: case Mode::Ball: if (chain(at)) return true; break;
+                    default: break;
+                }
+            }
+            return false;
+        }
+
+        /// The same form, size and speed all the time
+        bool steady(int from, int to) const {
+            auto const& a = m_main[from];
+            for (int i = from; i <= to; i += 4) {
+                auto const& s = m_main[i];
+                if (s.mode != a.mode || s.speed != a.speed || s.mini != a.mini || s.dual) return false;
+            }
+            return true;
+        }
+
+        void accept(Objects const& part, double from, double to, BuildObject const& coin, int start, std::vector<char> downs, bool joins) {
+            std::erase_if(m_level.objects, [&](auto const& o) { return o.x >= from && o.x < to; });
+            m_level.objects.insert(m_level.objects.end(), part.begin(), part.end());
+            m_level.objects.push_back(coin);
+            sort();
+            m_level.detours.push_back({start, std::move(downs), coin.x, coin.y, joins});
+        }
+
+        /// How far the walls of a detour are from the middle of the player
+        float tight(Mode mode, bool mini) const {
+            float const half = halfOf(mode, mini);
+            return std::max(half + 6, kTuning[std::min(9, std::max(m_hard, 3) + 3)].ship * 0.9f);
+        }
+
+        // ------------------------------------------------------------ a tunnel beside the normal one
+        bool tunnel(int from) {
+            constexpr int out = 150, stay = 120, all = 2 * out + stay + 60;
+            int const to = from + all;
+            if (to + 40 >= m_size || !steady(from - 20, to + 20)) return false;
+            auto const& start = m_main[from];
+            double const x0 = start.x, x1 = m_main[to].x;
+            if (taken(x0, x1)) return false;
+            double const left = x0 - 400, right = x1 + 700;
+            auto const old = between(left, right);
+            bool const strict = start.mode == Mode::Ship && !m_config.firework;
+            for (auto const& o : old) {
+                if (!quiet(o.id) && o.x > x0 - 90 && o.x < x1 + 90) return false;
+                if (strict && thrower(o.id) && o.x > x0 - 370 && o.x < x1 + 370) return false;
+            }
+            // To the side with the most room
+            float const half = halfOf(start.mode, start.mini), clear = tight(start.mode, start.mini), main = start.mode == Mode::Wave ? 40.f : m_room;
+            double lowest = 1e9, highest = -1e9;
+            for (int i = from + out; i < from + out + stay; ++i) lowest = std::min(lowest, m_main[i].y), highest = std::max(highest, m_main[i].y);
+            double const bottom = half + 16, top = kFlyHeight - half - 16;
+            bool const up = top - highest > lowest - bottom;
+            double const target = up ? top : bottom, gap = up ? top - highest : lowest - bottom;
+            if (gap < main + clear + 14) return false;
+
+            std::vector<double> wish(all + 80);
+            for (int i = 0; i < static_cast<int>(wish.size()); ++i) {
+                double const w = std::clamp(std::min(i / double(out), (2 * out + stay - i) / double(out)), 0.0, 1.0), soft = w * w * (3 - 2 * w);
+                double const y = m_main[std::min(m_size - 1, from + i)].y;
+                wish[i] = y + (target - y) * soft;
+            }
+            // Flies along it in an empty level
+            Simulator const empty {Objects {}};
+            constexpr int hold = 16;
+            auto s = start;
+            std::vector<char> downs;
+            std::vector<Simulator::State> path;
+            auto cost = [&](auto&& self, Simulator::State const& at, int i, int depth) -> std::pair<double, bool> {
+                std::pair<double, bool> best {1e18, false};
+                for (bool down : {false, true}) {
+                    auto t = at;
+                    for (int k = 0; k < hold; ++k) empty.step(t, down);
+                    int const j = std::min(i + hold, static_cast<int>(wish.size()) - 2);
+                    double const off = t.y - wish[j], turn = t.v * 0.225 - (wish[j + 1] - wish[j]);
+                    double c = off * off + (start.mode == Mode::Wave ? 0 : 60 * turn * turn) + (down != at.down ? 8 : 0);
+                    if (t.y < half + 5 || t.y > kFlyHeight - half - 5) c += 4000;
+                    if (depth > 1) c += self(self, t, j, depth - 1).first;
+                    if (c < best.first) best = {c, down};
+                }
+                return best;
+            };
+            while (static_cast<int>(downs.size()) < all) {
+                bool const down = cost(cost, s, static_cast<int>(downs.size()), 4).second;
+                for (int k = 0; k < hold && static_cast<int>(downs.size()) < all; ++k) {
+                    path.push_back(s);
+                    downs.push_back(down);
+                    empty.step(s, down);
+                }
+            }
+            if (std::abs(s.y - m_main[to].y) > 20) return false;
+
+            // Takes away what is in the way
+            Objects part;
+            auto hits = [&](double x, double y, double hw, double hh, double room) {
+                for (auto const& p : path) if (std::abs(p.x - x) < hw + half + 2 && std::abs(p.y - y) < hh + room) return true;
+                return false;
+            };
+            for (auto const& o : old) {
+                auto const size = hitbox(o.id);
+                if (wall(o.id) && hits(o.x, o.y, size.w / 2, size.h / 2, clear)) continue;
+                part.push_back(o);
+            }
+            // And builds walls around it, where the normal way is not
+            int const first = static_cast<int>(std::ceil(x0 / kCell)), last = static_cast<int>(std::floor(x1 / kCell));
+            int divider = 0;
+            for (int c = first; c < last; ++c) {
+                double const x = (c + 0.5) * kCell;
+                double low = 1e9, high = -1e9;
+                for (auto const& p : path) if (std::abs(p.x - x) < 15 + half) low = std::min(low, p.y), high = std::max(high, p.y);
+                if (high < 0) continue;
+                for (int side : {-1, 1}) {
+                    double const edge = side < 0 ? low - clear : high + clear;
+                    if (edge <= 0 || edge >= kFlyHeight) continue;
+                    for (int id : {part::Block, part::Plank}) {
+                        double const hh = id == part::Block ? 15 : 7, y = edge + side * hh;
+                        if (y < 0 || !offMain(x, y, 15, hh, main)) continue;
+                        bool const there = std::any_of(part.begin(), part.end(), [&](auto const& o) { return wall(o.id) && std::abs(o.x - x) < 8 && std::abs(o.y - y) < 8; });
+                        if (!there) part.push_back({id, static_cast<float>(x), static_cast<float>(y)});
+                        if ((side > 0) != up) ++divider;
+                        break;
+                    }
+                }
+            }
+            if (divider < 3) return false;
+            auto const& middle = path[out + stay / 2];
+            BuildObject const coin {part::Coin, static_cast<float>(middle.x), static_cast<float>(middle.y)};
+            if (!offMain(coin.x, coin.y, 20, 20, half + 10)) return false;
+
+            Simulator const before(old), after(part);
+            auto t = start;
+            for (char down : downs) after.step(t, down);
+            if (t.dead || std::abs(t.y - s.y) > 1e-6 || !Builder::passes(after, {t}, std::min<double>(x1 + 400, m_level.endX - 5))) return false;
+            if (!mainFine(before, after, std::max(0, from - 40), to + 35)) return false;
+            accept(part, left, right, coin, from, std::move(downs), false);
+            return true;
+        }
+
+        // ------------------------------------------------------------ a chain of orbs
+        /// Plays on until the normal way is reached again, and returns the clicks for it.
+        bool rejoin(Simulator const& sim, Simulator::State const& from, int at, std::vector<char>& downs) const {
+            struct Node { Simulator::State s; int parent; char down; int steps; };
+            std::vector<Node> nodes {{from, -1, 0, 0}};
+            std::vector<int> layer {0};
+            for (int depth = 0; depth < 36 && !layer.empty(); ++depth) {
+                std::set<std::tuple<int, int, bool, bool, bool>> seen;
+                std::vector<int> next;
+                for (int n : layer) for (char down : {char(0), char(1)}) {
+                    auto t = nodes[n].s;
+                    for (int i = 1; i <= 10; ++i) {
+                        int const step = at + depth * 10 + i;
+                        if (step >= m_size - 10) return false;
+                        sim.step(t, down);
+                        if (t.dead) break;
+                        auto const& m = m_main[step];
+                        if (t.ground && m.ground && !t.dash && t.boost == m.boost && t.ramp == m.ramp && t.down == m.down && t.flipped == m.flipped && t.mode == m.mode && t.mini == m.mini && t.speed == m.speed && std::abs(t.y - m.y) < 1e-6 && std::abs(t.v - m.v) < 1e-6) {
+                            std::vector<std::pair<char, int>> way {{down, i}};
+                            for (int k = n; nodes[k].parent >= 0; k = nodes[k].parent) way.push_back({nodes[k].down, 10});
+                            for (size_t k = way.size(); k-- > 0;) downs.insert(downs.end(), way[k].second, way[k].first);
+                            return true;
+                        }
+                    }
+                    if (t.dead || next.size() > 160) continue;
+                    if (!seen.emplace(static_cast<int>(std::floor(t.y)), static_cast<int>(std::floor(t.v * 2)), t.ground, t.flipped, t.down).second) continue;
+                    nodes.push_back({t, n, down, 10});
+                    next.push_back(static_cast<int>(nodes.size()) - 1);
+                }
+                layer = std::move(next);
+            }
+            return false;
+        }
+
+        bool chain(int click) {
+            int const from = click - 10;
+            for (int i = from; i <= click; ++i) if (m_main[i].ground || m_main[i].flipped || m_main[i].dash || m_main[i].boost) return false;
+            if (!steady(from, click + 250)) return false;
+            auto const& start = m_main[from];
+            double const x0 = start.x, reach = x0 + 900 * Simulator::stepX(start.speed);
+            if (taken(x0, x0 + 400 * Simulator::stepX(start.speed))) return false;
+            std::vector<int> kinds;
+            for (int id : {part::OrbYellow, part::OrbPink, part::OrbRed}) if (allowed(id, start.mode)) kinds.push_back(id);
+            if (kinds.empty()) return false;
+            double const left = x0 - 300, right = reach;
+            auto const old = between(left, right);
+            float const half = halfOf(start.mode, start.mini), ceiling = ceilingOf(start.mode, false);
+            double const roof = ceiling > 0 ? ceiling - half - 8 : 315;
+            for (int attempt = 0; attempt < 6; ++attempt) {
+                int const count = 2 + (m_hard >= 5) + (m_hard >= 8);
+                auto part = old;
+                Objects orbs;
+                auto s = start;
+                std::vector<char> downs;
+                std::vector<Simulator::State> path;
+                auto go = [&](Simulator const& sim, int steps, bool down) {
+                    for (int i = 0; i < steps && !s.dead; ++i) {
+                        path.push_back(s);
+                        downs.push_back(down);
+                        sim.step(s, down);
+                        if (s.y > roof || s.ground) return false;
+                    }
+                    return !s.dead;
+                };
+                bool fine = go(Simulator(part), 10, false);
+                for (int i = 0; fine && i < count; ++i) {
+                    BuildObject const orb {kinds[m_rng.below(static_cast<int>(kinds.size()))], static_cast<float>(s.x + m_rng.range(0, 8)), static_cast<float>(s.y + m_rng.range(-4, 8))};
+                    fine = orb.y > 30 && std::none_of(part.begin(), part.end(), [&](auto const& o) {
+                        auto const size = hitbox(o.id);
+                        bool const far = thrower(o.id) || !quiet(o.id);
+                        return std::abs(o.x - orb.x) < (far ? 44 : size.w / 2 + 18) && std::abs(o.y - orb.y) < (far ? size.h / 2 + 40 : size.h / 2 + 18);
+                    });
+                    // Nobody on the normal way clicks or holds near it.
+                    for (int k = std::max(0, stepAt(orb.x - 40) - 20), end = std::min(m_size, stepAt(orb.x + 40) + 20); fine && k < end; ++k) {
+                        if (m_down[k] && std::abs(m_main[k].y - orb.y) < 18 + half + 6) fine = false;
+                    }
+                    if (!fine) break;
+                    orbs.push_back(orb);
+                    part.push_back(orb);
+                    Simulator const sim(part);
+                    double const v = s.v;
+                    fine = go(sim, 6, true) && s.v > v;  // it did something
+                    if (fine && i + 1 < count) fine = go(sim, std::max(static_cast<int>(40 / Simulator::stepX(s.speed)), 24) + m_rng.below(46), false);
+                }
+                if (!fine) continue;
+                Simulator const sim(part);
+                // The coin is at the highest point behind the last orb.
+                for (int i = 0; fine && i < 90 && s.v > 0; ++i) fine = go(sim, 1, false);
+                if (!fine) continue;
+                BuildObject const coin {part::Coin, static_cast<float>(s.x), static_cast<float>(s.y)};
+                if (!offMain(coin.x, coin.y, 20, 20, half + 14)) continue;
+                if (std::any_of(part.begin(), part.end(), [&](auto const& o) { auto const size = hitbox(o.id); return std::abs(o.x - coin.x) < size.w / 2 + 20 && std::abs(o.y - coin.y) < size.h / 2 + 20; })) continue;
+                size_t const air = path.size();
+                if (!rejoin(sim, s, from + static_cast<int>(downs.size()), downs)) continue;
+                path.clear();
+                s = start;
+                for (char down : downs) path.push_back(s), sim.step(s, down);
+                int const to = from + static_cast<int>(downs.size());
+                if (s.dead || to + 40 >= m_size || m_main[to].x > right - 150 || taken(x0, m_main[to].x)) continue;
+
+                // Spikes above and below it, until it comes down again
+                double const gap = half + 2 + std::max(4.0, 22 - 2.2 * m_hard);
+                auto const bare = part;
+                int placed = 0;
+                int const firstColumn = static_cast<int>(std::floor(path[10].x / kCell)) + 1, lastColumn = static_cast<int>(std::floor(path[std::min(path.size() - 1, air + 30)].x / kCell));
+                auto lies = [&](double x, double y) {  // a free place for a block
+                    if (y < 15 || y > 345 || !offMain(x, y, 15, 15, half + 20)) return false;
+                    for (auto const& o : bare) {
+                        auto const size = hitbox(o.id);
+                        if (std::abs(o.x - x) < size.w / 2 + 14 && std::abs(o.y - y) < size.h / 2 + 14) return false;
+                    }
+                    if (std::abs(coin.x - x) < 34 && std::abs(coin.y - y) < 34) return false;
+                    for (auto const& p : path) if (std::abs(p.x - x) < 17 + half && std::abs(p.y - y) < 15 + half + 2) return false;
+                    return true;
+                };
+                for (int c = firstColumn; c <= lastColumn; ++c) {
+                    double const x = (c + 0.5) * kCell;
+                    double low = 1e9, high = -1e9;
+                    for (size_t i = 10; i < path.size(); ++i) if (std::abs(path[i].x - x) < 3 + half) low = std::min(low, path[i].y), high = std::max(high, path[i].y);
+                    if (high < 0) continue;
+                    for (int side : {-1, 1}) {
+                        double const spike = side < 0 ? low - gap - 6 : high + gap + 6;
+                        if (!lies(x, spike)) continue;
+                        size_t const mark = part.size();
+                        part.push_back({part::Spike, static_cast<float>(x), static_cast<float>(spike), side > 0});
+                        if (lies(x, spike + side * 30)) part.push_back({part::Block, static_cast<float>(x), static_cast<float>(spike + side * 30)});
+                        // Only when it does not touch the detour itself
+                        auto t = start;
+                        Simulator const now(part);
+                        for (size_t i = 0; i < downs.size() && !t.dead; ++i) now.step(t, downs[i]);
+                        if (t.dead) part.resize(mark);
+                        else ++placed;
+                    }
+                }
+                if (placed < 2) continue;
+                Simulator const before(old), after(part);
+                auto t = start;
+                for (char down : downs) after.step(t, down);
+                if (t.dead || std::abs(t.y - m_main[to].y) > 1e-6) continue;
+                if (!mainFine(before, after, std::max(0, from - 40), to + 35)) continue;
+                accept(part, left, right, coin, from, std::move(downs), true);
+                return true;
+            }
+            return false;
+        }
+    };
+
+    /// Three coins, each on a difficult way of its own. Where there is no room for one it goes on the normal way.
     static void addCoins(BuildResult& level, BuildConfig const& config) {
+        CoinRoutes(level, config).run();
+        int left = 3 - static_cast<int>(level.detours.size());
+        if (left <= 0 || config.stopped()) return;
         Simulator const sim(level.objects);
         auto s = startOf(config);
         struct Spot { float score = -1, x = 0, y = 0; };
@@ -1717,7 +2096,12 @@ namespace {
                 if (clear) best[i] = {score, static_cast<float>(s.x), static_cast<float>(s.y)};
             }
         }
-        for (auto const& spot : best) if (spot.score > -1) level.objects.push_back({part::Coin, spot.x, spot.y});
+        // Those furthest from the detours first
+        std::stable_sort(best.begin(), best.end(), [&](Spot const& a, Spot const& b) {
+            auto away = [&](Spot const& s) { float d = 1e9f; for (auto const& other : level.detours) d = std::min(d, std::abs(other.x - s.x)); return s.score > -1 ? d : -1; };
+            return away(a) > away(b);
+        });
+        for (auto const& spot : best) if (spot.score > -1 && left-- > 0) level.objects.push_back({part::Coin, spot.x, spot.y});
     }
 
     BuildResult buildEverything(BuildConfig const& config) {

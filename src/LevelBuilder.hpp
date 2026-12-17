@@ -55,6 +55,14 @@ namespace yfad {
     /// The button changes at the first physics step at or after x.
     struct BuildInput { float x; bool down; };
 
+    /// A difficult way to a coin, next to the normal one
+    struct Detour {
+        int from = 0;             // step of the normal way where it leaves
+        std::vector<char> downs;  // the button in every step from there
+        float x = 0, y = 0;       // the coin
+        bool joins = false;       // ends exactly on the normal way; a flying player only comes close to it
+    };
+
     struct BuildResult {
         std::vector<BuildObject> objects;
         std::vector<BuildInput> solution;  // one way to finish the level
@@ -65,6 +73,7 @@ namespace yfad {
         float offBeat = 0;                 // average distance from a click to a quarter beat, in seconds
         bool verified = false;             // the solution was played through in the simulator
         std::array<int, 3> perfect {};     // frame perfect clicks that were made, at 60, 120 and 240 FPS
+        std::vector<Detour> detours;
         float failedAt = 0;                // where it went wrong, for the tests
     };
 

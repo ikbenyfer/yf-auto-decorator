@@ -16,6 +16,8 @@ int main(int argc, char** argv) {
     std::map<int, int> all;
     std::map<int, std::map<int, int>> where;
     int turned = 0, stuck = 0, shipOrbs = 0, uselessOrbs = 0;
+    int coinCount = 0, detourCount = 0;
+    std::array<int, kModeCount> detourModes {};
     float dull = 0, shortest = 1e9f, longest = 0;
     for (int d = 0; d < kDifficultyCount; ++d) {
         std::array<int, 3> wanted {}, made {};
@@ -69,6 +71,29 @@ int main(int argc, char** argv) {
             shortest = std::min(shortest, l.seconds), longest = std::max(longest, l.seconds);
             int const coins = static_cast<int>(std::count_if(l.objects.begin(), l.objects.end(), [](auto const& o) { return o.id == part::Coin; }));
             if (coins != (c.off.contains(part::Coin) ? 0 : 3)) std::printf("  seed %d: %d coins\n", seed, coins), ++bad;
+            // Every coin beside the normal way can be taken, and nobody gets it by accident
+            coinCount += coins, detourCount += static_cast<int>(l.detours.size());
+            for (auto const& way : l.detours) {
+                Simulator play(l.objects);
+                Simulator::State p;
+                p.mode = c.modes[seed % kModeCount] ? c.startMode : Mode::Ball;
+                if (!c.modes[static_cast<int>(p.mode)]) for (int i = kModeCount; i-- > 0;) if (c.modes[i]) p.mode = static_cast<Mode>(i);
+                p.speed = c.startSpeed, p.mini = c.startMini, p.y = halfOf(p.mode, p.mini);
+                auto touch = [&](Simulator::State const& s) { float half = halfOf(s.mode, s.mini); return std::abs(s.x - way.x) < 20 + half && std::abs(s.y - way.y) < 20 + half; };
+                size_t click = 0;
+                bool down = false, normal = false, got = false;
+                Simulator::State q;
+                int const end = way.from + static_cast<int>(way.downs.size());
+                for (int i = 0; p.x < l.endX && !p.dead; ++i) {
+                    while (click < l.solution.size() && l.solution[click].x <= p.x + 0.01f) down = l.solution[click++].down;
+                    if (i == way.from) q = p, ++detourModes[static_cast<int>(p.mode)];
+                    if (i >= way.from && i < end) play.step(q, way.downs[i - way.from]), got |= touch(q);
+                    play.step(p, down);
+                    normal |= touch(p);
+                    if (i == end - 1 && (q.dead || std::abs(q.y - p.y) > (way.joins ? 0.001 : 20))) std::printf("  seed %d: detour at %.0f goes wrong\n", seed, way.x), ++bad;
+                }
+                if (p.dead || normal || !got) std::printf("  seed %d: coin at %.0f: normal way %s, taken there %d, on the detour %d\n", seed, way.x, p.dead ? "broken" : "fine", normal, got), ++bad;
+            }
             if (d == 5 && seed <= 2) for (int i = 0; i < kModeCount; ++i) std::printf("%d", int(kinds.count(part::Modes[i])));
             kindCount += kinds.size();
             window += l.window, clicks += l.clicks, objects += l.objects.size(), seconds += static_cast<int>(l.seconds);
@@ -148,6 +173,8 @@ int main(int argc, char** argv) {
     std::printf("\nupside down at the portals: %d times, %d stuck", turned, stuck);
     std::printf("\nlevels of 60 s: %.1f to %.1f s, at most %.1f s empty at the end", shortest, longest, dull);
     std::printf("\norbs the ship needs: %d, %d not needed", shipOrbs, uselessOrbs);
+    std::printf("\ncoins on a detour: %d of %d, per form", detourCount, coinCount);
+    for (int n : detourModes) std::printf(" %d", n);
     bad += stuck + uselessOrbs;
     std::printf("\n%d wrong\n", bad);
     return bad != 0;
