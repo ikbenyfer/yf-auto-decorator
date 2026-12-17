@@ -132,6 +132,7 @@ int main(int argc, char** argv) {
                 auto sorted = l.objects;
                 std::stable_sort(sorted.begin(), sorted.end(), [](auto const& a, auto const& b) { return a.x < b.x; });
                 size_t next = 0, click = 0;
+                std::vector<Simulator::State> trail;
                 std::map<int, int> column;
                 for (auto const& o : sorted) if (o.id == part::GravityDown) ++column[static_cast<int>(o.x)];
                 bool down = false;
@@ -151,8 +152,9 @@ int main(int argc, char** argv) {
                         Rng dice(seed);
                         int through = 0;
                         for (int player = 0; player < 400; ++player) {
+                            // Where the player really was just before the orb
                             auto t = p;
-                            t.x -= 60;
+                            for (size_t i = trail.size(); i-- > 0 && t.x > p.x - 60;) t = trail[i];
                             t.y += dice.range(-12, 12), t.v += dice.range(-2, 2), t.down = false;  // what is possible in the tunnel
                             float const chance = dice.unit();
                             int const every = 6 + dice.below(40);
@@ -178,6 +180,7 @@ int main(int argc, char** argv) {
                         turned += !spiked;
                         if (!spiked && (wrong.dead || static_cast<int>(wrong.mode) != goal || wrong.flipped)) ++stuck, std::printf("  upside down in form %d at %.0f: %s form %d, wanted %d\n", int(p.mode), wrong.x, wrong.dead ? "dead" : "alive", int(wrong.mode), goal);
                     }
+                    trail.push_back(p);
                     sim.step(p, down);
                 }
             }

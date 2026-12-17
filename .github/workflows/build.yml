@@ -7,7 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 14
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -32,10 +32,10 @@ jobs:
         run: |
           set CL_EXE="C:\Program Files\LLVM\bin\clang-cl.exe"
           %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\free.cpp src\LevelBuilder.cpp src\FreeBuilder.cpp src\Beat.cpp /Fobt\ /Febt\free.exe || exit /b 1
-          bt\free.exe 12
+          bt\free.exe 24
   build:
     runs-on: windows-latest
-    timeout-minutes: 14
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: choco upgrade llvm -y --no-progress
