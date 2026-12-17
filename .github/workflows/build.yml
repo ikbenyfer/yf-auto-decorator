@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - run: choco upgrade llvm -y --no-progress
       - name: compile
         shell: cmd
         run: |
@@ -33,15 +34,27 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: geode-sdk/build-geode-mod@main
-        id: geode
-        with:
-          sdk: 6.1.0
-          target: Win64
-          build-config: RelWithDebInfo
-          configure-args: -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DFMT_MODULE=OFF
+      - run: choco upgrade llvm -y --no-progress
+      - uses: geode-sdk/cli/.github/actions/setup@main
+      - name: Geode SDK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/gd/geode/mods"
+          geode profile add --name ci "$RUNNER_TEMP/gd/GeometryDash.exe" win
+          geode sdk install "$RUNNER_TEMP/sdk"
+          export GEODE_SDK="$RUNNER_TEMP/sdk"
+          geode sdk update 6.1.0
+          geode sdk install-binaries --platform win
+      - name: build, the same way as build.bat
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          set GEODE_SDK=%RUNNER_TEMP%\sdk
+          set CPM_SOURCE_CACHE=%RUNNER_TEMP%\cpm
+          cmake -B build -G Ninja -DYFAD_DEVTOOLS=OFF -DGEODE_DONT_INSTALL_MODS=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DFMT_MODULE=OFF -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_LINKER="C:/Program Files/LLVM/bin/lld-link.exe" || exit /b 1
+          cmake --build build || exit /b 1
       - uses: actions/upload-artifact@v4
         with:
           name: geode
-          path: ${{ steps.geode.outputs.build-output }}
+          path: build/yf.auto-decorator.geode
           if-no-files-found: error
