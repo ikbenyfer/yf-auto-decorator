@@ -1046,6 +1046,24 @@ namespace {
                 all.push_back(s);
             }
             if (passes(Simulator(without), std::move(all), to)) return false;
+            // That search is rough, so many players who just try something do not get past it either.
+            Objects around;
+            for (auto const& o : objects) if (o.x > orb.x - 200 && o.x < orb.x + 430 && (std::abs(o.x - orb.x) > 0.5f || !isOrb(o.id))) around.push_back(o);
+            Simulator const bare(around);
+            auto const near = std::find_if(path.begin(), path.end(), [&](auto const& s) { return s.x >= orb.x - 62; });
+            Rng dice(static_cast<uint64_t>(orb.x) * 31 + 7);
+            for (int player = 0; player < 600 && near != path.end(); ++player) {
+                auto t = *near;
+                t.y += dice.range(-13, 13), t.v += dice.range(-2.2f, 2.2f), t.down = false;
+                float const chance = dice.unit();
+                int const every = 6 + dice.below(40);
+                bool hold = dice.chance(chance);
+                for (int i = 0; !t.dead && t.x < orb.x + 330; ++i) {
+                    if (i % every == 0) hold = dice.chance(chance);
+                    bare.step(t, hold);
+                }
+                if (!t.dead) return false;
+            }
             Simulator const real(with);
             int const slip = std::max(3, static_cast<int>(m_tune.slip * 120));
             for (int late : {-slip, slip}) {
