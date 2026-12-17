@@ -15,7 +15,8 @@
     "route": "player",
     "game-song": "player",
     "triggers": "player",
-    "jukebox": "player"
+    "jukebox": "player",
+    "boss-fight": "player"
   },
   "keys": [{
     "id": "301673c4",
