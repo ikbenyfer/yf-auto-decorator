@@ -1098,6 +1098,7 @@ namespace {
                 heights.push_back(h = std::clamp(h + move, low, high));
             }
             auto target = [&](int at) {
+                if (m_air && at > until - beats(1.5f) - 60) return 175.f;  // high enough to go into the next part
                 int beat = std::max(0, static_cast<int>((at - start) / (m_config.beat.period * 240)));
                 return heights[std::min<size_t>(beat / each, heights.size() - 1)];
             };
@@ -1138,8 +1139,8 @@ namespace {
                 portals.push_back(x);
                 open = world(out);
             };
-            // A pad on the floor to start with, where nobody can miss it
-            int const padAt = !strict && !s.flipped && s.ground && rng.chance(m_style.pads + 0.15f) ? nextTick(std::max(start, m_steps) + 60, 4) : 0;
+            // A pad on the floor to start with, where nobody can miss it. Who came out of the air does not wait for one.
+            int const padAt = !strict && !m_config.smooth && !s.flipped && s.ground && rng.chance(m_style.pads + 0.15f) ? nextTick(std::max(start, m_steps) + 60, 4) : 0;
             if (padAt && tickStep(padAt) < landing - beats(4)) {
                 while (m_steps < tickStep(padAt) && s.ground) step(false);
                 int id = choose(rng, std::array {part::PadYellow, part::PadPink, part::PadRed, swing || !back ? 0 : part::PadBlue});
@@ -1153,7 +1154,7 @@ namespace {
                 }
             }
             // An orb: only when the path after it can stay in the middle
-            float const orbChance = strict ? (m_noOrbs || s.dual ? 0.f : std::min(0.9f, 0.3f + m_style.orbs)) : std::min(0.45f, 0.06f + m_style.orbs * 0.5f);
+            float const orbChance = strict ? (m_noOrbs || s.dual ? 0.f : std::min(0.9f, 0.3f + m_style.orbs)) : m_hard == 9 ? std::min(0.65f, 0.1f + m_style.orbs * 0.6f) : std::min(0.45f, 0.06f + m_style.orbs * 0.5f);
             float const tight = std::clamp(clear * 0.6f, 21.f, 30.f);  // around the orbs that are needed
             auto orb = [&](int tick) {
                 if (s.down || s.ground || s.y < 45 || s.y > kFlyHeight - 45) return false;
