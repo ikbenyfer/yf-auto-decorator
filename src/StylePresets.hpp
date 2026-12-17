@@ -11,7 +11,7 @@ namespace yfad {
     /// The scene in the background of a section
     enum class Backdrop : uint8_t {
         City, Mountains, Snow, Forest, Hills, Spires, Volcano, Factory, Circuit, Retro, Cosmos, Rings, Shards, Panels, Bokeh, Prison,
-        Ocean, Candy, Graveyard, Village, Desert
+        Ocean, Candy, Graveyard, Village, Desert, Void, Liminal
     };
 
     /// What the inside of a block looks like
@@ -48,9 +48,9 @@ namespace yfad {
         Support support;
     };
 
-    constexpr int kBuiltinStyles = 17;
+    constexpr int kBuiltinStyles = 19;
     constexpr int kNewStyles = 12;  // the styles from here on are the ones of version 1.6.5
-    /// Modern ... Desert, in the order of the style bits in the object table.
+    /// Modern ... Nullscapes, in the order of the style bits in the object table.
     std::array<StyleDef, kBuiltinStyles> const& builtinStyles();
     int styleIndex(std::string const& key);  // -1 when unknown
 

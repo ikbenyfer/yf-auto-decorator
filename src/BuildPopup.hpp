@@ -17,6 +17,7 @@ namespace yfad {
         bool endAtSong = false;        // as long as the song
         float songOffset = 0;          // where the song starts, in seconds; belongs to the level
         float space = 1;               // between two forms; 1 = normal
+        bool smooth = true;            // changes form in the air
         std::array<int, 3> perfect {}; // frame perfect clicks at 60, 120 and 240 FPS
         int songID = 0;  // 0 = no song of your own
         bool triggers = true;          // effects with triggers, see Effects.hpp

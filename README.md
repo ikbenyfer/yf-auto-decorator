@@ -40,7 +40,9 @@ Gebruikt elke orb, pad, portal en vorm, plus slopes, en maakt elke keer een ande
 
 In Build Level kies je verder de lengte (bijvoorbeeld `1:30`, hoogstens 5 minuten), de ruimte tussen de vormen (0% = meteen wisselen), hoeveel frame perfects je wilt op 60, 120 en 240 FPS, en met **Orbs & Portals** welke orbs, pads en portals mee mogen doen. **Remove Level** stopt ook het genereren.
 
-**Surprise Me** bouwt een level met alles willekeurig. Elk level krijgt 3 coins, elk op een eigen, veel moeilijkere zijroute (een smalle tunnel of een keten van orbs); alleen waar daar geen plek voor is, staat een coin op de gewone route; uit te zetten bij **Orbs & Portals**.
+**Smooth gamemode changes** (onder **Space**) laat je in de lucht van vorm wisselen, zonder eerst terug naar de grond te gaan.
+
+**Surprise Me** bouwt een level met alles willekeurig. Elk level krijgt 3 coins, elk op een eigen, veel moeilijkere zijroute (een smalle tunnel of een keten van orbs); is daar geen plek voor, dan komt er geen coin, zodat je elke coin kunt overslaan; uit te zetten bij **Orbs & Portals**.
 
 Bij **Orbs & Portals** kies je bovenin een vorm, zodat je orbs, pads en portals per vorm uitzet. Zonder **Ship Firework** staan er in de ship alleen orbs die je moet raken. **End at song** maakt het level zo lang als de song, en je kunt kiezen bij welke seconde de song begint.
 
@@ -63,7 +65,7 @@ In `online/config.json` staan alleen hashes van keys, nooit de keys zelf of spel
 ## Gebruiken
 
 1. Open je level in de editor en klik op de ronde blauwe knop met de spiraal, linksboven naast ongedaan maken.
-2. Kies een thema met de pijlen of met **Search Themes** (17 thema's, waaronder Aqua, Candy, Halloween, Christmas en Desert), zet de schuiven goed en klik op **Generate Decoration**.
+2. Kies een thema met de pijlen of met **Search Themes** (19 thema's, waaronder Aqua, Candy, Halloween, Christmas, Desert, NULL en Nullscapes), zet de schuiven goed en klik op **Generate Decoration**.
 3. Sla je level gewoon op. De decoratie bestaat uit normale GD-objecten.
 
 | Knop | Wat het doet |

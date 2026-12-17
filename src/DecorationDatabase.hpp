@@ -6,7 +6,7 @@ namespace yfad {
     enum class Category : uint8_t {
         Block, Slope, Gradient, Orb, Tile, Motif, Surface, Hanging, Skyline, BgLarge, BgSmall, Accent
     };
-    constexpr uint32_t AllStyles = 0x1ffff;
+    constexpr uint32_t AllStyles = 0x7ffff;
 
     struct ObjectDef {
         int id;

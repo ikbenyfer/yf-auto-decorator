@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
             c.firework = seed % 2 == 1;
             c.rising = seed % 6 == 4;
             c.space = seed % 5 == 3 ? 0.f : seed % 4 == 1 ? 0.5f : seed % 4 == 2 ? 3.f : 1.f;
+            c.smooth = seed / 2 % 2 == 0;
             if (seed % 2 == 0) c.perfect = {2, 1, 1};
             if (seed == 7) c.perfect = {10, 5, 5};
             c.beat.period = 60.0 / (110 + seed * 37 % 90);
@@ -83,10 +84,10 @@ int main(int argc, char** argv) {
             dull = std::max(dull, (l.endX - lastThing) / l.endX * l.seconds);
             shortest = std::min(shortest, l.seconds), longest = std::max(longest, l.seconds);
             int const coins = static_cast<int>(std::count_if(l.objects.begin(), l.objects.end(), [](auto const& o) { return o.id == part::Coin; }));
-            if (coins != (c.off.contains(part::Coin) ? 0 : 3)) std::printf("  seed %d: %d coins\n", seed, coins), ++bad;
+            if (coins != static_cast<int>(l.detours.size()) || coins > 3 || (c.off.contains(part::Coin) && coins)) std::printf("  seed %d: %d coins\n", seed, coins), ++bad;
             // Every coin beside the normal way can be taken, and nobody gets it by accident
             coinCount += coins, detourCount += static_cast<int>(l.detours.size());
-            if (coins) plainCoins[seed] += coins - static_cast<int>(l.detours.size());
+            plainCoins[seed] += 3 - coins;
             for (auto const& way : l.detours) {
                 Simulator play(l.objects);
                 Simulator::State p;
@@ -131,6 +132,7 @@ int main(int argc, char** argv) {
                 auto sorted = l.objects;
                 std::stable_sort(sorted.begin(), sorted.end(), [](auto const& a, auto const& b) { return a.x < b.x; });
                 size_t next = 0, click = 0;
+                std::vector<Simulator::State> trail;
                 std::map<int, int> column;
                 for (auto const& o : sorted) if (o.id == part::GravityDown) ++column[static_cast<int>(o.x)];
                 bool down = false;
@@ -150,8 +152,9 @@ int main(int argc, char** argv) {
                         Rng dice(seed);
                         int through = 0;
                         for (int player = 0; player < 400; ++player) {
+                            // Where the player really was just before the orb
                             auto t = p;
-                            t.x -= 60;
+                            for (size_t i = trail.size(); i-- > 0 && t.x > p.x - 60;) t = trail[i];
                             t.y += dice.range(-12, 12), t.v += dice.range(-2, 2), t.down = false;  // what is possible in the tunnel
                             float const chance = dice.unit();
                             int const every = 6 + dice.below(40);
@@ -177,6 +180,7 @@ int main(int argc, char** argv) {
                         turned += !spiked;
                         if (!spiked && (wrong.dead || static_cast<int>(wrong.mode) != goal || wrong.flipped)) ++stuck, std::printf("  upside down in form %d at %.0f: %s form %d, wanted %d\n", int(p.mode), wrong.x, wrong.dead ? "dead" : "alive", int(wrong.mode), goal);
                     }
+                    trail.push_back(p);
                     sim.step(p, down);
                 }
             }
@@ -200,7 +204,7 @@ int main(int argc, char** argv) {
     std::printf("\nlevels of 60 s: %.1f to %.1f s, at most %.1f s empty at the end", shortest, longest, dull);
     std::printf("\norbs the ship needs: %d, %d not needed", shipOrbs, uselessOrbs);
     std::printf("\ncoins on a detour: %d of %d, per form", detourCount, coinCount);
-    std::printf("\ncoins on the normal way per seed:");
+    std::printf("\ncoins without a place per seed:");
     for (auto [seed, n] : plainCoins) std::printf(" %d:%d", seed, n);
     for (int d = 0; d < kDifficultyCount; ++d) std::printf("\ncoin %-14s chain %d, off by %.0f ms; tunnel %d, off by %.0f ms", kDifficultyNames[d], chains[d], chainSlip[d] / std::max(1, chains[d]), tunnels[d], tunnelSlip[d] / std::max(1, tunnels[d]));
     std::printf("\nforms");
