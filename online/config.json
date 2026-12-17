@@ -12,7 +12,8 @@
     "gets-harder": "player",
     "themes": "player",
     "random-name": "player",
-    "route": "player"
+    "route": "player",
+    "game-song": "player"
   },
   "keys": [{
     "id": "301673c4",
