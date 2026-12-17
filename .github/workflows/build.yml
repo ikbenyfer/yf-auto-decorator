@@ -1,0 +1,56 @@
+name: build
+on:
+  push:
+    branches: [null-themes]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: choco upgrade llvm -y --no-progress
+      - name: compile
+        shell: cmd
+        run: |
+          mkdir bt
+          set CL_EXE="C:\Program Files\LLVM\bin\clang-cl.exe"
+          %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\dump.cpp src\LevelAnalyzer.cpp src\DecorationDatabase.cpp src\DecorationGenerator.cpp src\StylePresets.cpp src\Scenes.cpp src\Interiors.cpp /Fobt\ /Febt\dump.exe || exit /b 1
+          bt\dump.exe || exit /b 1
+          %CL_EXE% /nologo /std:c++20 /O2 /EHsc /W3 /DYFAD_TESTS /Isrc tests\tests.cpp src\LevelAnalyzer.cpp src\DecorationDatabase.cpp src\DecorationGenerator.cpp src\StylePresets.cpp src\Scenes.cpp src\Interiors.cpp src\LevelBuilder.cpp src\FreeBuilder.cpp src\Beat.cpp /Fobt\ /Febt\tests.exe || exit /b 1
+      - uses: actions/upload-artifact@v4
+        with: { name: csv, path: "*.csv" }
+      - name: tests
+        shell: bash
+        run: ./bt/tests.exe
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: choco upgrade llvm -y --no-progress
+      - uses: geode-sdk/cli/.github/actions/setup@main
+      - name: Geode SDK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/gd/geode/mods"
+          geode profile add --name ci "$RUNNER_TEMP/gd/GeometryDash.exe" win
+          geode sdk install "$RUNNER_TEMP/sdk"
+          export GEODE_SDK="$RUNNER_TEMP/sdk"
+          geode sdk update 6.1.0
+          geode sdk install-binaries --platform win
+      - name: build, the same way as build.bat
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          set GEODE_SDK=%RUNNER_TEMP%\sdk
+          set CPM_SOURCE_CACHE=%RUNNER_TEMP%\cpm
+          cmake -B build -G Ninja -DYFAD_DEVTOOLS=OFF -DGEODE_DONT_INSTALL_MODS=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DFMT_MODULE=OFF -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_LINKER="C:/Program Files/LLVM/bin/lld-link.exe" || exit /b 1
+          cmake --build build || exit /b 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geode
+          path: build/yf.auto-decorator.geode
+          if-no-files-found: error
