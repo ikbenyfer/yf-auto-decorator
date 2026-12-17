@@ -93,6 +93,16 @@ namespace yfad {
              2.0f, true, 0.3f, 0.3f, 0.9f, 0.7f, 0.9f, 0.3f, 0.5f, 0.2f,
              {P::Full, P::Rows, P::Scatter}, {B::Desert},
              {I::Bricks, I::Tiles, I::Cracks}, Trim::Tabs, Support::Pillar},
+            {"null", "NULL", "Pure black and white: hard lines, dark monoliths and empty signs.",
+             {{{{6,6,6},{36,36,36},{255,255,255},{200,200,200},{255,255,255},{235,235,235},{64,64,64},{110,110,110}}}, {10,10,10}, {4,4,4}},
+             2.5f, true, 0.15f, 0.5f, 0.45f, 0.8f, 0.3f, 0.3f, 0.4f, 0.5f,
+             {P::Checker, P::Plain, P::Frame, P::Diagonal}, {B::Void},
+             {I::Frames, I::Stripes, I::Lattice}, Trim::None, Support::Light},
+            {"nullscapes", "Nullscapes", "A pale, empty place in black, white and gray: endless doorways and glitches.",
+             {{{{24,24,26},{60,60,63},{238,238,240},{150,150,154},{255,255,255},{205,205,210},{118,118,122},{190,190,194}}}, {172,172,176}, {96,96,100}},
+             1.5f, false, 0.3f, 0.3f, 0.6f, 0.5f, 0.25f, 0.5f, 0.3f, 0.35f,
+             {P::Rows, P::Plain, P::Columns, P::Scatter}, {B::Liminal},
+             {I::Plain, I::Panels, I::Tiles, I::Lattice}, Trim::None, Support::Pillar},
         }};
         return styles;
     }

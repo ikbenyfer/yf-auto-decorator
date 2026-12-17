@@ -603,6 +603,44 @@ namespace {
                     along(kNearest, rng.fork(4), 70, 190, [&](float x, Rng& r, Depth const& d) { cactus(x, r.range(38, 72), {d.z, Role::Detail, d.scale, d.salt, d.priority}, 4, r); });
                     break;
                 }
+                case Backdrop::Void: {
+                    stars(rng.fork(6), 20, 420, 78);
+                    nullSign({anchor(middle(light)), light.range(135, 150)}, light.range(170, 205), Role::Sun, kFar, -50, 1);
+                    for (auto const& layer : kDepths) along(layer, rng.fork(layer.salt), 70 * layer.scale + 16, 170 * layer.scale + 30, [&](float x, Rng& r, Depth const& d) {
+                        float const w = r.range(26, 62) * d.scale, h = r.range(80, 215) * d.scale;
+                        monolith(x, r.chance(0.3f) ? r.range(25, 90) : -2.f, w, h, d, r.below(8) * 4, r);
+                    });
+                    for (int i = per(230); i > 0; --i) {
+                        Vec const p {rng.range(x0 + 50, x1 - 50), rng.range(190, 340)};
+                        float const size = rng.range(16, 44);
+                        nullSign(p, size, Role::BgA, kMid, 40, 2);
+                    }
+                    for (float y = 12; y < 420; y += 34) g.rect(x0, y, x1, y + 0.8f, Role::Mid, kFar, -55, 3);
+                    break;
+                }
+                case Backdrop::Liminal: {
+                    // The same empty room over and over, every row a little closer
+                    for (float y = 262; y < 420; y += 46) g.rect(x0, y, x1, y + 3, Role::Far, kFar, -20, 2);
+                    for (float x = x0 + 50; x < x1 - 40; x += 118) doorway(x, 60, 168, kFarthest, 4, light.chance(0.2f));
+                    float const shift = light.range(40, 120);
+                    for (float x = x0 + shift; x < x1 - 60; x += 236) if (!light.chance(0.2f)) doorway(x, 70, 128, kMiddle, 8, light.chance(0.15f));
+                    for (float x = x0 + shift + 118; x < x1 - 30; x += 236) {
+                        if (taken(x, 45)) continue;
+                        g.rect(x - 8, -2, x + 8, ceiling + 75, Role::Mid, kMid, 4, 1);
+                        g.rect(x + 2, -2, x + 8, ceiling + 75, Role::Shade, kMid, 5, 3);
+                    }
+                    along(kNearest, rng.fork(3), 150, 380, [&](float x, Rng& r, Depth const& d) {
+                        float const w = r.range(12, 26);  // forgotten boxes
+                        g.rect(x - w / 2, -2, x + w / 2, w, d.role, d.z, 0, 2);
+                        g.rect(x - w / 2, w - 1.5f, x + w / 2, w, Role::Cloud, d.z, 1, 3);
+                    });
+                    for (int i = per(210); i > 0; --i) {
+                        Vec const p {rng.range(x0 + 70, x1 - 70), rng.range(40, 320)};
+                        glitch(p, rng);
+                    }
+                    fog(rng.fork(8), per(260));
+                    break;
+                }
                 case Backdrop::Prison: {
                     for (auto const& layer : {kFarthest, kMiddle}) along(layer, rng.fork(layer.salt), 130 * layer.scale + 20, 210 * layer.scale + 20, [&](float x, Rng& r, Depth const& d) {
                         float w = 34 * d.scale;
@@ -629,6 +667,49 @@ namespace {
         }
 
         // ------------------------------------------------------------ larger props
+        /// The sign for nothing: a circle with a line through it
+        void nullSign(Vec p, float size, Role role, int8_t z, int order, uint8_t priority) {
+            if (taken(p.x, p.y)) return;
+            for (float s : {1.f, 0.96f, 0.92f}) g.ring(p, size * s, role, z, order, priority);
+            float const reach = size * 0.64f, c = std::cos(kPi / 3), s = std::sin(kPi / 3);
+            g.stroke({p.x - c * reach, p.y - s * reach}, {p.x + c * reach, p.y + s * reach}, std::max(1.4f, size * 0.045f), role, z, order, priority);
+        }
+
+        /// A dark slab with one bright edge
+        void monolith(float x, float y, float w, float h, Depth const& d, int order, Rng& r) {
+            g.rect(x - w / 2, y, x + w / 2, y + h, d.role, d.z, order, d.priority);
+            g.rect(x + w * 0.15f, y, x + w / 2, y + h, Role::Shade, d.z, order + 1, 3);
+            float const line = 0.6f + d.scale;
+            if (r.chance(0.7f)) g.rect(x - w / 2, y, x - w / 2 + line, y + h, Role::BgA, d.z, order + 2, 3);
+            if (r.chance(0.7f)) g.rect(x - w / 2, y + h - line, x + w / 2, y + h, Role::BgA, d.z, order + 2, 3);
+        }
+
+        /// An open door in a frame. Behind most of them is nothing, behind some is light.
+        void doorway(float x, float w, float h, Depth const& d, int order, bool bright) {
+            if (taken(x, 45)) return;
+            float const side = w * 0.14f;
+            g.rect(x - w / 2, -2, x + w / 2, h, d.role, d.z, order, d.priority);
+            g.rect(x - w / 2 + side, -2, x + w / 2 - side, h - side, bright ? Role::Sun : Role::Near, d.z, order + 1, 2);
+            // The rooms behind it get smaller and smaller
+            float inner = w - 2 * side, high = h - side;
+            for (int i = 0; i < 2 && !bright; ++i) {
+                inner *= 0.62f, high *= 0.76f;
+                g.rect(x - inner / 2, -2, x + inner / 2, high, i ? Role::Near : d.role, d.z, order + 2 + i, 3);
+            }
+            if (bright && glow > 0.05f) g.orb({x, h * 0.45f}, w * 2, Role::Light, kMid, -10, 3);
+        }
+
+        /// Torn strips of the picture
+        void glitch(Vec p, Rng& r) {
+            if (taken(p.x, p.y)) return;
+            float y = p.y;
+            for (int i = 0, n = 4 + r.below(5); i < n; ++i) {
+                float const w = r.range(10, 74), h = r.range(1.2f, 5), x = p.x + r.range(-26, 26), kind = r.unit();
+                g.rect(x - w / 2, y, x + w / 2, y + h, kind < 0.3f ? Role::Sun : kind < 0.65f ? Role::Near : Role::Cloud, kMid, 46, 3);
+                y += h + r.range(0.5f, 6);
+            }
+        }
+
         /// An ellipse
         void oval(Vec p, float w, float h, Role role, int8_t z, int order, uint8_t priority, float rot = 0) {
             auto& o = g.disc(p, 10, role, z, order, priority);
