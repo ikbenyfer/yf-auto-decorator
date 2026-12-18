@@ -60,6 +60,9 @@ namespace {
 
     /// Paths are UTF-8, but the game can also give one in the code page of Windows. Never throws.
     static std::filesystem::path pathOf(std::string const& path) {
+#ifndef GEODE_IS_WINDOWS
+        return std::filesystem::path(path);
+#else
         for (auto [page, flags] : {std::pair<UINT, DWORD> {CP_UTF8, MB_ERR_INVALID_CHARS}, {CP_ACP, 0}}) {
             int const size = MultiByteToWideChar(page, flags, path.data(), static_cast<int>(path.size()), nullptr, 0);
             if (size <= 0) continue;
@@ -68,6 +71,7 @@ namespace {
             return wide;
         }
         return {};
+#endif
     }
     static bool exists(std::string const& path) {
         std::error_code error;

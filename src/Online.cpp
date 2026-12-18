@@ -5,7 +5,9 @@
 #include <Geode/utils/random.hpp>
 #include <Geode/utils/web.hpp>
 #include <thread>
+#ifdef GEODE_IS_WINDOWS
 #include <Windows.h>
+#endif
 
 using namespace geode::prelude;
 
@@ -70,12 +72,19 @@ namespace {
     }
 
     std::string computer() {
+#ifndef GEODE_IS_WINDOWS
+        // Dev keys belong to a computer; a phone gets a number of its own.
+        auto id = Mod::get()->getSavedValue<std::string>("device", "");
+        if (id.empty()) Mod::get()->setSavedValue("device", id = fmt::format("{:016x}{:016x}", utils::random::generate<uint64_t>(), utils::random::generate<uint64_t>()));
+        return id;
+#else
         wchar_t id[128] {};
         DWORD size = sizeof(id);
         RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Cryptography", L"MachineGuid", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, id, &size);
         std::string out;
         for (auto c : std::wstring_view(id)) out += static_cast<char>(c);
         return out;
+#endif
     }
 
     std::vector<Key> readKeys(matjson::Value const& config) {
@@ -135,6 +144,9 @@ namespace {
     // ---------------------------------------------------------------- GitHub CLI
     /// Runs `gh` without a window. Never with text from a player on the command line.
     Result<std::string> runGitHub(std::wstring arguments, std::string const& input) {
+#ifndef GEODE_IS_WINDOWS
+        return Err("This only works on the computer of the owner of the mod.");
+#else
         wchar_t path[MAX_PATH] {};
         if (!SearchPathW(nullptr, L"gh.exe", nullptr, MAX_PATH, path, nullptr)) {
             ExpandEnvironmentStringsW(L"%ProgramFiles%\\GitHub CLI\\gh.exe", path, MAX_PATH);
@@ -176,6 +188,7 @@ namespace {
             return Err("GitHub refused this. Only the owner of the mod can do it, on a computer where GitHub CLI is signed in.");
         }
         return Ok(std::move(out));
+#endif
     }
 
     struct Remote { matjson::Value config; std::string sha; };
