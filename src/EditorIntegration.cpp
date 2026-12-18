@@ -536,6 +536,8 @@ namespace {
     }
 
     std::optional<platformer::Level>& editor::lastPlatformer() { static std::optional<platformer::Level> last; return last; }
+    std::optional<BuildConfig>& editor::lastConfig() { static std::optional<BuildConfig> last; return last; }
+    GJGameLevel*& editor::lastLevel() { static GJGameLevel* last = nullptr; return last; }
     std::optional<BuildResult>& editor::lastPlaced() { static std::optional<BuildResult> last; return last; }
 
     Result<BuildResult> editor::placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level, bool route) {
@@ -595,6 +597,8 @@ namespace {
         log::info("Built a level: {:.0f} bpm, {:.1f} ms off the beat, difficulty {}, seed {}, {} objects, {:.0f} s, {} sections", config.beat.bpm(), level.offBeat * 1000, static_cast<int>(config.difficulty), config.seed,
             level.objects.size(), level.seconds, level.sections);
         lastPlaced() = level;
+        lastConfig() = config;
+        lastLevel() = layer->m_level;
         return Ok(std::move(level));
     }
 

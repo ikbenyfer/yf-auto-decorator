@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.0 (beta)
+- **Macro van je level** (eerst alleen voor beta): druk na het bouwen op **Macro** in Build Level. Dat slaat `<naam van het level>.gdr` op en opent de map. Laad hem in een bot zoals xdBot of Eclipse om het hele level gespeeld te zien worden.
+- **Macro + Coins**: hetzelfde, maar de bot pakt ook de coins waar de builder een weg naartoe heeft gemaakt.
+
 ## v1.10.5 (beta)
 - **Bug gefixt: Auto Newgrounds** gaf steeds TheFatRat. Een Newgrounds-nummer dat de mod eerder koos, wordt nu altijd vervangen door een nieuw nummer, ook na een herstart van het spel en ook bij Platformer. Lukt downloaden niet, dan probeert hij eerst nog twee andere Newgrounds-nummers.
 

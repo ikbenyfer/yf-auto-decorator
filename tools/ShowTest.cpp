@@ -9,6 +9,7 @@
 #include "../src/DecoratorPopup.hpp"
 #include "PlatformerPlayer.hpp"
 #include "../src/MusicSelector.hpp"
+#include "../src/Macro.hpp"
 #include <fstream>
 #include <map>
 
@@ -120,6 +121,53 @@ namespace {
             m_level->m_levelName = "My Level";
             CCDirector::get()->replaceScene(LevelEditorLayer::scene(m_level, false));
             CCScheduler::get()->scheduleSelector(schedule_selector(Show::pan), this, 0, false);
+            if (m_kind == "macro") {
+                // Builds a level, saves its macro, and plays the level with nothing but the frames of the macro
+                then(5.f, [] {});
+                then(0.5f, [this] { DecoratorPopup::open(LevelEditorLayer::get()); });
+                then(1.f, [this] { press("build-level"); });
+                then(1.f, [this] { press(std::getenv("YFAD_MACRO_HARD") ? std::getenv("YFAD_MACRO_HARD") : "difficulty-7"); });
+                then(0.3f, [this] { m_hold = true; this->waitBuilt(0); });
+                then(0.5f, [this] {
+                    auto saved = macro::save(*editor::lastPlaced(), *editor::lastConfig(), "Macro Test");
+                    std::ofstream(devOut() + "/macro_saved.txt") << (saved.isOk() ? saved.unwrap().string() : saved.unwrapErr()) << "\n";
+                });
+                then(1.f, [this] {
+                    uint32_t frames = 0;
+                    static int coins = 0;
+                    static auto presses = macro::pressesOf(*editor::lastPlaced(), *editor::lastConfig(), frames, std::getenv("YFAD_MACRO_COINS") ? &coins : nullptr);
+                    std::ofstream(devOut() + "/macro_coins.txt") << coins << " of " << editor::lastPlaced()->detours.size() << " coins\n";
+                    std::ofstream(devOut() + "/macro_presses.txt") << presses.size() << " presses, " << frames << " frames\n";
+                    static size_t at = 0;
+                    static bool down = false;
+                    BotRun run;
+                    run.level = LevelEditorLayer::get()->getLevelString();
+                    run.input = [](BotStep const& s) {
+                        while (at < presses.size() && presses[at].frame <= s.frame) down = presses[at++].down;
+                        return down;
+                    };
+                    // First the bot that follows the simulator, which is known to finish: on which frames does it click?
+                    struct Case { BuildResult level; Simulator sim; Simulator::State state; size_t next = 0; bool down = false; };
+                    static std::unique_ptr<Case> c;
+                    auto const& cfg = *editor::lastConfig();
+                    c = std::make_unique<Case>(Case {*editor::lastPlaced(), Simulator(editor::lastPlaced()->objects)});
+                    c->state.mode = cfg.startMode, c->state.speed = cfg.startSpeed, c->state.mini = cfg.startMini, c->state.y = halfOf(c->state.mode, c->state.mini);
+                    BotRun sim;
+                    sim.level = run.level;
+                    sim.input = [](BotStep const& s) {
+                        while (c->next < c->level.solution.size() && c->level.solution[c->next].x <= s.x + 0.6f * static_cast<float>(Simulator::stepX(c->state.speed))) c->down = c->level.solution[c->next++].down;
+                        c->sim.step(c->state, c->down);
+                        return c->down;
+                    };
+                    botPlay({sim, run}, [](size_t i, BotResult const& r) {
+                        std::ofstream f(devOut() + "/macro_play.txt", std::ios::app);
+                        f << (i ? "macro: " : "simulator: ");
+                        f << (r.completed ? "COMPLETED" : "DIED") << " at x " << r.x << " killer " << r.killer << " steps " << r.steps.size() << " coins " << r.coins << std::endl;
+                    }, [this] { this->finish(); });
+                });
+                later(1.f);
+                return;
+            }
             if (m_kind == "ngbuild") {
                 // Build Level six times with songs of Newgrounds: which song does every level get?
                 auto& o = buildOptions();

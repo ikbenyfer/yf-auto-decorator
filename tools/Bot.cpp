@@ -45,6 +45,8 @@ namespace {
             auto p = layer->m_player1;
             if (!p) return;
             BotStep s {static_cast<float>(p->getPositionX()), static_cast<float>(p->getPositionY()), p->m_yVelocity, p->m_isOnGround, down, p->m_isUpsideDown, p->m_isDashing, p->m_vehicleSize, layer->m_player2 ? static_cast<float>(layer->m_player2->getPositionY()) : 0.f, way, p->m_platformerXVelocity, p->m_decelerationRamp};
+            s.frame = layer->m_gameState.m_currentProgress;
+            if (result.steps.size() % 60 == 0) result.coins = layer->countCollectedUserCoins();
             result.steps.push_back(s);
             result.x = s.x; result.y = s.y;
             if (result.steps.size() % 480 == 0) {
@@ -56,7 +58,10 @@ namespace {
             if (static int const often = std::getenv("YFAD_SHOTSTEPS") ? std::atoi(std::getenv("YFAD_SHOTSTEPS")) : 0; often && result.steps.size() % often == 0) later(schedule_selector(Bot::takeShot), 0.f);
             if (runs[index].shots && s.x > nextShot) nextShot += std::getenv("YFAD_SHOT") ? std::atof(std::getenv("YFAD_SHOT")) : 1500, later(schedule_selector(Bot::takeShot), 0.f);
             bool want = runs[index].input(s);
-            if (want != down) { down = want; layer->handleButton(want, 1, true); }
+            if (want != down) {
+                if (std::getenv("YFAD_FRAMES")) { static std::ofstream f(devOut() + "/frames.txt"); f << result.steps.size() - 1 << " " << s.frame << " " << want << std::endl; }
+                down = want; layer->handleButton(want, 1, true);
+            }
             if (runs[index].walk) if (int const next = runs[index].walk(s, layer); next != way) {
                 if (way) layer->handleButton(false, way < 0 ? 2 : 3, true);
                 if (next) layer->handleButton(true, next < 0 ? 2 : 3, true);

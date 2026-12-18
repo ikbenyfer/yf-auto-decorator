@@ -1,4 +1,5 @@
 #include "BuildPopup.hpp"
+#include "Macro.hpp"
 #include "Language.hpp"
 #include "Fit.hpp"
 #include "BeatPopup.hpp"
@@ -408,6 +409,17 @@ namespace yfad {
         auto button = CCMenuItemSpriteExtra::create(remove, this, menu_selector(BuildPopup::onRemove));
         button->setPosition({368, 19});
         button->setID("remove-built");
+        if (online::allowed(online::Feature::Macro)) {
+            for (int coins : {0, 1}) {
+                auto sprite = ButtonSprite::create(coins ? "Macro + Coins" : "Macro", "bigFont.fnt", "GJ_button_02.png", 0.6f);
+                sprite->setScale(0.45f);
+                auto macro = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(BuildPopup::onMacro));
+                macro->setTag(coins);
+                macro->setPosition({coins ? 230.f : 304.f, 19});
+                macro->setID(coins ? "save-macro-coins" : "save-macro");
+                m_buttonMenu->addChild(macro);
+            }
+        }
         m_buttonMenu->addChild(button);
         this->setStatus("Click a difficulty to build a level.");
         return true;
@@ -889,6 +901,22 @@ namespace yfad {
         sprite->setScale(0.4f);
         m_beatButton->setNormalImage(sprite);
         m_beatButton->setContentSize(sprite->getScaledContentSize());
+    }
+
+    /// A .gdr file of the level that was built last, named after the level, for bots such as xdBot
+    void BuildPopup::onMacro(CCObject* sender) {
+        bool const coins = sender && sender->getTag() == 1;
+        auto const& built = editor::lastPlaced();
+        if (m_busy) return;
+        if (!built || !editor::lastConfig() || editor::lastLevel() != m_editor->m_level || editor::findBuilt(m_editor).empty()) {
+            return this->setStatus("Build a level first; then its macro can be saved.", {255, 190, 90});
+        }
+        int got = 0;
+        auto saved = macro::save(*built, *editor::lastConfig(), m_editor->m_level->m_levelName, coins, &got);
+        if (saved.isErr()) return this->setStatus(saved.unwrapErr(), {255, 110, 110});
+        auto what = coins ? fmt::format(fmt::runtime(lang::tr(" ({} of {} coins)")), got, built->detours.size()) : std::string();
+        this->setStatus(fmt::format("Saved {}{}. Open it with a bot such as xdBot.", saved.unwrap().filename().string(), what), {130, 255, 130});
+        utils::file::openFolder(macro::folder().string());
     }
 
     void BuildPopup::onRemove(CCObject*) {

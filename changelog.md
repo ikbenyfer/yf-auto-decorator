@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.0 (beta)
+- **Macro of your level** (beta first): after building a level, press **Macro** in Build Level. It saves `<level name>.gdr` and opens the folder. Load it in a bot such as xdBot or Eclipse to watch the whole level being played.
+- **Macro + Coins**: the same, but the bot also takes the coins that the builder made a way to.
+
 ## v1.10.5 (beta)
 - **Bug fix: Auto Newgrounds** kept giving TheFatRat. A song of Newgrounds that the mod picked before is now always replaced by a new one, also after restarting the game and also in the Platformer tab. If a song can not be downloaded, it tries two other songs of Newgrounds first.
 

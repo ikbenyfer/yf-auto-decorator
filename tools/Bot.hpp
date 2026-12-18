@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-struct BotStep { float x, y; double vy; bool ground, down; bool flipped = false, dash = false; float size = 1; float y2 = 0; int way = 0; double vx = 0; float ramp = 0; };
+struct BotStep { float x, y; double vy; bool ground, down; bool flipped = false, dash = false; float size = 1; float y2 = 0; int way = 0; double vx = 0; float ramp = 0; unsigned frame = 0; };
 class GJBaseGameLayer;
 struct BotRun {
     bool platformer = false;
@@ -19,7 +19,7 @@ struct BotRun {
     bool shots = false;                                   // screenshots while playing
     float until = 1e9f;                                   // stop here; otherwise at the end of the level or the first death
 };
-struct BotResult { std::vector<BotStep> steps; bool died = false, completed = false; float x = 0, y = 0; int killer = 0; };
+struct BotResult { std::vector<BotStep> steps; bool died = false, completed = false; float x = 0, y = 0; int killer = 0; int coins = 0; };
 /// Plays the runs one after another, calls done for each of them.
 void botPlay(std::vector<BotRun> runs, std::function<void(size_t, BotResult const&)> done, std::function<void()> finished);
 void devPhysics();
