@@ -119,7 +119,7 @@ namespace yfad::macro {
         // Close the popups of the mod, open the pause menu of the editor and press its Save and Play
         auto scene = CCDirector::get()->getRunningScene();
         for (int i = static_cast<int>(scene->getChildrenCount()) - 1; i >= 0; --i) {
-            if (auto popup = typeinfo_cast<geode::Popup*>(scene->getChildren()->objectAtIndex(i))) popup->onClose(nullptr);
+            if (auto popup = typeinfo_cast<geode::Popup*>(scene->getChildren()->objectAtIndex(i))) static_cast<FLAlertLayer*>(popup)->keyBackClicked();
         }
         if (!editor->m_editorUI) return;
         editor->m_editorUI->onPause(nullptr);
