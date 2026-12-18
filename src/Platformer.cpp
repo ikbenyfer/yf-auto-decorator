@@ -441,6 +441,19 @@ namespace yfad::platformer {
                 return static_cast<int>(d.movers.size()) - 1;
             }
             float roll(float a, float b) { return rng().range(a, b); }
+            bool anyOrb() const { return allowed(part::OrbYellow) || allowed(part::OrbPink) || allowed(part::OrbRed); }
+            bool anyPad() const { return allowed(part::PadYellow) || allowed(part::PadPink) || allowed(part::PadRed); }
+            bool allowed(int id) const { return std::find(m_config.off.begin(), m_config.off.end(), id) == m_config.off.end(); }
+            /// One of these that may be used, by weight; 0 when none may
+            int pick(std::initializer_list<std::pair<int, float>> options) {
+                float all = 0;
+                for (auto [id, w] : options) if (allowed(id)) all += w;
+                if (all <= 0) return 0;
+                float r = roll(0, all);
+                for (auto [id, w] : options) if (allowed(id) && (r -= w) <= 0) return id;
+                for (auto [id, w] : options) if (allowed(id)) return id;
+                return 0;
+            }
             bool chance(float p) { return rng().chance(p); }
             bool moving() { return m_config.moving && chance(m_tune.movers); }
 
@@ -634,6 +647,7 @@ namespace yfad::platformer {
                     for (int k = boss ? 9 : 0; k < (boss ? 14 : 16); ++k) {
                         if (!boss && k >= 9 && k < 14) continue;
                         if (k == last || (!m_config.moving && (k == 3 || k == 4 || k == 7 || k == 8)) || (m_hard < 2 && (k == 5 || k == 8))) continue;
+                        if ((k == 14 && !anyOrb()) || (k == 15 && !anyPad())) continue;  // switched off
                         if (float const score = m_used[k] + rng().unit() * 1.5f + tries * rng().unit(); score < best) best = score, kind = k;
                     }
                     made = this->add([&](Draft& d) {
@@ -782,21 +796,23 @@ namespace yfad::platformer {
                                 d.room.name = "orbs";
                                 int const many = 1 + rng().below(1 + m_hard / 3);
                                 for (int i = 0; i < many; ++i) {
-                                    int const id = chance(0.6f) ? part::OrbYellow : chance(0.5f) ? part::OrbPink : part::OrbRed;
+                                    int const id = pick({{part::OrbYellow, 0.6f}, {part::OrbPink, 0.2f}, {part::OrbRed, 0.2f}});
+                                    if (!id) return false;
                                     c += roll(2.5f, 3.8f), t = std::clamp(t + 15 * rng().below(4) - 15, low, high);
                                     orb(d, c, t + 60, id);
                                 }
                                 c += 2.5f + rng().unit();
                                 t = height(t, 30);
                                 floor(d, c, 2, t);
-                                if (chance(m_tune.spikes)) orb(d, c + 4, t + 60, part::OrbYellow), c += 4;
+                                if (allowed(part::OrbYellow) && chance(m_tune.spikes)) orb(d, c + 4, t + 60, part::OrbYellow), c += 4;
                                 c += 2;
                                 break;
                             }
                             case 15: {  // too high or too far without a pad
                                 d.room.name = "pads";
                                 for (int i = 0; i < std::max(1, parts / 2); ++i) {
-                                    int const id = chance(0.6f) ? part::PadYellow : chance(0.4f) ? part::PadPink : part::PadRed;
+                                    int const id = pick({{part::PadYellow, 0.6f}, {part::PadPink, 0.16f}, {part::PadRed, 0.24f}});
+                                    if (!id) return false;
                                     c += std::min(3.f, gap()), t = height(t, 30);
                                     floor(d, c, 2, t);
                                     pad(d, c + 1, t, id);
@@ -857,6 +873,7 @@ namespace yfad::platformer {
                     float best = 1e9f;
                     for (int k = 0; k < static_cast<int>(names.size()); ++k) {
                         if (k == last || (!m_config.moving && moves(k)) || (m_hard < 2 && (k == 7 || k == 10 || k == 14))) continue;
+                        if ((k == 8 && !anyOrb()) || (k == 9 && !allowed(part::PadRed) && !allowed(part::PadYellow)) || (k == 13 && !anyPad())) continue;  // switched off
                         if (float const score = m_used[k] + failed[k] + rng().unit() * 1.5f; score < best) best = score, kind = k;
                     }
                     made = this->add([&](Draft& d) {
@@ -969,7 +986,9 @@ namespace yfad::platformer {
                                 for (int i = 0; i < many; ++i) {
                                     c += roll(2, 3.5f), t = std::clamp(t + 15.f * rng().below(4) - 15, 30.f, 120.f);
                                     if (c > to - 2) return false;
-                                    orb(d, x0 + c, base + t + 60, chance(0.65f) ? part::OrbYellow : chance(0.6f) ? part::OrbPink : part::OrbRed);
+                                    int const id = pick({{part::OrbYellow, 0.65f}, {part::OrbPink, 0.21f}, {part::OrbRed, 0.14f}});
+                                    if (!id) return false;
+                                    orb(d, x0 + c, base + t + 60, id);
                                 }
                                 if (to - c > 5) ground(c + 3, 1, std::clamp(t, 45.f, 120.f), -1, true);
                                 out = change(t, 45);
@@ -977,14 +996,15 @@ namespace yfad::platformer {
                             }
                             case 9: {
                                 in = 45;
-                                bool const red = chance(0.3f);
+                                if (!allowed(part::PadRed) && !allowed(part::PadYellow)) return false;
+                                bool const red = allowed(part::PadRed) && (!allowed(part::PadYellow) || chance(0.3f));
                                 float const at = from + static_cast<float>(rng().below(3)), up = red ? 105.f : 75.f;  // with room to spare: phones were too tight
                                 solid(from, static_cast<int>(at) - from + 2, 45);
                                 pad(d, x0 + at + 1, base + 45, red ? part::PadRed : part::PadYellow);
                                 float const wall = at + 2 + roll(1, 2.5f);
                                 solid(wall, 1, 45 + up - 15);
                                 if (chance(m_tune.spikes)) thorn(wall, 45 + up - 15);
-                                else if (to - wall > 5) ground(wall + 3, 1, 90, -1, true), pad(d, x0 + wall + 3, base + 90, chance(0.5f) ? part::PadPink : part::PadYellow);
+                                else if (int const second = pick({{part::PadPink, 0.5f}, {part::PadYellow, 0.5f}}); second && to - wall > 5) ground(wall + 3, 1, 90, -1, true), pad(d, x0 + wall + 3, base + 90, second);
                                 // Somewhere to land right behind the wall: one pad does not carry you over the whole pit (players fell short).
                                 if (to - wall > 4) solid(wall + 2, 2, 45);
                                 out = snap(roll(45, 45 + up));
@@ -1031,7 +1051,9 @@ namespace yfad::platformer {
                                     c = from + 1.5f + i * roll(3.2f, 4.2f);
                                     if (c > to - 2) return false;
                                     solid(c, 1, 45);
-                                    pad(d, x0 + c, base + 45, chance(0.5f) ? part::PadYellow : chance(0.6f) ? part::PadPink : part::PadRed);
+                                    int const id = pick({{part::PadYellow, 0.5f}, {part::PadPink, 0.3f}, {part::PadRed, 0.2f}});
+                                    if (!id) return false;
+                                    pad(d, x0 + c, base + 45, id);
                                 }
                                 break;
                             }
@@ -1209,7 +1231,7 @@ namespace yfad::platformer {
                             float from = c;
                             int fromWide = w;
                             // Now and then too high to jump: there is a pad, or an orb on the way
-                            int const help = lifts || last || !i || !chance(0.3f) ? 0 : chance(0.5f) ? 1 : 2;
+                            int help = lifts || last || !i || !chance(0.3f) ? 0 : chance(0.5f) ? 1 : 2;
                             float up = last ? 30 : 15 * std::floor(roll(30, step + 0.9f) / 15);
                             if (lifts) {
                                 // First something that moves, then a place to stand
@@ -1226,6 +1248,9 @@ namespace yfad::platformer {
                                 if (lifts) return false;
                                 s = -s, since = 0, to = s > 0 ? from + fromWide + hop : from - hop - next;
                             }
+                            // Only what may be used
+                            if (help == 1 && !allowed(part::PadYellow)) help = allowed(part::OrbYellow) ? 2 : 0;
+                            if (help == 2 && !allowed(part::OrbYellow)) help = allowed(part::PadYellow) ? 1 : 0;
                             if (help) {
                                 up = 15.f * (6 + rng().below(help == 1 ? 3 : 2));
                                 if (help == 1) {
