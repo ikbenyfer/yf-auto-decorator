@@ -119,6 +119,14 @@ namespace {
         return manager->isSongDownloaded(songID) || followsJukebox() && exists(CCFileUtils::get()->fullPathForFilename(manager->pathForSong(songID).c_str(), false));
     }
 
+    /// On Android the songs of the game are inside the app; FMOD reads them from there with this prefix.
+    static std::string fmodPath(std::string const& path) {
+#ifdef GEODE_IS_ANDROID
+        if (path.starts_with("assets/")) return "file:///android_asset/" + path.substr(7);
+#endif
+        return path;
+    }
+
     static float lengthOfFile(std::string const& name) {
         if (name.empty()) return 0;
         std::string const path = CCFileUtils::get()->fullPathForFilename(name.c_str(), false), key = keyOf(path);
@@ -127,7 +135,7 @@ namespace {
         auto system = FMODAudioEngine::sharedEngine()->m_system;
         FMOD::Sound* sound = nullptr;
         unsigned int length = 0;
-        if (!system || system->createSound(path.c_str(), FMOD_OPENONLY | FMOD_CREATESTREAM | FMOD_ACCURATETIME, nullptr, &sound) != FMOD_OK || !sound) return 0;
+        if (!system || system->createSound(fmodPath(path).c_str(), FMOD_OPENONLY | FMOD_CREATESTREAM | FMOD_ACCURATETIME, nullptr, &sound) != FMOD_OK || !sound) return 0;
         if (sound->getLength(&length, FMOD_TIMEUNIT_MS) != FMOD_OK) length = 0;
         sound->release();
         return known[key] = length / 1000.f;
@@ -181,7 +189,7 @@ namespace {
         std::vector<float> out;
         auto system = FMODAudioEngine::sharedEngine()->m_system;
         FMOD::Sound* sound = nullptr;
-        if (!system || system->createSound(path.c_str(), FMOD_OPENONLY | FMOD_CREATESTREAM | FMOD_LOOP_OFF, nullptr, &sound) != FMOD_OK || !sound) return out;
+        if (!system || system->createSound(fmodPath(path).c_str(), FMOD_OPENONLY | FMOD_CREATESTREAM | FMOD_LOOP_OFF, nullptr, &sound) != FMOD_OK || !sound) return out;
         FMOD_SOUND_FORMAT format;
         int channels = 0, bits = 0, priority = 0;
         float rate = 0;
