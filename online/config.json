@@ -21,7 +21,8 @@
     "song-beat": "player",
     "song-lists": "player",
     "new-boss": "player",
-    "platformer": "player"
+    "platformer": "player",
+    "changelog": "player"
   },
   "keys": [{
     "id": "301673c4",
