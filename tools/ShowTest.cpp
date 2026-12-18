@@ -121,6 +121,36 @@ namespace {
             m_level->m_levelName = "My Level";
             CCDirector::get()->replaceScene(LevelEditorLayer::scene(m_level, false));
             CCScheduler::get()->scheduleSelector(schedule_selector(Show::pan), this, 0, false);
+            if (m_kind == "playmacro") {
+                // Build Level, Macro, Play Macro: the level opens and the mod plays it
+                then(5.f, [] {});
+                then(0.5f, [this] { DecoratorPopup::open(LevelEditorLayer::get()); });
+                then(1.f, [this] { press("build-level"); });
+                then(1.f, [this] { press(std::getenv("YFAD_MACRO_HARD") ? std::getenv("YFAD_MACRO_HARD") : "difficulty-4"); });
+                then(0.3f, [this] { m_hold = true; this->waitBuilt(0); });
+                then(0.5f, [this] { press("build-level"); });
+                then(1.f, [this] { press("macro"); });
+                then(1.f, [this] { devScreenshot("macro_popup"); });
+                then(0.5f, [this] { press("play-macro"); });
+                for (int i = 0; i < 100; ++i) then(1.f, [this, i] {
+                    auto play = PlayLayer::get();
+                    std::ofstream f(devOut() + "/playmacro.txt", std::ios::app);
+                    if (!play) {
+                        auto sc = scene();
+                        f << i << " no PlayLayer, scene " << (sc ? typeid(*sc).name() : "none") << " children " << (sc ? sc->getChildrenCount() : 0);
+                        if (sc && sc->getChildrenCount()) f << " first " << typeid(*static_cast<CCNode*>(sc->getChildren()->objectAtIndex(0))).name();
+                        f << "\n";
+                        if (i == 2) devScreenshot("macro_noplay");
+                        return;
+                    }
+                    f << i << " x " << play->m_player1->getPositionX() << " attempts " << play->m_attempts << " coins " << play->countCollectedUserCoins() << " end " << play->m_levelEndAnimationStarted << "\n";
+                    if (i == 6) devScreenshot("macro_playing");
+                    if (play->m_levelEndAnimationStarted || play->m_attempts > 1) { f.close(); this->finish(); }
+                });
+                then(0.5f, [this] { this->finish(); });
+                later(1.f);
+                return;
+            }
             if (m_kind == "macro") {
                 // Builds a level, saves its macro, and plays the level with nothing but the frames of the macro
                 then(5.f, [] {});
@@ -142,8 +172,22 @@ namespace {
                     static bool down = false;
                     BotRun run;
                     run.level = LevelEditorLayer::get()->getLevelString();
+                    // The .gdr2 file itself, read back like a bot does: frames are the counter of the game / 2
+                    static std::vector<std::pair<uint32_t, bool>> two;
+                    {
+                        auto data = macro::gdr2(presses, "Macro Test", frames, coins);
+                        size_t i = 3;
+                        auto varint = [&] { uint64_t v = 0; int sh = 0; while (true) { uint8_t c = data[i++]; v |= uint64_t(c & 0x7f) << sh; sh += 7; if (!(c & 0x80)) return v; } };
+                        auto str = [&] { auto n = varint(); i += n; };
+                        varint(); str(); str(); str(); i += 4; varint(); i += 8; varint(); varint(); i += 2; str(); varint(); varint(); str(); i += varint();
+                        auto deaths = varint(); for (uint64_t d = 0; d < deaths; ++d) varint();
+                        auto n = varint(); varint();
+                        uint32_t f = 0;
+                        for (uint64_t k = 0; k < n; ++k) { auto v = varint(); f += static_cast<uint32_t>(v >> 1); two.push_back({f, (v & 1) != 0}); }
+                        std::ofstream(devOut() + "/macro_gdr2.txt") << n << " inputs, " << data.size() << " bytes, first " << (two.empty() ? 0 : two[0].first) << "\n";
+                    }
                     run.input = [](BotStep const& s) {
-                        while (at < presses.size() && presses[at].frame <= s.frame) down = presses[at++].down;
+                        while (at < two.size() && two[at].first <= s.frame / 2) down = two[at++].second;
                         return down;
                     };
                     // First the bot that follows the simulator, which is known to finish: on which frames does it click?

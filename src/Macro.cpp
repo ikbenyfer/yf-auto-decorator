@@ -110,6 +110,43 @@ namespace yfad::macro {
         return p.b;
     }
 
+    std::vector<uint8_t> gdr2(std::vector<Press> const& presses, std::string const& levelName, uint32_t frames, int coins) {
+        std::vector<uint8_t> b {'G', 'D', 'R'};
+        auto varint = [&](uint64_t v) {
+            do { uint8_t byte = v & 0x7f; v >>= 7; if (v) byte |= 0x80; b.push_back(byte); } while (v);
+        };
+        auto str = [&](std::string const& s) { varint(s.size()); b.insert(b.end(), s.begin(), s.end()); };
+        auto be = [&](void const* p, size_t n) { auto c = static_cast<uint8_t const*>(p); for (size_t i = n; i-- > 0;) b.push_back(c[i]); };
+        varint(2);                 // format
+        str("");                   // no extra input data
+        str("Autobuild");
+        str("Made by Autobuild from the way it found through the level");
+        float const seconds = frames / 480.f;
+        be(&seconds, 4);
+        varint(22091);             // 2.2091
+        double const rate = 240.0;
+        be(&rate, 8);
+        varint(0);                 // seed
+        varint(static_cast<uint64_t>(coins));
+        b.push_back(0);            // no low detail
+        b.push_back(0);            // not a platformer
+        str("Autobuild");
+        varint(2);                 // version of the bot
+        varint(0);                 // level id
+        str(levelName);
+        varint(0);                 // no extension
+        varint(0);                 // no deaths
+        varint(presses.size());
+        varint(presses.size());    // all of player 1
+        uint64_t last = 0;
+        for (auto const& p : presses) {
+            uint64_t const frame = p.frame / 2;  // steps: the counter of the game is twice as fast
+            varint(((frame - last) << 1) | (p.down ? 1 : 0));
+            last = frame;
+        }
+        return b;
+    }
+
     std::filesystem::path folder() { return std::filesystem::path(Mod::get()->getSaveDir().string()) / "macros"; }
 
     Result<std::filesystem::path> save(BuildResult const& level, BuildConfig const& config, std::string const& levelName, bool coins, int* got) {
@@ -129,6 +166,17 @@ namespace yfad::macro {
         auto data = gdr(presses, levelName, frames);
         f.write(reinterpret_cast<char const*>(data.data()), static_cast<std::streamsize>(data.size()));
         if (!f) return Err("Could not write " + path.filename().string());
+        auto two = gdr2(presses, levelName, frames, taken);
+        auto write2 = [&](std::filesystem::path const& to) {
+            std::ofstream g(to, std::ios::binary);
+            g.write(reinterpret_cast<char const*>(two.data()), static_cast<std::streamsize>(two.size()));
+        };
+        auto file2 = path;
+        file2.replace_extension(".gdr2");
+        write2(file2);
+        // Mega Hack only lists .gdr2 files in its own folder
+        auto mega = std::filesystem::path(Mod::get()->getSaveDir().string()).parent_path() / "absolllute.megahack" / "replays";
+        if (std::filesystem::is_directory(mega, ec)) write2(mega / file2.filename());
         return Ok(path);
     }
 }

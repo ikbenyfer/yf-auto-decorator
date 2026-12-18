@@ -1,4 +1,5 @@
 #include "Bot.hpp"
+#include "../src/MacroPlayer.hpp"
 #include "LevelBuilder.hpp"
 #include "../tests/OrbCases.hpp"
 #include "MusicSelector.hpp"
@@ -91,7 +92,7 @@ class $modify(GJBaseGameLayer) {
 };
 class $modify(PlayLayer) {
     // The game pauses itself when its window loses the focus.
-    void pauseGame(bool unfocused) { if (!Bot::get()->active) PlayLayer::pauseGame(unfocused); }
+    void pauseGame(bool unfocused) { if (!Bot::get()->active && !yfad::macro::playing()) PlayLayer::pauseGame(unfocused); }
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         auto bot = Bot::get();
         // The game calls this once at the start for its own anti-cheat spike.

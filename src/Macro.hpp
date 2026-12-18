@@ -14,7 +14,9 @@ namespace yfad::macro {
     std::vector<Press> pressesOf(BuildResult const& level, BuildConfig const& config, uint32_t& frames, int* coins = nullptr);
     /// The file itself
     std::vector<uint8_t> gdr(std::vector<Press> const& presses, std::string const& levelName, uint32_t frames);
-    /// Saves <level name>.gdr in the macro folder of the mod and gives its path
+    /// The same in the newer .gdr2 format (Mega Hack v9, newer Eclipse): its frames are physics steps, so half of the ones above
+    std::vector<uint8_t> gdr2(std::vector<Press> const& presses, std::string const& levelName, uint32_t frames, int coins);
+    /// Saves <level name>.gdr and .gdr2 in the macro folder of the mod, and the .gdr2 also in the replays of Mega Hack when it is there
     geode::Result<std::filesystem::path> save(BuildResult const& level, BuildConfig const& config, std::string const& levelName, bool coins = false, int* got = nullptr);
     std::filesystem::path folder();
     /// The counter of the game (m_currentProgress) goes up by 2 every physics step; bots such as xdBot and Eclipse

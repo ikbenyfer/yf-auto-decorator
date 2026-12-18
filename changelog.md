@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.1 (beta)
+- **Play Macro** (beta first): in Build Level, press **Macro**, then **Play Macro**. The game opens your level and the mod plays it for you, with or without the coins. Dying starts the macro again from the start.
+- **Mega Hack**: Save also makes a `.gdr2` file (the newer format of Mega Hack v9 and Eclipse) and puts it straight into the replays folder of Mega Hack when you have it.
+- The two macro buttons are now one **Macro** button with a small window, so they no longer cover the text at the bottom.
+
 ## v2.0.0 (beta)
 - **Macro of your level** (beta first): after building a level, press **Macro** in Build Level. It saves `<level name>.gdr` and opens the folder. Load it in a bot such as xdBot or Eclipse to watch the whole level being played.
 - **Macro + Coins**: the same, but the bot also takes the coins that the builder made a way to.
