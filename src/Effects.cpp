@@ -1,4 +1,8 @@
 #include "Effects.hpp"
+#ifdef YFAD_TESTS
+#include <cstdio>
+#include <cstdlib>
+#endif
 
 namespace yfad {
     std::array<EffectInfo, kEffectCount> const kEffects {{
@@ -50,6 +54,9 @@ namespace yfad {
         // High above the level, each kind on its own line
         auto add = [&](int id, int row, float time, float value = 0, float in = 0, float hold = 0, float fade = 0, int channel = 0) {
             if (time < 0.3f || time > total - 0.2f) return;
+#ifdef YFAD_TESTS
+            if (std::getenv("YFAD_FX")) std::printf("fx %.3f id %d row %d value %.2f\n", time, id, row, value);
+#endif
             out.push_back({id, xAt(time), 435.f + row * 30, value, in, hold, fade, channel});
         };
 
@@ -61,20 +68,46 @@ namespace yfad {
         }
         std::sort(marks.begin(), marks.end());
         double const beat = config.beat.period, offset = config.beat.at(0);
+        bool const song = config.beat.found();
+        // How loud the song is at a time, and where it changes (a drop, a new part)
+        auto barOf = [&](double t) { return static_cast<int>(std::floor((t - offset) / (beat * 4))); };
+        auto loud = [&](double t) {
+            int const b = barOf(t);
+            return song && b >= 0 && b < static_cast<int>(config.beat.energy.size()) ? config.beat.energy[static_cast<size_t>(b)] : 0.6f;
+        };
+        // On the first beat of the nearest bar, so the effects go with the music
+        auto onBar = [&](float t) {
+            if (!song) return t;
+            int const b = static_cast<int>(std::lround((t - offset) / (beat * 4)));
+            float const snapped = static_cast<float>(config.beat.at(b * 16));
+            return std::abs(snapped - t) < beat * 2.5 ? snapped : t;
+        };
+        if (song) {
+            auto const& e = config.beat.energy;
+            for (size_t b = 1; b < e.size(); ++b) {
+                bool const changes = b < config.beat.change.size() && config.beat.change[b] > 0.55f;
+                if (e[b] - e[b - 1] > 0.22f || changes) marks.push_back(static_cast<float>(config.beat.at(static_cast<int>(b) * 16)));
+            }
+            std::sort(marks.begin(), marks.end());
+        }
         std::vector<float> parts {0.35f};
         for (float m : marks) {
-            while (m - parts.back() > 16) parts.push_back(parts.back() + static_cast<float>(beat * 16));
+            m = onBar(m);
+            while (m - parts.back() > 16) parts.push_back(onBar(parts.back() + static_cast<float>(beat * 16)));
             if (m - parts.back() > 2) parts.push_back(m);
         }
-        while (total - parts.back() > 16) parts.push_back(parts.back() + static_cast<float>(beat * 16));
+        while (total - parts.back() > 16) parts.push_back(onBar(parts.back() + static_cast<float>(beat * 16)));
 
         if (has(Effect::Pulse)) {
             int i = 0;
             for (double t = offset; t < total - 0.3; t = config.beat.at(++i * 4)) {
                 bool const strong = i % 4 == 0;
+                float const e = loud(t);
+                // Quiet parts only on the first beat of a bar, loud ones on every beat and brighter
+                if (!strong && e < 0.35f) continue;
                 float const fade = static_cast<float>(std::min(0.5, beat * 0.9));
-                add(trigger::Pulse, 0, static_cast<float>(t), strong ? 1.7f : 1.3f, 0, 0.02f, fade, 1000);
-                if (strong) add(trigger::Pulse, 1, static_cast<float>(t), 1.8f, 0, 0.02f, fade, 1001);
+                add(trigger::Pulse, 0, static_cast<float>(t), (strong ? 1.4f : 1.15f) + 0.5f * e, 0, 0.02f, fade, 1000);
+                if (strong || e > 0.75f) add(trigger::Pulse, 1, static_cast<float>(t), 1.4f + 0.6f * e, 0, 0.02f, fade, 1001);
             }
         }
 
@@ -119,13 +152,13 @@ namespace yfad {
                 add(trigger::Rotate, 6, t, next, 1.f);
                 tilt = next;
             }
-            if (has(Effect::Shake) && i) add(trigger::Shake, 7, t, speed >= 2 && speed < 4 ? 3.f : 2.f, 0.3f);
+            if (has(Effect::Shake) && i && loud(t) > 0.4f) add(trigger::Shake, 7, t, (speed >= 2 && speed < 4 ? 2.f : 1.2f) + 1.5f * loud(t), 0.3f);
             if (has(Effect::Trail)) {
                 bool const on = speed >= 2 && speed < 4;
                 if (on != trail) add(on ? trigger::TrailOn : trigger::TrailOff, 8, t);
                 trail = on;
             }
-            if (!flashes.empty() && i) {
+            if (!flashes.empty() && i && loud(t) > 0.5f) {
                 int pick = rng.below(static_cast<int>(flashes.size()));
                 if (pick == lastFlash) pick = (pick + 1) % static_cast<int>(flashes.size());
                 lastFlash = pick;
