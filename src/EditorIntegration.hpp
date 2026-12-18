@@ -40,6 +40,10 @@ namespace yfad {
         geode::Result<size_t> removeBuilt(LevelEditorLayer* layer);
 
         bool isPlaytesting(LevelEditorLayer* layer);
+        /// The last level placed with placeLevel, with its solution
+        std::optional<BuildResult>& lastPlaced();
+        /// The last platformer level placed with placePlatformer
+        std::optional<platformer::Level>& lastPlatformer();
         /// Must be called when an editor opens; undo information belongs to one editor session.
         void resetSession();
     }

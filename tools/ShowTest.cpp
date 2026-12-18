@@ -1,0 +1,228 @@
+// YFAD_DEV=show : a recording of how the mod is used, for a video. Developer tool, not in release builds.
+// YFAD_SHOW=normal  : Build Level, a difficulty, the built and decorated level, and the bot playing it.
+// YFAD_SHOW=platformer : the Platformer menu, Rooms, a difficulty and the built level.
+// The video goes to YFAD_OUT/show_<kind>.mp4.
+#include "Bot.hpp"
+#include "../src/BuildPopup.hpp"
+#include "../src/PlatformerPopup.hpp"
+#include "../src/EditorIntegration.hpp"
+#include "../src/DecoratorPopup.hpp"
+#include "PlatformerPlayer.hpp"
+#include "../src/MusicSelector.hpp"
+#include <fstream>
+#include <map>
+
+using namespace geode::prelude;
+using namespace yfad;
+std::string devOut();
+void devRecordStart(std::string const& file, int frames);
+void devRecordStop();
+void devScreenshot(std::string const& name);
+
+namespace {
+    class Show : public CCNode {
+        std::vector<std::pair<float, std::function<void()>>> m_steps;
+        size_t m_at = 0;
+        Ref<GJGameLevel> m_level;
+        float m_pan = 0;
+        int m_waited = 0, m_polls = 0;
+        bool m_hold = false;
+        std::string m_kind;
+
+        CCScene* scene() { return CCDirector::get()->getRunningScene(); }
+        void press(char const* id) {
+            if (auto item = typeinfo_cast<CCMenuItem*>(scene()->getChildByIDRecursive(id))) item->activate();
+            else log::warn("show: no button {}", id);
+        }
+        void closeTop() {
+            auto children = scene()->getChildren();
+            for (int i = static_cast<int>(children->count()) - 1; i >= 0; --i) {
+                auto node = static_cast<CCNode*>(children->objectAtIndex(i));
+                if (auto popup = typeinfo_cast<Popup*>(node)) { popup->onClose(nullptr); return; }
+                if (auto alert = typeinfo_cast<FLAlertLayer*>(node)) { alert->keyBackClicked(); return; }
+            }
+        }
+        void next(float) {
+            if (m_at >= m_steps.size()) return;
+            auto [wait, step] = m_steps[m_at++];
+            log::info("show: step {} of {}", m_at, m_steps.size());
+            step();
+            if (m_hold) { m_hold = false; return; }  // waitBuilt goes on by itself
+            if (m_at < m_steps.size()) later(m_steps[m_at].first);
+        }
+        // A selector that is firing can not schedule itself again, so two take turns.
+        bool m_odd = false;
+        void later(float t) { m_odd = !m_odd; CCScheduler::get()->scheduleSelector(m_odd ? schedule_selector(Show::next) : schedule_selector(Show::again), this, t, 0, 0.f, false); }
+        void again(float t) { next(t); }
+        void then(float wait, std::function<void()> f) { m_steps.push_back({wait, std::move(f)}); }
+        void finish() {
+            devRecordStop();
+            std::ofstream(devOut() + "/done.txt") << "ok";
+            TerminateProcess(GetCurrentProcess(), 0);
+        }
+        /// Moves the view of the editor slowly over the level
+        void pan(float dt) {
+            auto editor = LevelEditorLayer::get();
+            if (!editor || m_pan <= 0) return;
+            auto layer = editor->m_objectLayer;
+            layer->setPosition(layer->getPosition() + CCPoint {-m_pan * dt, 0});
+        }
+        void waitBuilt(float) {
+            // Built, and then decorated: the job has run and nothing runs any more for a second
+            bool const placed = m_kind == "platformer" ? editor::lastPlatformer().has_value() : editor::lastPlaced().has_value();
+            bool const busy = GenerationJob::isBusy();
+            m_sawBusy |= busy;
+            ++m_polls;
+            m_waited = !placed || busy || (!m_sawBusy && m_kind != "platformer" && m_polls < 60) ? 0 : m_waited + 1;
+            if (m_polls % 8 == 0) log::info("show: waiting, placed {} busy {} seen {}", placed, busy, m_sawBusy);
+            if (m_waited < 4) { m_waitOdd = !m_waitOdd; return CCScheduler::get()->scheduleSelector(m_waitOdd ? schedule_selector(Show::waitBuilt) : schedule_selector(Show::waitAgain), this, 0.25f, 0, 0.f, false); }
+            later(0.1f);
+        }
+        bool m_sawBusy = false;
+        bool m_waitOdd = false;
+        void waitAgain(float t) { waitBuilt(t); }
+
+        void play() {
+            auto editor = LevelEditorLayer::get();
+            if (m_kind == "platformer") {
+                static std::shared_ptr<dev::Player> player;
+                player = std::make_shared<dev::Player>();
+                player->level = *editor::lastPlatformer();
+                BotRun run;
+                run.level = editor->getLevelString();
+                run.input = [](BotStep const& s) { player->step(s); return player->down; };
+                run.walk = [](BotStep const&, GJBaseGameLayer*) { return player->way; };
+                botPlay({run}, [](size_t, BotResult const& r) { log::info("show: played to {} completed {}", r.x, r.completed); }, [this] { this->finish(); });
+                return;
+            }
+            auto const& built = *editor::lastPlaced();
+            struct Case { BuildResult level; Simulator sim; Simulator::State state; size_t next = 0; bool down = false; };
+            static std::unique_ptr<Case> c;
+            c = std::make_unique<Case>(Case {built, Simulator(built.objects)});
+            c->state.y = halfOf(c->state.mode, false);
+            BotRun run;
+            run.level = editor->getLevelString();
+            run.until = std::getenv("YFAD_SHOW_UNTIL") ? static_cast<float>(std::atof(std::getenv("YFAD_SHOW_UNTIL"))) : 4600.f;
+            run.input = [](BotStep const& s) {
+                while (c->next < c->level.solution.size() && c->level.solution[c->next].x <= s.x + 0.6f * static_cast<float>(Simulator::stepX(c->state.speed))) c->down = c->level.solution[c->next++].down;
+                c->sim.step(c->state, c->down);
+                return c->down;
+            };
+            botPlay({run}, [](size_t, BotResult const& r) { log::info("show: played to {} completed {} died {}", r.x, r.completed, r.died); }, [this] { this->finish(); });
+        }
+
+    public:
+        static Show* get() { static auto s = [] { auto n = new Show; n->init(); return n; }(); return s; }
+
+        void begin(float) {
+            m_kind = std::getenv("YFAD_SHOW") ? std::getenv("YFAD_SHOW") : "normal";
+            m_level = GameLevelManager::get()->createNewLevel();
+            m_level->m_levelName = "My Level";
+            CCDirector::get()->replaceScene(LevelEditorLayer::scene(m_level, false));
+            CCScheduler::get()->scheduleSelector(schedule_selector(Show::pan), this, 0, false);
+            if (m_kind == "ngbuild") {
+                // Build Level six times with songs of Newgrounds: which song does every level get?
+                auto& o = buildOptions();
+                o.music = true, o.newgrounds = true, o.songID = 0, o.track = -1, o.decorate = false;
+                static std::ofstream f;
+                f.open(devOut() + "/ngbuild.txt");
+                then(5.f, [] {});  // the editor opens first
+                for (int i = 0; i < 6; ++i) {
+                    then(0.5f, [this] {
+                        editor::removeBuilt(LevelEditorLayer::get());
+                        editor::lastPlaced().reset();
+                        DecoratorPopup::open(LevelEditorLayer::get());
+                    });
+                    then(1.f, [this] { press("build-level"); });
+                    then(1.f, [this, i] { press(fmt::format("difficulty-{}", i % 2 ? 7 : 2).c_str()); });
+                    then(0.3f, [this] { m_hold = true; this->waitBuilt(0); });
+                    then(0.5f, [this] { f << "song " << LevelEditorLayer::get()->m_level->m_songID << " track " << LevelEditorLayer::get()->m_level->m_audioTrack << std::endl; closeTop(); });
+                    then(0.4f, [this] { closeTop(); });
+                }
+                then(0.5f, [this] { f.close(); this->finish(); });
+                later(1.f);
+                return;
+            }
+            if (m_kind == "ngcheck") {
+                // Can every song of Newgrounds that the mod picks be downloaded?
+                for (int id : music::newgroundsTracks()) {
+                    auto manager = MusicDownloadManager::sharedState();
+                    if (manager->getSongInfoObject(id)) manager->downloadSong(id);
+                    else manager->getSongInfo(id, true);
+                }
+                then(4.f, [] {
+                    for (int id : music::newgroundsTracks()) {
+                        auto manager = MusicDownloadManager::sharedState();
+                        if (manager->getSongInfoObject(id) && !manager->isSongDownloaded(id)) manager->downloadSong(id);
+                    }
+                });
+                then(40.f, [this] {
+                    std::ofstream f(devOut() + "/ngcheck.txt");
+                    for (int id : music::newgroundsTracks()) {
+                        auto manager = MusicDownloadManager::sharedState();
+                        f << id << " info " << (manager->getSongInfoObject(id) != nullptr) << " downloaded " << manager->isSongDownloaded(id) << " " << music::titleOf(id) << "\n";
+                    }
+                    f.close();
+                    this->finish();
+                });
+                later(1.f);
+                return;
+            }
+            then(1.5f, [this] { if (!std::getenv("YFAD_STILLS")) devRecordStart(devOut() + "/show_" + m_kind, 30 * 120); });
+            bool const plat = m_kind == "platformer";
+            then(0.8f, [this, plat] {
+                currentConfig().style = plat ? 9 : 8, currentConfig().custom = false;  // Nature, Space
+                DecoratorPopup::open(LevelEditorLayer::get());
+            });
+            then(2.0f, [this] { press("build-level"); });
+            if (plat) {
+                then(1.6f, [this] { press("platformer"); });
+                then(1.6f, [this] { press("kind-rooms"); });
+                then(1.4f, [this] { press("difficulty-2"); });
+            } else {
+                then(2.0f, [this] { press("difficulty-4"); });
+            }
+            then(0.3f, [this] { m_hold = true; this->waitBuilt(0); });
+            if (std::getenv("YFAD_STILLS")) {
+                then(2.0f, [this] { closeTop(); });
+                then(0.4f, [this] { closeTop(); });
+                for (int i = 0; i < 24; ++i) then(i ? 0.3f : 1.0f, [this, i] {
+                    auto editor = LevelEditorLayer::get();
+                    editor->m_editorUI->setVisible(false);
+                    auto layer = editor->m_objectLayer;
+                    layer->setScale(1.f);
+                    layer->setPosition({-600.f * i, -30});
+                    devScreenshot(fmt::format("still_{:02d}", i));
+                });
+                then(0.5f, [this] { this->finish(); });
+            }
+            if (std::getenv("YFAD_LEFTOVER")) then(1.0f, [this] {
+                // What is still there after Remove Level, in an empty level
+                auto layer = LevelEditorLayer::get();
+                auto removed = editor::removeBuilt(layer);
+                std::map<int, int> left;
+                for (auto o : CCArrayExt<GameObject*>(layer->m_objects)) ++left[o->m_objectID];
+                std::ofstream f(devOut() + "/leftover.txt");
+                f << "removed " << (removed.isOk() ? removed.unwrap() : 0) << ", left " << layer->m_objects->count() << "\n";
+                for (auto [id, n] : left) f << id << " " << n << "\n";
+                f.close();
+                this->finish();
+            });
+            then(2.0f, [this] { closeTop(); });
+            then(0.4f, [this] { closeTop(); });
+            then(0.6f, [this, plat] {
+                auto editor = LevelEditorLayer::get();
+                editor->m_editorUI->setVisible(false);
+                auto layer = editor->m_objectLayer;
+                layer->setScale(plat ? 0.42f : 0.45f);
+                layer->setPosition({30, plat ? -10.f : 10.f});
+                m_pan = plat ? 160 : 220;
+            });
+            then(5.5f, [this] { m_pan = 0; this->play(); });
+            if (plat) then(22.f, [this] { this->finish(); });
+            later(m_steps[0].first + 1.f);
+        }
+    };
+}
+
+void devShow() { CCScheduler::get()->scheduleSelector(schedule_selector(Show::begin), Show::get(), 2.f, 0, 0.f, false); }

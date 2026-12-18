@@ -36,6 +36,9 @@ namespace yfad::music {
     std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed, int from = 0);
     /// A song of Newgrounds that suits the look and how hard the level is (energy 0 to 9)
     int newgroundsFor(int style, float energy, uint64_t seed);
+    /// A song of Newgrounds that the mod picks itself: it may be replaced by another one, also after a restart.
+    bool isOurs(int songID);
+    std::vector<int> newgroundsTracks();
 
     /// Seconds the song of a level lasts, or 0 when that is not known (not downloaded).
     float lengthOf(GJGameLevel* level);

@@ -535,6 +535,9 @@ namespace {
         return name;
     }
 
+    std::optional<platformer::Level>& editor::lastPlatformer() { static std::optional<platformer::Level> last; return last; }
+    std::optional<BuildResult>& editor::lastPlaced() { static std::optional<BuildResult> last; return last; }
+
     Result<BuildResult> editor::placeLevel(LevelEditorLayer* layer, BuildConfig const& config, BuildResult level, bool route) {
         if (isPlaytesting(layer)) return Err("Stop the playtest first.");
         auto settings = layer->m_levelSettings;
@@ -591,6 +594,7 @@ namespace {
         layer->m_editorUI->updateButtons();
         log::info("Built a level: {:.0f} bpm, {:.1f} ms off the beat, difficulty {}, seed {}, {} objects, {:.0f} s, {} sections", config.beat.bpm(), level.offBeat * 1000, static_cast<int>(config.difficulty), config.seed,
             level.objects.size(), level.seconds, level.sections);
+        lastPlaced() = level;
         return Ok(std::move(level));
     }
 
@@ -968,6 +972,7 @@ namespace {
         s_session.actions.clear();  // not a decoration
         layer->m_editorUI->updateButtons();
         log::info("Built a platformer level: kind {}, difficulty {}, seed {}, {} rooms, {} objects", static_cast<int>(config.kind), static_cast<int>(config.difficulty), config.seed, level.rooms.size(), count);
+        lastPlatformer() = level;
         return Ok(count);
     }
 

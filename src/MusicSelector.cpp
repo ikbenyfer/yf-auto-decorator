@@ -329,9 +329,19 @@ namespace {
         return pick;
     }
 
+    bool isOurs(int songID) {
+        for (auto const& song : kNewgrounds) if (song.track == songID) return true;
+        return false;
+    }
+    std::vector<int> newgroundsTracks() {
+        std::vector<int> out;
+        for (auto const& song : kNewgrounds) out.push_back(song.track);
+        return out;
+    }
+
     std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed, int from) {
         static int s_ours = 0;  // what this picked the last time is not a choice of the user
-        if (hasCustomSong(level) && level->m_songID != s_ours) return "";
+        if (hasCustomSong(level) && level->m_songID != s_ours && !isOurs(level->m_songID)) return "";
         int const mood = moodOf(style);
         auto choose = [=](auto const& songs) {
             auto rng = Rng(seed).fork(0x50D6);

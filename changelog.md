@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.5 (beta)
+- **Bug fix: Auto Newgrounds** kept giving TheFatRat. A song of Newgrounds that the mod picked before is now always replaced by a new one, also after restarting the game and also in the Platformer tab. If a song can not be downloaded, it tries two other songs of Newgrounds first.
+
 ## v1.10.4 (beta)
 - **Rooms with a ship** (beta first): some rooms now have a ship portal. Fly past gates of blocks and spikes, then through a cube portal onto the way out. Tested in the real game by the bot.
 

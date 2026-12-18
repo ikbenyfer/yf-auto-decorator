@@ -101,6 +101,7 @@ namespace yfad {
         cocos2d::CCLabelBMFont* m_track = nullptr;
         int m_waiting = 0;        // id of the song that is being downloaded
         int m_ngSong = 0;
+        std::vector<int> m_ngFailed;  // songs of Newgrounds that could not be downloaded this time
         CCMenuItemSpriteExtra* m_trackButton = nullptr;
         float m_waited = 0;
         bool m_asked = false;     // the download itself was started

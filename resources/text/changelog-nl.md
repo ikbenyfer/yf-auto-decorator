@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.5 (beta)
+- **Bug gefixt: Auto Newgrounds** gaf steeds TheFatRat. Een Newgrounds-nummer dat de mod eerder koos, wordt nu altijd vervangen door een nieuw nummer, ook na een herstart van het spel en ook bij Platformer. Lukt downloaden niet, dan probeert hij eerst nog twee andere Newgrounds-nummers.
+
 ## v1.10.4 (beta)
 - **Rooms met een ship** (eerst alleen voor beta): sommige kamers hebben nu een ship-portaal. Vlieg langs poorten van blokken en spikes, en dan door een cube-portaal naar de uitgang. Getest in het echte spel door de bot.
 

@@ -37,6 +37,14 @@ void devPlatformerPhysics() {
     add("stop", distant, {{50, 420, 1}, {400, 405, 0}}, 700);
     for (int pad : {35, 140, 1332}) add(fmt::format("pad{}", pad), distant + obj(pad, 300, 2), {{50, 900, 1}}, 900);
     add("orb", distant + obj(36, 500, 45), {{50, 900, 1}, {300, 420, 0}}, 900);
+    // Dash orbs: straight, up, down, short, and the other way
+    for (int rot : {0, -45, 45, -90, -20}) add(fmt::format("dash{}", rot), distant + obj(1704, 500, 45, fmt::format(",6,{}", rot)), {{50, 900, 1}, {440, 560, 0}}, 900);
+    add("dashshort", distant + obj(1704, 500, 45), {{50, 900, 1}, {440, 470, 0}}, 900);
+    add("dashstill", distant + obj(1704, 15, 45), {{200, 320, 0}}, 700);
+    add("dashback", distant + obj(1704, 200, 105), {{50, 400, 1}, {400, 1200, -1}, {600, 605, 0}, {640, 760, 0}}, 1200);
+    add("dashair", distant + obj(1704, 500, 105), {{50, 900, 1}, {400, 405, 0}, {430, 550, 0}}, 900);
+    add("dashwall", distant + obj(1704, 500, 45) + obj(1, 705, 45) + obj(1, 705, 75) + obj(1, 705, 15), {{50, 900, 1}, {440, 700, 0}}, 900);
+    add("dashpink", distant + obj(1751, 500, 45), {{50, 900, 1}, {440, 560, 0}}, 900);
     add("wall", distant + obj(1, 615, 15) + obj(1, 615, 45), {{50, 900, 1}, {400, 405, 0}}, 900);
     // Does the level end here, and how?
     add("end_x", distant + obj(3600, 600, 200), {{50, 1500, 1}}, 1500);

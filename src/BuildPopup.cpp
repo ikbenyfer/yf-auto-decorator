@@ -473,7 +473,10 @@ namespace yfad {
         if (id > 0 && !music::isReady(id)) return this->getSong(id);
         // A song of Newgrounds has to be there before the level can follow its beat.
         if (this->newgroundsMusic() && m_ngSong >= 0) {
-            if (!m_ngSong) m_ngSong = music::newgroundsFor(currentConfig().style, static_cast<float>(difficulty), std::random_device {}());
+            for (int i = 0; i < 8 && (!m_ngSong || std::find(m_ngFailed.begin(), m_ngFailed.end(), m_ngSong) != m_ngFailed.end()); ++i) {
+                m_ngSong = music::newgroundsFor(currentConfig().style, static_cast<float>(difficulty), std::random_device {}());
+            }
+            log::info("Newgrounds song: {}", m_ngSong);
             if (!music::isReady(m_ngSong)) return this->getSong(m_ngSong);
         }
         this->setStatus(fmt::format("Building and testing a level ({})... Remove Level stops it.", kDifficultyNames[static_cast<size_t>(difficulty)]));
@@ -510,7 +513,9 @@ namespace yfad {
         m_busy = false;
         // Only a song the mod chose itself: then a song of the game will do.
         if (id == m_ngSong) {
-            m_ngSong = -1;
+            // Another song of Newgrounds first, then a song of the game
+            m_ngFailed.push_back(id);
+            m_ngSong = m_ngFailed.size() < 3 ? 0 : -1;
             return this->start(m_difficulty);
         }
         this->setStatus(fmt::format("Song {} {}", id, why), {255, 110, 110});
@@ -559,7 +564,7 @@ namespace yfad {
             m_songName = music::titleOf(m_ngSong);
             if (online::allowed(online::Feature::BeatSync)) m_beat = music::beatOf(m_editor);
         } else if (other || (o.music && online::allowed(online::Feature::AutoMusic))) {
-            if (level->m_songID > 0 && level->m_songID == s_lastNg) level->m_songID = 0;  // ours from before, not one of the user
+            if (level->m_songID > 0 && (level->m_songID == s_lastNg || music::isOurs(level->m_songID))) level->m_songID = 0;  // ours from before, not one of the user
             float const seconds = other ? atLeast : o.endAtSong ? 0.f : o.seconds + m_editor->m_levelSettings->m_songOffset;
             if (other || !music::hasCustomSong(level)) m_songName = music::apply(level, currentConfig().style, static_cast<float>(m_difficulty), online::allowed(online::Feature::NewBuilder) ? seconds : 0);
             if (online::allowed(online::Feature::BeatSync)) m_beat = music::beatOf(m_editor);
@@ -691,6 +696,7 @@ namespace yfad {
         auto const& o = buildOptions();
         if (m_ngSong > 0) s_lastNg = m_ngSong;
         m_ngSong = 0;
+        m_ngFailed.clear();
         m_busy = false;
         m_started = false;
         m_stop = nullptr;
@@ -733,6 +739,7 @@ namespace yfad {
         m_started = false;
         m_waiting = 0;
         m_ngSong = 0;
+        m_ngFailed.clear();
         this->unscheduleAllSelectors();
         m_busy = false;
         this->setStatus("Stopped.", {255, 190, 90});

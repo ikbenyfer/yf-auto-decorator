@@ -4,3 +4,4 @@ build*/
 *.geode
 __pycache__/
 *.ppm
+video/
