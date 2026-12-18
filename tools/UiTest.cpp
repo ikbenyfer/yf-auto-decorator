@@ -4,6 +4,7 @@
 #include "../src/BuildPopup.hpp"
 #include "../src/DecoratorPopup.hpp"
 #include "../src/ModMenu.hpp"
+#include "../src/Language.hpp"
 #include "../src/PlatformerPopup.hpp"
 #include <fstream>
 
@@ -130,7 +131,17 @@ namespace {
                 [=] { closeTop(); },
                 [=] { ModMenu::open(); },
                 [=] { shot("modmenu"); press("changelog"); },
-                [=] { shot("changelog"); },
+                [=] { shot("changelog"); closeTop(); },
+                [=] { press("language"); },
+                [=] {}, [=] { m_out << "dutch: " << yfad::lang::dutch() << std::endl; shot("modmenu_nl"); press("changelog"); },
+                [=] { shot("changelog_nl"); closeTop(); },
+                [=] { closeTop(); },
+                [=] { BuildPopup::open(editor(), [](bool, std::string const&) {}); },
+                [=] {}, [=] { shot("build_nl"); closeTop(); },
+                [=] { PlatformerPopup::open(editor(), [](std::optional<GenerationConfig>) {}, [] {}); },
+                [=] {}, [=] { shot("platformer_nl"); closeTop(); },
+                [=] { DecoratorPopup::open(editor()); },
+                [=] {}, [=] { shot("decorator_nl"); closeTop(); yfad::lang::setDutch(false); },
             };
             later(3.f);
         }

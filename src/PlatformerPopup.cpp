@@ -1,4 +1,5 @@
 #include "PlatformerPopup.hpp"
+#include "Language.hpp"
 #include "Fit.hpp"
 #include "Stepper.hpp"
 #include "EditorIntegration.hpp"
@@ -46,6 +47,7 @@ namespace yfad {
     protected:
         bool init(char const* id, char const* name) {
             if (!Popup::init(300.f, 180.f)) return false;
+            yfad::lang::attach(this);
             yfad::fitToScreen(this);
             this->setID("platformer-parts"_spr);
             this->setTitle(fmt::format("Orbs & Pads: {}", name), "goldFont.fnt", 0.7f, 16.f);
@@ -178,6 +180,7 @@ namespace yfad {
 
     bool PlatformerPopup::init(LevelEditorLayer* layer, Done done, std::function<void()> normal) {
         if (!Popup::init(420.f, 290.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         m_editor = layer;
         m_done = std::move(done);
@@ -432,7 +435,7 @@ namespace yfad {
             auto const many = std::count_if(level.rooms.begin(), level.rooms.end(), [](auto const& r) { return r.checkpoint; });
             told += fmt::format("\nCheckpoints: {}{}", many, many < config.howMany ? " (one for every room is the most)" : "");
         }
-        Notification::create(fmt::format("{} {} built{}\nSeed: {}", kDifficultyNames[static_cast<size_t>(config.difficulty)], kKindInfo[o.kind].name, told, config.seed), NotificationIcon::Success, 4.f)->show();
+        Notification::create(yfad::lang::tr(fmt::format("{} {} built{}\nSeed: {}", kDifficultyNames[static_cast<size_t>(config.difficulty)], kKindInfo[o.kind].name, told, config.seed)), NotificationIcon::Success, 4.f)->show();
         Ref<PlatformerPopup> keep(this);
         auto done = std::move(m_done);
         this->onClose(nullptr);
