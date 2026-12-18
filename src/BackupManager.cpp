@@ -46,7 +46,11 @@ namespace yfad {
         auto time = std::chrono::system_clock::to_time_t(now);
         auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
         std::tm local {};
+#ifdef _WIN32
         localtime_s(&local, &time);
+#else
+        localtime_r(&time, &local);
+#endif
         char stamp[32];
         std::strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", &local);
         std::string prefix = safeName(level->m_levelName) + "__";
