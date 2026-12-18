@@ -32,7 +32,10 @@ namespace yfad::music {
 
     /// For a platformer level: one of the game or of Newgrounds, always the same for a seed. The game downloads it when
     /// it is not there yet; a song that cannot be had becomes one of the game. Empty when the user picked a song.
-    std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed);
+    /// from: 0 = songs of the game or of Newgrounds, 1 = only the game, 2 = only Newgrounds
+    std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed, int from = 0);
+    /// A song of Newgrounds that suits the look and how hard the level is (energy 0 to 9)
+    int newgroundsFor(int style, float energy, uint64_t seed);
 
     /// Seconds the song of a level lasts, or 0 when that is not known (not downloaded).
     float lengthOf(GJGameLevel* level);

@@ -23,6 +23,7 @@ namespace yfad {
         {Kind::ShipBoss, "ship-boss", "Ship Boss", "Fly around the boss and survive his lasers, fists and crystals. Every crystal you take starts another attack."},
         {Kind::Tower, "tower", "Tower", "Climb up floor after floor. The way up is on the other side every time."},
     }};
+    constexpr std::array<char const*, 3> kMusicFrom {"Mix", "Game", "Newgrounds"};
     /// The kinds this player may choose; the last ones are still for testers
     static int kindCount() { return online::allowed(online::Feature::Tower) ? 6 : 5; }
 
@@ -39,6 +40,7 @@ namespace yfad {
             o.moving = mod->getSavedValue<bool>("platformer-moving", true);
             o.decorate = mod->getSavedValue<bool>("platformer-decorate", true);
             o.music = mod->getSavedValue<bool>("platformer-music", true);
+            o.musicFrom = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-music-from", 0)), 0, 2);
             return o;
         }();
         return options;
@@ -55,6 +57,7 @@ namespace yfad {
         mod->setSavedValue("platformer-moving", o.moving);
         mod->setSavedValue("platformer-decorate", o.decorate);
         mod->setSavedValue("platformer-music", o.music);
+        mod->setSavedValue<int64_t>("platformer-music-from", o.musicFrom);
     }
 
     // -------------------------------------------------------------------- themes
@@ -205,6 +208,19 @@ namespace yfad {
         yfad::addSteps(m_mainLayer, rooms, 1, 3, platformer::mostRooms(Kind::Rooms), 10);
         input("Seed", "New every time", 134, 112, 9, o.seed ? std::to_string(o.seed) : "", "seed", [](int n) { platformerOptions().seed = std::max(0, n); });
         toggle("Auto music", {290, 46}, o.music, "music");
+        if (online::allowed(online::Feature::NewgroundsMusic)) {
+            // Where the automatic songs come from
+            auto sprite = ButtonSprite::create(kMusicFrom[std::clamp(o.musicFrom, 0, 2)], "bigFont.fnt", "GJ_button_04.png", 0.6f);
+            sprite->setScale(0.35f);
+            auto button = CCMenuItemExt::createSpriteExtra(sprite, [sprite](CCMenuItemSpriteExtra*) {
+                auto& o = platformerOptions();
+                o.musicFrom = (o.musicFrom + 1) % 3;
+                sprite->setString(kMusicFrom[o.musicFrom]);
+            });
+            button->setPosition({386, 46});
+            button->setID("music-from");
+            m_buttonMenu->addChild(button);
+        }
 
         m_status = text(m_mainLayer, "", {20, 19}, 0.6f, "chatFont.fnt", {0, 0.5f});
         auto remove = ButtonSprite::create("Remove Level", "bigFont.fnt", "GJ_button_06.png", 0.6f);
@@ -340,7 +356,7 @@ namespace yfad {
         bool const screens = config.kind == Kind::Rooms;  // those have their own look
         std::string told = screens ? "" : fmt::format("\nTheme: {}", scenery.name);
         if (o.music) {
-            auto const song = music::applyPlatformer(m_editor->m_level, scenery.look.style, static_cast<float>(config.difficulty), config.seed);
+            auto const song = music::applyPlatformer(m_editor->m_level, scenery.look.style, static_cast<float>(config.difficulty), config.seed, online::allowed(online::Feature::NewgroundsMusic) ? o.musicFrom : 0);
             if (!song.empty()) told += fmt::format("\nSong: {}", song);
         }
         if (config.howMany >= 0) {

@@ -1,5 +1,6 @@
 // YFAD_DEV=ui : opens every screen of the mod in the editor and takes a screenshot of it (YFAD_OUT/ui_*.ppm).
 // Needs YFAD_RANK=beta. Also opens the saved songs of the game from Build Level, to see the USE buttons.
+#include "../src/MusicSelector.hpp"
 #include "../src/BuildPopup.hpp"
 #include "../src/DecoratorPopup.hpp"
 #include "../src/ModMenu.hpp"
@@ -101,11 +102,30 @@ namespace {
                 [=] { shot("beat"); press("mode-1"); },
                 [=] { shot("beat_bpm"); press("mode-2"); },
                 [=] { shot("beat_lines"); closeTop(); },
-                [=] { shot("build_after_beat"); closeTop(); },
+                [=] { shot("build_after_beat"); press("auto-music-source"); },
+                [=] {
+                    shot("build_auto_source");
+                    m_out << "auto source after tap: " << (buildOptions().songID == 0 && buildOptions().track < 0 ? "automatic" : "own song") << ", newgrounds " << buildOptions().newgrounds << std::endl;
+                    if (!buildOptions().newgrounds) press("auto-music-source");
+                },
+                [=] {
+                    m_out << "newgrounds on: " << buildOptions().newgrounds << std::endl;
+                    shot("build_newgrounds");
+                    buildOptions().seconds = 30, buildOptions().beatMode = 0;
+                    press("difficulty-3");
+                },
+                [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {},
+                [=] {
+                    auto level = editor()->m_level;
+                    m_out << "built with song " << level->m_songID << " (" << (level->m_songID ? music::titleOf(level->m_songID) : std::string("game track")) << "), downloaded " << MusicDownloadManager::sharedState()->isSongDownloaded(level->m_songID) << ", objects " << editor()->m_objects->count() << std::endl;
+                    shot("built_newgrounds");
+                    if (auto p = scene()->getChildByIDRecursive("yf.auto-decorator/build-popup")) closeTop();
+                },
                 [=] { DecoratorPopup::open(editor()); },
                 [=] { shot("decorator"); closeTop(); },
                 [=] { PlatformerPopup::open(editor(), [](std::optional<GenerationConfig>) {}, [] {}); },
-                [=] { shot("platformer"); closeTop(); },
+                [=] { shot("platformer"); press("music-from"); },
+                [=] { m_out << "platformer music from: " << platformerOptions().musicFrom << std::endl; shot("platformer_music_from"); closeTop(); },
                 [=] { ModMenu::open(); },
                 [=] { shot("modmenu"); press("changelog"); },
                 [=] { shot("changelog"); },

@@ -29,6 +29,7 @@ namespace yfad {
         int bossSeed = 0;              // always this new one; 0 = a random one
         bool naming = false;           // a random name when the level has none
         int track = -1;  // song of a main level, or -1
+        bool newgrounds = false;       // automatic music from Newgrounds instead of the songs of the game
         int beatMode = 0;              // 0 = found by the mod, 1 = the BPM below, 2 = the guidelines of the level
         float bpm = 120;
         float firstBeat = 0;           // in the song, in seconds
@@ -65,6 +66,8 @@ namespace yfad {
         void onExtras(cocos2d::CCObject* sender);
         void onGameSong(cocos2d::CCObject* sender);
         void updateSong();
+        void onAutoSource(cocos2d::CCObject* sender);
+        bool newgroundsMusic() const;
         void onNCS(cocos2d::CCObject* sender);
         void onSaved(cocos2d::CCObject* sender);
         void musicBrowserClosed(MusicBrowser* browser) override;
@@ -97,6 +100,8 @@ namespace yfad {
         geode::TextInput* m_song = nullptr;
         cocos2d::CCLabelBMFont* m_track = nullptr;
         int m_waiting = 0;        // id of the song that is being downloaded
+        int m_ngSong = 0;
+        CCMenuItemSpriteExtra* m_trackButton = nullptr;
         float m_waited = 0;
         bool m_asked = false;     // the download itself was started
         bool m_busy = false;

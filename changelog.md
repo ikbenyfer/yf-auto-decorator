@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.10.2 (beta)
+- **Auto music van Newgrounds** in Build Level (eerst alleen voor beta): tik op het gouden "Auto: Game songs" naast Main Game Song om te wisselen naar "Auto: Newgrounds". De mod kiest een nummer dat past bij de moeilijkheid en het thema, downloadt het en bouwt het level op de beat ervan. Lukt de download niet, dan pakt hij een nummer van het spel.
+- **Platformer**: naast Auto music een knop **Mix / Game / Newgrounds**, zodat je zelf kiest waar de nummers vandaan komen.
+
 ## v1.10.1 (beta)
 - **Tower** (Platformer, eerst alleen voor beta): klim verdieping na verdieping omhoog, de weg naar boven ligt elke keer aan de andere kant. Ruim 4x sneller gemaakt dan eerst. Je kiest zelf hoeveel checkpoints (0 mag ook).
 - **Find BPM** werkt nu ook op Android.

@@ -53,6 +53,7 @@ namespace {
         {"changelog", "Changelog in the menu", std::nullopt},
         {"beat-tap", "Tap the beat yourself", std::nullopt},
         {"tower", "Platformer: Tower", std::nullopt},
+        {"newgrounds-music", "Auto music from Newgrounds", std::nullopt},
     }};
 
     struct State {

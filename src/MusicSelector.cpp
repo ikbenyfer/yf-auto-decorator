@@ -306,7 +306,19 @@ namespace {
         }
     };
 
-    std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed) {
+    int newgroundsFor(int style, float energy, uint64_t seed) {
+        int const mood = moodOf(style);
+        auto rng = Rng(seed).fork(0x4E47);
+        int best = kNewgrounds[0].track;
+        float lowest = 1e9f;
+        for (auto const& song : kNewgrounds) {
+            float const cost = std::abs(song.energy - energy) + (song.moods & mood ? 0 : 1.5f) + rng.range(0, 2.5f);
+            if (cost < lowest) lowest = cost, best = song.track;
+        }
+        return best;
+    }
+
+    std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed, int from) {
         static int s_ours = 0;  // what this picked the last time is not a choice of the user
         if (hasCustomSong(level) && level->m_songID != s_ours) return "";
         int const mood = moodOf(style);
@@ -323,7 +335,7 @@ namespace {
         int const track = choose(kSongs);
         auto own = [track](GJGameLevel* l) { l->m_songID = 0, l->m_audioTrack = track; };
         s_ours = 0;
-        if (!Rng(seed).fork(0x50D7).chance(0.6f)) {
+        if (from == 1 || (from == 0 && !Rng(seed).fork(0x50D7).chance(0.6f))) {
             own(level);
             return trackTitle(track);
         }

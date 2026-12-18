@@ -19,6 +19,7 @@
 using namespace geode::prelude;
 
 namespace yfad {
+    static int s_lastNg = 0;  // the song Newgrounds gave the last build, so it is not taken for a song of the user
     static constexpr float kWidth = 420.f, kHeight = 242.f;
     static constexpr std::array kLengths {30, 60, 90, 120, 180};
 
@@ -58,6 +59,7 @@ namespace yfad {
             // Saved are the ones that are off, so later ones start on.
             o.effects = kAllEffects & ~static_cast<uint32_t>(mod->getSavedValue<int64_t>("build-effects-off", 0));
             o.track = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-track", -1)), -1, music::kMainSongs - 1);
+            o.newgrounds = mod->getSavedValue<bool>("build-newgrounds", false);
             o.beatMode = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-beat-mode", 0)), 0, 2);
             o.bpm = std::clamp(static_cast<float>(mod->getSavedValue<double>("build-bpm", 120)), 20.f, 400.f);
             o.firstBeat = std::clamp(static_cast<float>(mod->getSavedValue<double>("build-first-beat", 0)), 0.f, 600.f);
@@ -109,6 +111,7 @@ namespace yfad {
         mod->setSavedValue("build-end-at-song", o.endAtSong);
         mod->setSavedValue<int64_t>("build-song", o.songID);
         mod->setSavedValue<int64_t>("build-track", o.track);
+        mod->setSavedValue("build-newgrounds", o.newgrounds);
         mod->setSavedValue("build-triggers", o.triggers);
         mod->setSavedValue<int64_t>("build-effects-off", kAllEffects & ~o.effects);
     }
@@ -382,7 +385,16 @@ namespace yfad {
             songs->setPosition({lists ? 272.f : 240.f, 46});
             songs->setID("game-song");
             m_buttonMenu->addChild(songs);
-            m_track = text(m_mainLayer, "", {lists ? 320.f : 292.f, 46}, 0.35f, "goldFont.fnt", {0, 0.5f});
+            if (online::allowed(online::Feature::NewgroundsMusic)) {
+                // Tapping "Automatic" switches between the songs of the game and songs of Newgrounds.
+                m_track = CCLabelBMFont::create("", "goldFont.fnt");
+                m_trackButton = CCMenuItemSpriteExtra::create(m_track, this, menu_selector(BuildPopup::onAutoSource));
+                m_trackButton->setID("auto-music-source");
+                m_trackButton->setTag(lists ? 320 : 292);
+                m_buttonMenu->addChild(m_trackButton);
+            } else {
+                m_track = text(m_mainLayer, "", {lists ? 320.f : 292.f, 46}, 0.35f, "goldFont.fnt", {0, 0.5f});
+            }
             this->updateSong();
         } else if (chooseSong) {
             text(m_mainLayer, "The level follows the beat of this song. Empty = automatic.", {192, 46}, 0.5f, "chatFont.fnt", {0, 0.5f})->limitLabelWidth(208, 0.5f, 0.1f);
@@ -457,6 +469,11 @@ namespace yfad {
         m_difficulty = difficulty;
         int id = online::allowed(online::Feature::SongId) ? buildOptions().songID : 0;
         if (id > 0 && !music::isReady(id)) return this->getSong(id);
+        // A song of Newgrounds has to be there before the level can follow its beat.
+        if (this->newgroundsMusic() && m_ngSong >= 0) {
+            if (!m_ngSong) m_ngSong = music::newgroundsFor(currentConfig().style, static_cast<float>(difficulty), std::random_device {}());
+            if (!music::isReady(m_ngSong)) return this->getSong(m_ngSong);
+        }
         this->setStatus(fmt::format("Building and testing a level ({})... Remove Level stops it.", kDifficultyNames[static_cast<size_t>(difficulty)]));
         // The text has to be drawn first.
         this->scheduleOnce(schedule_selector(BuildPopup::run), 0.05f);
@@ -489,6 +506,11 @@ namespace yfad {
         int id = std::exchange(m_waiting, 0);
         this->unschedule(schedule_selector(BuildPopup::waitForSong));
         m_busy = false;
+        // Only a song the mod chose itself: then a song of the game will do.
+        if (id == m_ngSong) {
+            m_ngSong = -1;
+            return this->start(m_difficulty);
+        }
         this->setStatus(fmt::format("Song {} {}", id, why), {255, 110, 110});
     }
 
@@ -530,7 +552,12 @@ namespace yfad {
             level->m_audioTrack = ownTrack;
             m_songName = music::trackTitle(ownTrack);
             if (online::allowed(online::Feature::BeatSync)) m_beat = music::beatOf(m_editor);
+        } else if (!other && m_ngSong > 0 && music::isReady(m_ngSong) && this->newgroundsMusic()) {
+            level->m_songID = m_ngSong;
+            m_songName = music::titleOf(m_ngSong);
+            if (online::allowed(online::Feature::BeatSync)) m_beat = music::beatOf(m_editor);
         } else if (other || (o.music && online::allowed(online::Feature::AutoMusic))) {
+            if (level->m_songID > 0 && level->m_songID == s_lastNg) level->m_songID = 0;  // ours from before, not one of the user
             float const seconds = other ? atLeast : o.endAtSong ? 0.f : o.seconds + m_editor->m_levelSettings->m_songOffset;
             if (other || !music::hasCustomSong(level)) m_songName = music::apply(level, currentConfig().style, static_cast<float>(m_difficulty), online::allowed(online::Feature::NewBuilder) ? seconds : 0);
             if (online::allowed(online::Feature::BeatSync)) m_beat = music::beatOf(m_editor);
@@ -660,6 +687,8 @@ namespace yfad {
 
     void BuildPopup::place(Result<BuildConfig> const& ready, BuildResult built) {
         auto const& o = buildOptions();
+        if (m_ngSong > 0) s_lastNg = m_ngSong;
+        m_ngSong = 0;
         m_busy = false;
         m_started = false;
         m_stop = nullptr;
@@ -701,6 +730,7 @@ namespace yfad {
         if (!m_waiting && m_started) this->restoreSong();
         m_started = false;
         m_waiting = 0;
+        m_ngSong = 0;
         this->unscheduleAllSelectors();
         m_busy = false;
         this->setStatus("Stopped.", {255, 190, 90});
@@ -802,8 +832,36 @@ namespace yfad {
     void BuildPopup::updateSong() {
         if (!m_track) return;
         auto const& o = buildOptions();
-        m_track->setString((o.track >= 0 ? music::trackTitle(o.track) : o.songID ? (music::isReady(o.songID) ? music::titleOf(o.songID) : std::string("Song ID")) : std::string("Automatic")).c_str());
-        m_track->limitLabelWidth(400 - m_track->getPositionX(), 0.35f, 0.05f);
+        bool const ng = online::allowed(online::Feature::NewgroundsMusic);
+        std::string const automatic = !ng ? "Automatic" : o.newgrounds ? "Auto: Newgrounds" : "Auto: Game songs";
+        m_track->setString((o.track >= 0 ? music::trackTitle(o.track) : o.songID ? (music::isReady(o.songID) ? music::titleOf(o.songID) : std::string("Song ID")) : automatic).c_str());
+        if (!m_trackButton) return m_track->limitLabelWidth(400 - m_track->getPositionX(), 0.35f, 0.05f);
+        float const left = static_cast<float>(m_trackButton->getTag());
+        m_track->limitLabelWidth(400 - left, 0.35f, 0.05f);
+        auto const size = m_track->getScaledContentSize();
+        m_trackButton->setContentSize(size);
+        m_track->setPosition(size / 2);
+        m_trackButton->setPosition({left + size.width / 2, 46});
+    }
+
+    void BuildPopup::onAutoSource(CCObject*) {
+        if (m_busy) return;
+        auto& o = buildOptions();
+        // A song of your own goes first: tapping goes back to automatic.
+        if (o.track >= 0 || o.songID) {
+            o.track = -1, o.songID = 0;
+            if (m_song) m_song->setString("");
+        } else {
+            o.newgrounds = !o.newgrounds;
+        }
+        this->updateSong();
+        this->setStatus(o.newgrounds ? "Automatic music from Newgrounds: downloaded before the level is built." : "Automatic music from the songs of the game.");
+    }
+
+    bool BuildPopup::newgroundsMusic() const {
+        auto const& o = m_surprise ? *m_surprise : buildOptions();
+        bool const own = (online::allowed(online::Feature::SongId) && o.songID > 0) || (online::allowed(online::Feature::GameSong) && o.track >= 0);
+        return !own && o.music && buildOptions().newgrounds && online::allowed(online::Feature::AutoMusic) && online::allowed(online::Feature::NewgroundsMusic);
     }
 
     void BuildPopup::onParts(CCObject*) { if (!m_busy) PartsPopup::open(); }

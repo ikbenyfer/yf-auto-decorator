@@ -12,6 +12,7 @@ namespace yfad {
         int seed = 0;         // 0 = another level every time
         int howMany = -1;     // checkpoints in an Obby or Only Up; -1: what fits the difficulty
         bool checkpoints = true, moving = true, decorate = true, music = true;
+        int musicFrom = 0;    // 0 = both, 1 = songs of the game, 2 = Newgrounds
     };
     /// Kept while the game runs and saved with the mod.
     PlatformerOptions& platformerOptions();
