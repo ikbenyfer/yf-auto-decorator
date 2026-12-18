@@ -1137,7 +1137,7 @@ namespace yfad::platformer {
                             bool const back = chance(0.4f);
                             bool const high = under + up > base + 105;  // has to leave room under the floor above, so it is at the hole
                             int const c = high ? wide - 1 - rng().below(hole) : std::clamp(back ? at - far : at + far, 0, wide - w);
-                            bool const thin = high || chance(0.85f);
+                            bool const thin = m_hard < 6 && (high || chance(0.85f));  // landing on the edge of a plank goes a pixel further in the game: too much for hard demons
                             int const all = high ? 1 : w;
                             for (int i = 0; i < all; ++i) floor(t, column(c + i), 1, under + up, -1, thin);
                             int stand = c + rng().below(all);
