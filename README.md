@@ -2,13 +2,13 @@
 
 Gemaakt door **ikbenyfer**. (Heette eerst YF Auto Decorator; het bestand heet nog steeds `yf.auto-decorator.geode`, zodat updaten en je instellingen blijven werken.)
 
-Geode-mod voor Geometry Dash (Windows) die je eigen levels automatisch decoreert, in de leveleditor.
+Geode-mod voor Geometry Dash (Windows en Android) die je eigen levels automatisch decoreert, in de leveleditor.
 Gemaakt voor **GD 2.2091** en **Geode 6.1.0** of nieuwer.
 
 
 ## Installeren en updaten
 
-1. Installeer [Geode](https://geode-sdk.org) voor Geometry Dash 2.2091 (Windows).
+1. Installeer [Geode](https://geode-sdk.org) voor Geometry Dash 2.2091 (Windows of Android, 32 en 64 bit).
 2. Download `yf.auto-decorator.geode` bij [Releases](https://github.com/ikbenyfer/yf-auto-decorator/releases/latest) en zet het in `Geometry Dash\geode\mods`.
 3. Daarna hoef je dat nooit meer te doen: klik in het hoofdmenu op de rode knop naast de Geode-knop en kies **Update**. De mod haalt de nieuwe versie op, controleert het bestand en herstart het spel als je dat wilt.
 
