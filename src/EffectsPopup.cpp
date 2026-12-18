@@ -1,4 +1,5 @@
 #include "EffectsPopup.hpp"
+#include "Language.hpp"
 #include "Fit.hpp"
 #include "BuildPopup.hpp"
 #include "Effects.hpp"
@@ -20,6 +21,7 @@ namespace yfad {
 
     bool EffectsPopup::init() {
         if (!Popup::init(420.f, 270.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         this->setID("effects-popup"_spr);
         this->setTitle("Trigger Effects", "goldFont.fnt", 0.65f, 14.f);

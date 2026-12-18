@@ -1,4 +1,6 @@
 #include "MusicSelector.hpp"
+#include <ctime>
+#include "Language.hpp"
 #include "EditorIntegration.hpp"
 #include "Online.hpp"
 #include "StylePresets.hpp"
@@ -302,20 +304,29 @@ namespace {
         void downloadSongFinished(int id) override {
             if (id != m_id) return;
             m_id = 0, m_level = nullptr;
-            Notification::create(fmt::format("Song: {}", titleOf(id)), NotificationIcon::Success, 2.f)->show();
+            Notification::create(yfad::lang::tr(fmt::format("Song: {}", titleOf(id))), NotificationIcon::Success, 2.f)->show();
         }
     };
 
     int newgroundsFor(int style, float energy, uint64_t seed) {
+        // The songs that fit best, and of those one that was not used the last few times
         int const mood = moodOf(style);
         auto rng = Rng(seed).fork(0x4E47);
-        int best = kNewgrounds[0].track;
-        float lowest = 1e9f;
-        for (auto const& song : kNewgrounds) {
-            float const cost = std::abs(song.energy - energy) + (song.moods & mood ? 0 : 1.5f) + rng.range(0, 2.5f);
-            if (cost < lowest) lowest = cost, best = song.track;
+        std::vector<std::pair<float, int>> fits;
+        for (auto const& song : kNewgrounds) fits.push_back({std::abs(song.energy - energy) + (song.moods & mood ? 0 : 1.5f), song.track});
+        std::sort(fits.begin(), fits.end());
+        auto recent = Mod::get()->getSavedValue<std::vector<int>>("newgrounds-recent", {});
+        std::vector<int> choice;
+        for (auto const& [cost, track] : fits) {
+            if (choice.size() >= 5) break;
+            if (std::find(recent.begin(), recent.end(), track) == recent.end()) choice.push_back(track);
         }
-        return best;
+        if (choice.empty()) choice.push_back(fits[rng.below(static_cast<int>(fits.size()))].second);
+        int const pick = choice[rng.below(static_cast<int>(choice.size()))];
+        recent.push_back(pick);
+        if (recent.size() > 4) recent.erase(recent.begin());
+        Mod::get()->setSavedValue("newgrounds-recent", recent);
+        return pick;
     }
 
     std::string applyPlatformer(GJGameLevel* level, int style, float energy, uint64_t seed, int from) {
@@ -339,7 +350,7 @@ namespace {
             own(level);
             return trackTitle(track);
         }
-        int const id = s_ours = choose(kNewgrounds);
+        int const id = s_ours = newgroundsFor(style, energy, seed ^ static_cast<uint64_t>(std::time(nullptr)));
         level->m_songID = id;
         if (isReady(id)) return titleOf(id);
         SongGetter::get().start(id, level, own);

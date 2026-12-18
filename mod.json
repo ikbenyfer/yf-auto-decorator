@@ -3,7 +3,7 @@
 	"gd": { "win": "2.2091", "android": "2.2091" },
 	"id": "yf.auto-decorator",
 	"name": "Autobuild",
-	"version": "v1.10.2",
+	"version": "v1.10.3",
 	"developer": "ikbenyfer",
 	"description": "Builds playable levels in every difficulty and decorates them automatically, inside the level editor.",
 	"tags": ["editor"],
@@ -11,7 +11,7 @@
 		"geode.node-ids": ">=v1.24.0"
 	},
 	"resources": {
-		"files": ["presets/*.json"],
+		"files": ["presets/*.json", "resources/text/*.md"],
 		"sprites": ["resources/*.png"]
 	},
 	"settings": {

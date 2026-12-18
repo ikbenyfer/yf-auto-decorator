@@ -1,4 +1,5 @@
 #include "BeatPopup.hpp"
+#include "Language.hpp"
 #include "Beat.hpp"
 #include "BuildPopup.hpp"
 #include "Fit.hpp"
@@ -29,6 +30,7 @@ namespace yfad {
 
     bool BeatPopup::init(LevelEditorLayer* editor, std::function<void()> changed) {
         if (!Popup::init(330.f, 210.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         m_editor = editor;
         m_changed = std::move(changed);

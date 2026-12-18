@@ -1,4 +1,5 @@
 #include "BuildPopup.hpp"
+#include "Language.hpp"
 #include "Fit.hpp"
 #include "BeatPopup.hpp"
 #include "Stepper.hpp"
@@ -144,6 +145,7 @@ namespace yfad {
         bool everything = online::allowed(online::Feature::NewBuilder);
         float up = (chooseSong ? 32.f : 0.f) + (everything ? 24.f : 0.f);
         if (!Popup::init(kWidth, kHeight + up)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         m_editor = layer;
         m_done = std::move(done);
@@ -713,7 +715,7 @@ namespace yfad {
         if (o.naming && online::allowed(online::Feature::RandomName)) {
             if (auto name = editor::nameLevel(m_editor, config.seed, static_cast<int>(m_difficulty)); !name.empty()) message += fmt::format("\nName: {}", name);
         }
-        Notification::create(message, NotificationIcon::Success, 4.f)->show();
+        Notification::create(yfad::lang::tr(message), NotificationIcon::Success, 4.f)->show();
         Ref<BuildPopup> keep(this);
         auto done = std::move(m_done);
         this->onClose(nullptr);

@@ -59,6 +59,7 @@ int main(int argc, char** argv) {
         for (int seed = 1; seed <= seeds; ++seed) {
             Config c;
             c.kind = kind, c.difficulty = static_cast<Difficulty>(d), c.seed = seed * 977, c.rooms = rooms, c.moving = !std::getenv("YFAD_STILL");
+            if (auto off = std::getenv("YFAD_OFF")) for (char const* p = off; *p;) { c.off.push_back(std::atoi(p)); while (*p && *p != ',') ++p; if (*p) ++p; }
             auto const start = std::chrono::steady_clock::now();
             auto const l = build(c);
             slowest = std::max(slowest, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());

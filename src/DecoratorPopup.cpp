@@ -1,4 +1,5 @@
 #include "DecoratorPopup.hpp"
+#include "Language.hpp"
 #include "Fit.hpp"
 #include "Stepper.hpp"
 #include "Textures.hpp"
@@ -83,6 +84,7 @@ namespace yfad {
 
         bool init(std::string const& name, std::function<void(std::string)> done) {
             if (!Popup::init(260.f, 120.f)) return false;
+            yfad::lang::attach(this);
         yfad::fitToScreen(this);
             m_done = std::move(done);
             this->setTitle("Save Preset");
@@ -123,6 +125,7 @@ namespace yfad {
 
         bool init(std::function<void(GenerationConfig const&)> pick) {
             if (!Popup::init(340.f, 240.f)) return false;
+            yfad::lang::attach(this);
         yfad::fitToScreen(this);
             m_pick = std::move(pick);
             this->setTitle("Custom Presets");
@@ -215,6 +218,7 @@ namespace yfad {
 
         bool init(GenerationConfig const& config, std::function<void(std::set<int> const&)> done) {
             if (!Popup::init(400.f, 240.f)) return false;
+            yfad::lang::attach(this);
         yfad::fitToScreen(this);
             m_done = std::move(done);
             m_disabled = config.disabledObjects;
@@ -296,7 +300,7 @@ namespace yfad {
     DecoratorPopup* DecoratorPopup::open(LevelEditorLayer* layer) {
         if (!layer || GenerationJob::isBusy()) return nullptr;
         if (editor::isPlaytesting(layer)) {
-            Notification::create("Stop the playtest first", NotificationIcon::Warning)->show();
+            Notification::create(yfad::lang::tr("Stop the playtest first"), NotificationIcon::Warning)->show();
             return nullptr;
         }
         PreviewBar::hide();
@@ -313,6 +317,7 @@ namespace yfad {
 
     bool DecoratorPopup::init(LevelEditorLayer* layer) {
         if (!Popup::init(kWidth, kHeight)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         m_editor = layer;
         this->setID("decorator-popup"_spr);

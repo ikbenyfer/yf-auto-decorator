@@ -1,4 +1,5 @@
 #include "PlatformerPopup.hpp"
+#include "Language.hpp"
 #include "Fit.hpp"
 #include "Stepper.hpp"
 #include "EditorIntegration.hpp"
@@ -24,6 +25,60 @@ namespace yfad {
         {Kind::Tower, "tower", "Tower", "Climb up floor after floor. The way up is on the other side every time."},
     }};
     constexpr std::array<char const*, 3> kMusicFrom {"Mix", "Game", "Newgrounds"};
+    // Orbs and pads that can be switched off, per kind of platformer level
+    struct PartInfo { int id; char const* name; };
+    static constexpr std::array<PartInfo, 6> kPlatformerParts {{
+        {part::OrbYellow, "Yellow orb"}, {part::OrbPink, "Pink orb"}, {part::OrbRed, "Red orb"},
+        {part::PadYellow, "Yellow pad"}, {part::PadPink, "Pink pad"}, {part::PadRed, "Red pad"},
+    }};
+    static std::string offKey(char const* kind) { return fmt::format("platformer-off-{}", kind); }
+    static uint32_t offMask(char const* kind) { return static_cast<uint32_t>(Mod::get()->getSavedValue<int64_t>(offKey(kind), 0)); }
+    static bool hasParts(Kind kind) { return kind == Kind::Rooms || kind == Kind::Obby || kind == Kind::OnlyUp; }
+
+    /// Which orbs and pads a kind of platformer level may use
+    class PartsChoice : public geode::Popup {
+    public:
+        static void open(char const* id, char const* name) {
+            auto popup = new PartsChoice;
+            if (!popup->init(id, name)) return delete popup;
+            popup->autorelease();
+            popup->Popup::show();
+        }
+    protected:
+        bool init(char const* id, char const* name) {
+            if (!Popup::init(300.f, 180.f)) return false;
+            yfad::lang::attach(this);
+            yfad::fitToScreen(this);
+            this->setID("platformer-parts"_spr);
+            this->setTitle(fmt::format("Orbs & Pads: {}", name), "goldFont.fnt", 0.7f, 16.f);
+            std::string const kind = id;
+            for (size_t i = 0; i < kPlatformerParts.size(); ++i) {
+                auto const& p = kPlatformerParts[i];
+                CCPoint const pos {i < 3 ? 40.f : 170.f, 125.f - static_cast<float>(i % 3) * 32};
+                auto toggler = Toggler::createWithStandardSprites(0.6f, [kind, i](Toggler*, bool on) {
+                    uint32_t mask = offMask(kind.c_str());
+                    mask = on ? mask & ~(1u << i) : mask | (1u << i);
+                    Mod::get()->setSavedValue<int64_t>(offKey(kind.c_str()), mask);
+                });
+                toggler->setAnchorPoint({0.5f, 0.5f});
+                toggler->setPosition(pos);
+                toggler->setToggled(!(offMask(id) >> i & 1));
+                toggler->setID(fmt::format("part-{}", p.id));
+                m_mainLayer->addChild(toggler);
+                auto label = CCLabelBMFont::create(p.name, "bigFont.fnt");
+                label->setScale(0.4f);
+                label->setAnchorPoint({0, 0.5f});
+                label->setPosition({pos.x + 16, pos.y});
+                m_mainLayer->addChild(label);
+            }
+            auto info = CCLabelBMFont::create("Rooms that need one that is off are left out.", "chatFont.fnt");
+            info->setScale(0.6f);
+            info->setPosition({150, 24});
+            m_mainLayer->addChild(info);
+            return true;
+        }
+    };
+
     /// The kinds this player may choose; the last ones are still for testers
     static int kindCount() { return online::allowed(online::Feature::Tower) ? 6 : 5; }
 
@@ -125,6 +180,7 @@ namespace yfad {
 
     bool PlatformerPopup::init(LevelEditorLayer* layer, Done done, std::function<void()> normal) {
         if (!Popup::init(420.f, 290.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         m_editor = layer;
         m_done = std::move(done);
@@ -275,6 +331,18 @@ namespace yfad {
             m_checks->addChild(toggler);
             text(m_checks, "Checkpoints", {41, 69}, 0.3f, "bigFont.fnt", {0, 0.5f});
         }
+        if (hasParts(kind) && online::allowed(online::Feature::PlatformerParts)) {
+            auto menu = CCMenu::create();
+            menu->setPosition({0, 0});
+            m_checks->addChild(menu);
+            auto sprite = ButtonSprite::create("Orbs & Pads", "bigFont.fnt", "GJ_button_04.png", 0.6f);
+            sprite->setScale(0.35f);
+            auto const& info = kKindInfo[o.kind];
+            auto button = CCMenuItemExt::createSpriteExtra(sprite, [id = info.id, name = info.name](CCMenuItemSpriteExtra*) { PartsChoice::open(id, name); });
+            button->setPosition({375, 69});
+            button->setID("orbs-and-pads");
+            menu->addChild(button);
+        }
         m_about->setString(kKindInfo[platformerOptions().kind].about);
         m_about->limitLabelWidth(390, 0.55f, 0.1f);
     }
@@ -332,6 +400,10 @@ namespace yfad {
         config.checkpoints = counted || o.checkpoints;
         config.howMany = counted ? o.howMany : -1;
         config.moving = o.moving;
+        if (hasParts(config.kind) && online::allowed(online::Feature::PlatformerParts)) {
+            uint32_t const mask = offMask(kKindInfo[o.kind].id);
+            for (size_t i = 0; i < kPlatformerParts.size(); ++i) if (mask >> i & 1) config.off.push_back(kPlatformerParts[i].id);
+        }
         config.stop = m_stop;
         auto const eye = bossEye(sceneryOf(config.seed, online::allowed(online::Feature::Themes)).look.style, static_cast<uint32_t>(config.seed % 999999 + 1));
         config.eyeX = eye.x * 0.8f, config.eyeY = eye.y * 0.8f;
@@ -363,7 +435,7 @@ namespace yfad {
             auto const many = std::count_if(level.rooms.begin(), level.rooms.end(), [](auto const& r) { return r.checkpoint; });
             told += fmt::format("\nCheckpoints: {}{}", many, many < config.howMany ? " (one for every room is the most)" : "");
         }
-        Notification::create(fmt::format("{} {} built{}\nSeed: {}", kDifficultyNames[static_cast<size_t>(config.difficulty)], kKindInfo[o.kind].name, told, config.seed), NotificationIcon::Success, 4.f)->show();
+        Notification::create(yfad::lang::tr(fmt::format("{} {} built{}\nSeed: {}", kDifficultyNames[static_cast<size_t>(config.difficulty)], kKindInfo[o.kind].name, told, config.seed)), NotificationIcon::Success, 4.f)->show();
         Ref<PlatformerPopup> keep(this);
         auto done = std::move(m_done);
         this->onClose(nullptr);

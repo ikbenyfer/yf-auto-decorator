@@ -4,6 +4,7 @@
 #include "../src/BuildPopup.hpp"
 #include "../src/DecoratorPopup.hpp"
 #include "../src/ModMenu.hpp"
+#include "../src/Language.hpp"
 #include "../src/PlatformerPopup.hpp"
 #include <fstream>
 
@@ -125,10 +126,22 @@ namespace {
                 [=] { shot("decorator"); closeTop(); },
                 [=] { PlatformerPopup::open(editor(), [](std::optional<GenerationConfig>) {}, [] {}); },
                 [=] { shot("platformer"); press("music-from"); },
-                [=] { m_out << "platformer music from: " << platformerOptions().musicFrom << std::endl; shot("platformer_music_from"); closeTop(); },
+                [=] { m_out << "platformer music from: " << platformerOptions().musicFrom << std::endl; shot("platformer_music_from"); press("orbs-and-pads"); },
+                [=] { shot("platformer_parts"); closeTop(); },
+                [=] { closeTop(); },
                 [=] { ModMenu::open(); },
                 [=] { shot("modmenu"); press("changelog"); },
-                [=] { shot("changelog"); },
+                [=] { shot("changelog"); closeTop(); },
+                [=] { press("language"); },
+                [=] {}, [=] { m_out << "dutch: " << yfad::lang::dutch() << std::endl; shot("modmenu_nl"); press("changelog"); },
+                [=] { shot("changelog_nl"); closeTop(); },
+                [=] { closeTop(); },
+                [=] { BuildPopup::open(editor(), [](bool, std::string const&) {}); },
+                [=] {}, [=] { shot("build_nl"); closeTop(); },
+                [=] { PlatformerPopup::open(editor(), [](std::optional<GenerationConfig>) {}, [] {}); },
+                [=] {}, [=] { shot("platformer_nl"); closeTop(); },
+                [=] { DecoratorPopup::open(editor()); },
+                [=] {}, [=] { shot("decorator_nl"); closeTop(); yfad::lang::setDutch(false); },
             };
             later(3.f);
         }

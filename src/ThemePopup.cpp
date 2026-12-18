@@ -1,4 +1,5 @@
 #include "ThemePopup.hpp"
+#include "Language.hpp"
 #include "Fit.hpp"
 #include "Online.hpp"
 
@@ -48,6 +49,7 @@ namespace yfad {
 
     bool ThemePopup::init(Options options, Done done) {
         if (!Popup::init(440.f, 272.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         m_options = std::move(options);
         m_chosen = std::move(done);

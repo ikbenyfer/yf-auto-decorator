@@ -1,4 +1,5 @@
 #include "DecoBlock.hpp"
+#include "Language.hpp"
 #include "Textures.hpp"
 #include "DecoratorPopup.hpp"
 #include "ModMenu.hpp"
@@ -39,7 +40,7 @@ class $modify(DecoratorMenuLayer, MenuLayer) {
                 yfad::online::checkUpdate([](auto result) {
                     if (result.isErr()) return log::warn("{}", result.unwrapErr());
                     if (auto update = result.unwrap()) {
-                        Notification::create("Autobuild " + update->version + " is available", NotificationIcon::Info, 3.f)->show();
+                        Notification::create(yfad::lang::tr("Autobuild " + update->version + " is available"), NotificationIcon::Info, 3.f)->show();
                     }
                 });
             });
@@ -98,7 +99,7 @@ class $modify(DecoratorEditorUI, EditorUI) {
         if (m_fields->decoActive != kind->id) m_selectedObjectIndex = 0;
         EditorUI::onCreateButton(sender);
         m_fields->decoActive = m_selectedObjectIndex == kind->id ? kind->id : 0;
-        if (m_fields->decoActive) Notification::create(fmt::format("{}: place it where you want decoration", kind->name), NotificationIcon::Info, 1.5f)->show();
+        if (m_fields->decoActive) Notification::create(yfad::lang::tr(fmt::format("{}: place it where you want decoration", kind->name)), NotificationIcon::Info, 1.5f)->show();
     }
 
     void onCreateButton(CCObject* sender) {

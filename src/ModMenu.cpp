@@ -1,4 +1,5 @@
 #include "ModMenu.hpp"
+#include "Language.hpp"
 #include "Fit.hpp"
 #include <Geode/ui/MDPopup.hpp>
 #include "DailyPopup.hpp"
@@ -64,6 +65,7 @@ namespace {
     bool ModMenu::init() {
         bool const daily = online::allowed(online::Feature::Daily);
         if (!Popup::init(400.f, daily ? 236.f : 200.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         this->setID("mod-menu"_spr);
         this->setTitle("Autobuild", "goldFont.fnt", 0.75f, 18.f);
@@ -118,6 +120,16 @@ namespace {
         button(m_row, this, "Feedback", "GJ_button_03.png", width, {x + step * 2, 38}, menu_selector(ModMenu::onFeedback), "feedback");
         if (m_normal && !online::restartNeeded()) button(m_row, this, "Leave Beta", "GJ_button_06.png", 78, {332, 112}, menu_selector(ModMenu::onNormal), "leave-beta");
         if (online::allowed(online::Feature::Changelog)) button(m_row, this, "Changelog", "GJ_button_04.png", 78, {332, 132}, menu_selector(ModMenu::onChangelog), "changelog");
+        auto langSprite = ButtonSprite::create(yfad::lang::dutch() ? "English" : "Nederlands", "bigFont.fnt", "GJ_button_05.png", 0.6f);
+        langSprite->setScale(0.42f);
+        auto lang = CCMenuItemExt::createSpriteExtra(langSprite, [this](CCMenuItemSpriteExtra*) {
+            if (m_busy) return;
+            yfad::lang::setDutch(!yfad::lang::dutch());
+            this->refresh();
+        });
+        lang->setPosition({52, m_mainLayer->getContentSize().height - 18});
+        lang->setID("language");
+        m_row->addChild(lang);
         if (dev) button(m_row, this, "Dev Menu", "GJ_button_06.png", width, {x + step * 3, 38}, menu_selector(ModMenu::onDev), "dev-menu");
     }
 
@@ -132,8 +144,11 @@ namespace {
     /// What is new in every version, from changelog.md in the mod
     void ModMenu::onChangelog(CCObject*) {
         if (m_busy) return;
-        auto const& text = Mod::get()->getMetadata().getChangelog();
-        MDPopup::create("Changelog", text ? *text : std::string("No changelog in this version."), "OK")->show();
+        auto text = Mod::get()->getMetadata().getChangelog();
+        if (yfad::lang::dutch()) {
+            if (auto nl = file::readString(Mod::get()->getResourcesDir() / "changelog-nl.md")) text = nl.unwrap();
+        }
+        MDPopup::create("Changelog", text ? *text : yfad::lang::tr("No changelog in this version."), "OK")->show();
     }
 
     void ModMenu::onUpdate(CCObject*) {
@@ -179,6 +194,7 @@ namespace {
 
     bool KeyPopup::init(ModMenu* menu) {
         if (!Popup::init(320.f, 150.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         m_menu = menu;
         this->setID("key-popup"_spr);
@@ -238,6 +254,7 @@ namespace {
 
     bool FeedbackPopup::init() {
         if (!Popup::init(360.f, 180.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         this->setID("feedback-popup"_spr);
         this->setTitle("Feedback", "goldFont.fnt", 0.7f, 16.f);
@@ -291,6 +308,7 @@ namespace {
 
     bool DevMenu::init() {
         if (!Popup::init(420.f, 270.f)) return false;
+        yfad::lang::attach(this);
         yfad::fitToScreen(this);
         this->setID("dev-menu"_spr);
         this->setTitle("Dev Menu", "goldFont.fnt", 0.7f, 16.f);

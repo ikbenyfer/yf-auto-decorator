@@ -54,6 +54,7 @@ namespace {
         {"beat-tap", "Tap the beat yourself", std::nullopt},
         {"tower", "Platformer: Tower", std::nullopt},
         {"newgrounds-music", "Auto music from Newgrounds", std::nullopt},
+        {"platformer-parts", "Platformer: choose orbs and pads", std::nullopt},
     }};
 
     struct State {

@@ -1,207 +1,171 @@
 # Changelog
 
+## v1.10.3 (beta)
+- **English and Dutch**: the mod is in English, with a **Nederlands** button in the mod menu (top left). The changelog is in both languages too.
+- **Triggers follow the music**: pulses, shakes and flashes now follow how loud the song is. Quiet parts get less, a drop gets a new effect, and everything lands on the start of a bar.
+- **Platformer: Orbs & Pads** (beta first): choose which orbs and pads go into Rooms, Obby and Only Up. Rooms that need one that is off are left out.
+- **Auto Newgrounds** now picks a different song every time, never one of the last 4.
+
 ## v1.10.2 (beta)
-- **Auto music van Newgrounds** in Build Level (eerst alleen voor beta): tik op het gouden "Auto: Game songs" naast Main Game Song om te wisselen naar "Auto: Newgrounds". De mod kiest een nummer dat past bij de moeilijkheid en het thema, downloadt het en bouwt het level op de beat ervan. Lukt de download niet, dan pakt hij een nummer van het spel.
-- **Platformer**: naast Auto music een knop **Mix / Game / Newgrounds**, zodat je zelf kiest waar de nummers vandaan komen.
+- **Auto music from Newgrounds** in Build Level (beta first): tap the gold "Auto: Game songs" next to Main Game Song to switch to "Auto: Newgrounds". The mod picks a song that fits the difficulty and the theme, downloads it and builds the level on its beat. If the download fails, it uses a song of the game.
+- **Platformer**: next to Auto music there is a **Mix / Game / Newgrounds** button, so you choose where the songs come from.
 
 ## v1.10.1 (beta)
-- **Tower** (Platformer, eerst alleen voor beta): klim verdieping na verdieping omhoog, de weg naar boven ligt elke keer aan de andere kant. Ruim 4x sneller gemaakt dan eerst. Je kiest zelf hoeveel checkpoints (0 mag ook).
-- **Find BPM** werkt nu ook op Android.
-- Android: de nummers van het spel zelf worden nu gevonden voor de beat.
-- Bug: de Beat-knop (eigen BPM of Mijn lijnen) deed niks bij het bouwen. Nu wel.
-- Dev keys werken nu ook op een telefoon (alleen voor het account van de maker).
-- Rooms: het aantal kamers en checkpoints dat je intypt telt nu altijd, ook als je toetsenbord het vakje niet goed doorgaf.
-- Rooms: de Pads-kamer was te ver; nu is er een landingsplatform achter de paal en de paal is lager.
-- Platformer: lopen van een randje en dan loslaten remt nu af zoals in het echte spel, dus de levels kloppen beter met wat je echt kan.
+- **Tower** (Platformer, beta first): climb floor after floor; the way up is on the other side every time. More than 4x faster to make than before. You choose how many checkpoints (0 is fine too).
+- **Find BPM** now works on Android too.
+- Android: the songs of the game itself are now found for the beat.
+- Bug: the Beat button (own BPM or My lines) did nothing when building. It does now.
+- Dev keys now work on a phone too (only for the account of the maker).
+- Rooms: the number of rooms and checkpoints you type now always counts, even if your keyboard did not pass the box on properly.
+- Rooms: the Pads room was too far; there is now a landing platform behind the pillar, and the pillar is lower.
+- Platformer: walking off an edge and letting go now slows down like in the real game, so the levels match better with what you can really do.
 
 ## v1.10.0 (beta)
-
-- **Android**: Autobuild werkt nu ook op Android (32 en 64 bit). Voor Geometry Dash 2.2081 op Android 64 bit is er een apart bestand.
-- **Beat** (knop bovenin Build Level): kies Auto, een eigen **BPM** (met Find BPM van het spel: tik mee met het nummer) of **Mijn lijnen**: de lijnen die je zelf tikt in de editor (Song-instellingen, Create Lines). De klikken van het level vallen dan op jouw tikken.
-- **Saved songs**: elk nummer heeft weer een **USE**-knop.
-- **Elk scherm**: de schermen van Autobuild passen nu op elk scherm, ook op een telefoon of tablet.
-- **Mobiel**: - en + knoppen bij de sliders, de lengte, Rooms en Checkpoints. Kleurvakjes zijn makkelijker te raken.
-- **Build Level** is compacter.
-- **Changelog** in het modmenu.
-- Geen losse zwevende blokken meer bij orbs: het zijn pilaren vanaf de grond of het plafond.
-- Zwaartekrachtportalen staan niet meer half in de grond.
+- **Android**: Autobuild now works on Android too (32 and 64 bit). There is a separate file for Geometry Dash 2.2081 on Android 64 bit.
+- **Beat** (button at the top of Build Level): choose Auto, your own **BPM** (with Find BPM of the game: tap along with the song) or **My lines**: the lines you tap yourself in the editor (Song settings, Create Lines). The clicks of the level then land on your taps.
+- **Saved songs**: every song has a **USE** button again.
+- **Every screen**: the Autobuild menus now fit on every screen, also on a phone or tablet.
+- **Mobile**: - and + buttons for the sliders, the length, Rooms and Checkpoints. Color boxes are easier to hit.
+- **Build Level** is more compact.
+- **Changelog** in the mod menu.
+- No more loose floating blocks near orbs: they are pillars from the floor or the ceiling.
+- Gravity portals are no longer half in the ground.
 
 ## v1.9.2
-
-- **Rooms**: je kunt nu tot **100 kamers** kiezen (was 30). Vul het aantal in bij het vakje Rooms in Build Level, tab Platformer.
-- De andere platformer-soorten blijven op 3 tot 30.
+- **Rooms**: you can now choose up to **100 rooms** (was 30). Type the number in the Rooms box in Build Level, Platformer tab.
+- The other platformer kinds stay at 3 to 30.
 
 ## v1.9.1
+**Everything is in Build Level, Platformer tab.**
 
-**Alles staat in Build Level, tab Platformer.**
-
-Nieuw:
-- **Ship Boss**: vlieg met een ship om de baas heen en overleef zijn aanvallen: lasers uit zijn ogen en handen, vuisten, schoten en kristallen. De camera staat stil. Elke seed heeft een eigen baas. Geïnspireerd op Kristal van akreik.
-- **Rooms is helemaal nieuw**: kleine kamers van één scherm met een portaal naar de volgende. Elke kamer heeft één idee, een eigen kleur, een naam en een nummer. Er zijn 16 soorten. Geïnspireerd op How to Platformer van TheArmyAnts.
-- **Orbs en pads** in Obby, Only Up en Rooms
-- **Checkpoints kiezen**: vul bij Obby en Only Up zelf in hoeveel er komen, ook 0
-- **Auto music**: een nummer dat bij het niveau en het thema past, uit het spel of van Newgrounds
-- **Bewegende platforms en spikes worden nu ook versierd**, en de versiering beweegt mee
-
+New:
+- **Ship Boss**: fly around the boss with a ship and survive his attacks: lasers from his eyes and hands, fists, shots and crystals. The camera stands still. Every seed has its own boss. Inspired by Kristal by akreik.
+- **Rooms is all new**: small rooms of one screen with a portal to the next one. Every room has one idea, its own color, a name and a number. There are 16 kinds. Inspired by How to Platformer by TheArmyAnts.
+- **Orbs and pads** in Obby, Only Up and Rooms
+- **Choose checkpoints**: type how many you want in Obby and Only Up, 0 too
+- **Auto music**: a song that fits the difficulty and the theme, from the game or from Newgrounds
+- **Moving platforms and spikes are now decorated too**, and the decoration moves along
 
 ## v1.9.0
-
-**Nieuw: platformer-levels.** Open Build Level en klik op de tab **Platformer**.
-- **Rooms**: kamers met een deur, met in elke kamer een andere hindernis
-- **Obby**: hindernissen boven een spikeput
-- **Only Up**: steeds hoger; vallen is niet dood, maar wel opnieuw klimmen
-- **Boss Fight**: kom langs de aanvallen en raak de knop aan het eind van elke ronde om de baas te raken
-- Alle 10 moeilijkheden, checkpoints en bewegende platforms aan of uit, en 3 tot 30 kamers
-- Elke keer een ander level; met een seed steeds hetzelfde
-- 16 thema's, zoals berg, grot, vulkaan, kristalgrot, diepzee en ruimte
-
+**New: platformer levels.** Open Build Level and click the **Platformer** tab.
+- **Rooms**: rooms with a door, with another obstacle in every room
+- **Obby**: obstacles above a pit of spikes
+- **Only Up**: higher and higher; falling does not kill you, but you have to climb again
+- **Boss Fight**: get past the attacks and touch the button at the end of every round to hit the boss
+- All 10 difficulties, checkpoints and moving platforms on or off, and 3 to 30 rooms
+- A different level every time; always the same with a seed
+- 16 themes, like mountain, cave, volcano, crystal cave, deep sea and space
 
 ## v1.8.1
-
-- **Achtergrondlaag** werkt weer: de achtergrond komt op de laag die je kiest.
-- **Detail** heeft geen effect meer op de achtergrond; op 100% blijft die heel.
-- **Demons**: spikes op alle muren in ship, UFO en swing, en in de wave is de coinroute smaller dan de gewone weg.
-- **Uitzoomen**: muren lopen door boven het plafond, dus het level is niet meer afgekapt. Zoom-effecten komen alleen nog waar ze niets aan het spelen veranderen.
-- De ingebouwde tester rekent veel preciezer, ook bij dual, mini en de spider-orb, zodat vaker klopt dat een level te halen is.
+- **Background layer** works again: the background goes on the layer you choose.
+- **Detail** no longer affects the background; at 100% it stays whole.
+- **Demons**: spikes on all walls in ship, UFO and swing, and in the wave the coin route is narrower than the normal way.
+- **Zooming out**: walls go on above the ceiling, so the level is no longer cut off. Zoom effects only come where they change nothing about playing.
+- The built-in tester is much more precise, also with dual, mini and the spider orb, so more often a level is really beatable.
 
 ## v1.8.0
-
-- **Boss Fight** (Build Level > Extras): het level eindigt met een baas, of het hele level is een gevecht. Lasers komen uit zijn ogen, op de beat.
-- **19 bazen**, een voor elk thema, en een **bazenmaker**: elke keer een nieuwe baas, of steeds dezelfde met een seed.
-- **Daily Challenge** (rode knop in het hoofdmenu): elke dag hetzelfde nieuwe level voor iedereen met deze versie, met een andere moeilijkheid en een ander thema.
-- **Veel betere beat sync**: klikken vallen op geluiden die je hoort, en de snelheid van elk deel volgt het tempo.
-- **NCS** en **Saved** naast Song ID.
-- **NONG**: vervangen nummers van Jukebox staan blauw in Main Game Song en het level volgt ze vanzelf. De MP3-knop is weg.
+- **Boss Fight** (Build Level > Extras): the level ends with a boss, or the whole level is a fight. Lasers come from his eyes, on the beat.
+- **19 bosses**, one for every theme, and a **boss maker**: a new boss every time, or always the same with a seed.
+- **Daily Challenge** (red button in the main menu): every day the same new level for everybody with this version, with another difficulty and theme.
+- **Much better beat sync**: clicks land on sounds you hear, and the speed of every part follows the tempo.
+- **NCS** and **Saved** next to Song ID.
+- **NONG**: songs replaced with Jukebox are blue in Main Game Song and the level follows them by itself. The MP3 button is gone.
 
 ## v1.7.0
-
-- **MP3** in Build Level, naast Main Game Song: kies een muziekbestand en het level wordt op de beat daarvan gebouwd, met de lengte van dat nummer.
-- **Jukebox**: kies hetzelfde bestand in Jukebox om het in het level te horen. Heb je een nummer daar al vervangen, dan volgt het level dat vanzelf, ook bij nummers van de hoofdlevels.
+- **MP3** in Build Level, next to Main Game Song: choose a music file and the level is built on its beat, with the length of that song.
+- **Jukebox**: choose the same file in Jukebox to hear it in the level. If you already replaced a song there, the level follows it by itself, also for songs of the main levels.
 
 ## v1.6.9
-Voor iedereen.
-- **Twee nieuwe thema's**, ideeën van B4STIJNYT: **NULL** (zwart-wit) en **Nullscapes** (een lege, grijze wereld vol deuren en glitches).
-- **Smooth gamemode changes**, een schakelaar onder **Space** in Build Level: je gaat in de lucht door de portal naar de volgende gamemode, zonder eerst terug naar de grond te gaan. Staat standaard aan.
-- **Extreme Demons lijken meer op echte.** Daarvoor zijn 34 echte Extreme Demons gemeten: vaker van gamemode wisselen, meer wave en cube, alle snelheden en krappere clicks.
-- **Elke coin kun je overslaan.** Er ligt geen coin meer op de gewone route; is er geen plek voor een eigen route, dan komt die coin er niet.
-- Levels die al gebouwd zijn, veranderen niet.
+For everybody.
+- **Two new themes**, ideas by B4STIJNYT: **NULL** (black and white) and **Nullscapes** (an empty gray world full of doors and glitches).
+- **Smooth gamemode changes**, a switch under **Space** in Build Level: you go through the portal to the next gamemode in the air, without going back to the ground first. On by default.
+- **Extreme Demons are more like real ones.** 34 real Extreme Demons were measured for this: more gamemode changes, more wave and cube, all speeds and tighter clicks.
+- **You can skip every coin.** No coin lies on the normal route any more; if there is no place for its own route, that coin is left out.
+- Levels that were already built do not change.
 
 ## v1.6.8
-Voor iedereen.
-- **Coins hebben een eigen, veel moeilijkere route** in Build Level: een smalle tunnel naast de gewone (ship, UFO, swing, wave) of een keten van orbs langs spikes (cube, robot, ball). Daarna kom je weer op de gewone route.
-- De gewone route blijft gelijk. Alleen waar geen plek is voor een zijroute, staat een coin nog op de gewone route.
-- Levels die al gebouwd zijn, veranderen niet.
+For everybody.
+- **Coins have their own, much harder route** in Build Level: a narrow tunnel next to the normal one (ship, UFO, swing, wave) or a chain of orbs along spikes (cube, robot, ball). After that you are back on the normal route.
+- The normal route stays the same. Only where there is no room for a side route, a coin is still on the normal route.
+- Levels that were already built do not change.
 
 ## v1.6.7
-Voor iedereen.
-- **Plafond opgelost**: stond de ruimte tussen de vormen op 0%, dan konden vloer en plafond bij bijvoorbeeld een ship- of ball-deel omhoog schuiven, terwijl de blokken eronder bleven. Dat hing af van hoe hoog je door de portal vloog.
-- Levels die al gebouwd zijn, veranderen niet. Bouw ze opnieuw om de fix te krijgen.
+For everybody.
+- **Ceiling fixed**: with the space between forms at 0%, the floor and ceiling of for example a ship or ball part could move up while the blocks below stayed. It depended on how high you flew through the portal.
+- Levels that were already built do not change. Build them again to get the fix.
 
 ## v1.6.6
-
-- **Extreme Demon is nu veel moeilijker**: smallere ruimtes, veel kortere klikmomenten, meer klikken en minder rust. Ook de andere demons zijn moeilijker.
-- **Alle 10 moeilijkheden** lopen nu netjes op.
-- Brede slopes in de wave komen alleen nog in de makkelijke levels (Easy tot en met Harder).
-- Nieuwe knop **Extras** in Build Level:
-  - **Show route**: stippen laten een weg door het level zien.
-  - **Gets harder**: het level begint makkelijker en wordt steeds moeilijker.
-  - **Random name**: een level dat nog Unnamed heet krijgt een naam.
+- **Extreme Demon is much harder now**: narrower spaces, much shorter click windows, more clicks and less rest. The other demons are harder too.
+- **All 10 difficulties** now go up evenly.
+- Wide slopes in the wave only come in the easy levels (Easy up to Harder).
+- New **Extras** button in Build Level:
+  - **Show route**: dots show a way through the level.
+  - **Gets harder**: the level starts easier and gets harder and harder.
+  - **Random name**: a level that is still called Unnamed gets a name.
 
 ## v1.6.5
-
-- **Use triggers** in Build Level: pulsen op de beat, zoom, kantelen, schudden, glitch, blur en bewegende blokken. Met **Trigger Effects** kies je welke. Ze veranderen alleen hoe het level eruitziet.
-- **5 nieuwe thema's**: Aqua (onder water), Candy, Halloween, Christmas en Desert.
-- **Search Themes**: zoek een thema, of blader met de pijlen.
-- **Brede slopes** in de wave-delen.
-- De drie thema's die naar bekende levels genoemd waren, zijn weg.
+- **Use triggers** in Build Level: pulses on the beat, zoom, tilt, shake, glitch, blur and moving blocks. With **Trigger Effects** you choose which. They only change how the level looks.
+- **5 new themes**: Aqua (under water), Candy, Halloween, Christmas and Desert.
+- **Search Themes**: search a theme, or browse with the arrows.
+- **Wide slopes** in the wave parts.
+- The three themes named after known levels are gone.
 
 ## v1.6.4
-
-- **Main Game Song**: kies in Build Level een van de 22 nummers uit het spel.
-- **Geen zwevende spikes** meer: elke spike staat op de grond of zit aan een blok vast.
-- **Geen dubbele gamemode portals** meer als twee delen dezelfde vorm hebben. De speed portal blijft.
-- **Veel meer objecten** in elke stijl: vlammen, kristallen, sterren, tandwielen, planten en meer.
-- **Colors** in plaats van Colours.
+- **Main Game Song**: choose one of the 22 songs of the game in Build Level.
+- **No floating spikes** any more: every spike stands on the ground or is attached to a block.
+- **No double gamemode portals** any more when two parts have the same form. The speed portal stays.
+- **Many more objects** in every style: flames, crystals, stars, gears, plants and more.
+- **Colors** instead of Colours.
 
 ## v1.6.3
-- **Orbs, pads en portals per gamemode** aan of uit.
-- **Ship Firework**: staat deze uit, dan heeft de ship alleen orbs die je moet raken.
-- **Dash orbs** gaan niet meer oneindig door: er staat een stopblok achter.
-- **Dual** gerepareerd: lange levels mislukken niet meer en worden sneller gebouwd.
-- **End at song** en een **startpunt voor de song**.
-- Is de song te kort? Kies voor een korter level of een andere song.
-- **Colours**: bij elke kleur staat wat hij aanpast.
+- **Orbs, pads and portals per gamemode** on or off.
+- **Ship Firework**: when it is off, the ship only has orbs you have to hit.
+- **Dash orbs** no longer go on forever: there is a stop block behind them.
+- **Dual** repaired: long levels no longer fail and are built faster.
+- **End at song** and a **start point for the song**.
+- Is the song too short? Choose a shorter level or another song.
+- **Colours**: every color says what it changes.
 
-Ook in deze beta, sinds 1.6.1 en 1.6.2:
-- **Surprise Me** en 3 coins in elk level.
-- **Crash opgelost**: Remove Level liet het spel crashen bij levels met een teleportportal, en stopt nu ook het genereren.
-- **Orbs en pads in elke vorm** (behalve wave).
-- **Schakelaars** voor elke orb, pad en portal, ook mirror.
-- **Ruimte tussen vormen** instellen, 0% is meteen wisselen.
-- **Frame perfects** kiezen voor 60, 120 en 240 FPS.
-- **Lengte** typen, tot 5 minuten.
-- **Spider** is drukker en heeft geen dual meer.
-- **Deco Spikes**, en gewone spikes in de stijl van je level.
-- Zwaartekracht- en snelheidsportals zijn niet meer over te slaan.
-- Feedback van beta playtesters staat bovenaan, met naam.
-- De levels zijn in de simulator uitgespeeld, niet in het echte spel. Gaat er iets mis? Gebruik **Feedback**.
+Also in this beta, since 1.6.1 and 1.6.2: Surprise Me, 3 coins in every level, a crash fix for Remove Level, orbs and pads in every form, switches for every orb, pad and portal, space between forms, frame perfects for 60, 120 and 240 FPS, a typed length up to 5 minutes, a busier spider, Deco Spikes, and feedback from beta playtesters on top.
 
 ## v1.6.2
-
-- **Nieuw in 1.6.2**: de knop **Surprise Me** (alles willekeurig) en 3 coins in elk level, altijd te pakken.
-
-Ook in deze beta, sinds 1.6.1:
-- **Crash opgelost**: Remove Level liet het spel crashen bij levels met een teleportportal, en stopt nu ook het genereren.
-- **Orbs en pads in elke vorm** (behalve wave).
-- **Schakelaars** voor elke orb, pad en portal, ook mirror.
-- **Ruimte tussen vormen** instellen, 0% is meteen wisselen.
-- **Frame perfects** kiezen voor 60, 120 en 240 FPS.
-- **Lengte** typen, tot 5 minuten.
-- **Spider** is drukker en heeft geen dual meer.
-- **Deco Spikes**, en gewone spikes in de stijl van je level.
-- Zwaartekracht- en snelheidsportals zijn niet meer over te slaan.
-- Feedback van beta playtesters staat bovenaan, met naam.
-- De levels zijn in de simulator uitgespeeld, niet in het echte spel. Gaat er iets mis? Gebruik **Feedback**.
+- **New in 1.6.2**: the **Surprise Me** button (everything random) and 3 coins in every level, always reachable.
 
 ## v1.6.1
-
-- **Crash opgelost**: Remove Level liet het spel crashen bij levels met een teleportportal, en stopt nu ook het genereren.
-- **Orbs en pads in elke vorm** (behalve wave).
-- **Schakelaars** voor elke orb, pad en portal, ook mirror.
-- **Ruimte tussen vormen** instellen, 0% is meteen wisselen.
-- **Frame perfects** kiezen voor 60, 120 en 240 FPS.
-- **Lengte** typen, tot 5 minuten.
-- **Spider** is drukker en heeft geen dual meer.
-- **Deco Spikes**, en gewone spikes in de stijl van je level.
-- Zwaartekracht- en snelheidsportals zijn niet meer over te slaan.
-- Feedback van beta playtesters staat bovenaan, met naam.
-- De levels zijn in de simulator uitgespeeld, niet in het echte spel. Gaat er iets mis? Gebruik **Feedback**.
+- **Crash fixed**: Remove Level crashed the game in levels with a teleport portal, and now also stops the generating.
+- **Orbs and pads in every form** (except wave).
+- **Switches** for every orb, pad and portal, mirror too.
+- Set the **space between forms**; 0% switches right away.
+- Choose **frame perfects** for 60, 120 and 240 FPS.
+- Type the **length**, up to 5 minutes.
+- **Spider** is busier and has no dual any more.
+- **Deco Spikes**, and normal spikes in the style of your level.
+- Gravity and speed portals can no longer be skipped.
+- Feedback from beta playtesters is on top, with a name.
+- The levels were played in the simulator, not in the real game. Something wrong? Use **Feedback**.
 
 ## v1.6.0
-
-- **Nieuwe levelbouwer**: alle orbs, pads, portals en slopes, gerichte dash orbs, en robot, spider en swing. Elk level is anders.
-- **Cube aan/uit**, en het level begint met de vorm en snelheid uit je levelinstellingen.
-- **Eigen laag voor de achtergrond**.
-- **Leave Beta**: terug naar de laatste normale versie.
-- De levels zijn in de simulator uitgespeeld, nog niet allemaal in het echte spel. Gaat er iets mis? Gebruik **Feedback**.
+- **New level builder**: all orbs, pads, portals and slopes, aimed dash orbs, and robot, spider and swing. Every level is different.
+- **Cube on/off**, and the level starts with the form and speed from your level settings.
+- **Own layer for the background**.
+- **Leave Beta**: back to the last normal version.
+- The levels were played in the simulator, not all in the real game yet. Something wrong? Use **Feedback**.
 
 ## v1.5.0
-
-- De mod heet nu **Autobuild**, gemaakt door ikbenyfer.
-- **Deco Blocks**, halve blokken en slopes, elk met een eigen stijl als je wilt.
-- **Only Background**, blokken zonder hitbox decoreren, en kiezen op welke laag.
+- The mod is now called **Autobuild**, made by ikbenyfer.
+- **Deco Blocks**, half blocks and slopes, each with its own style if you want.
+- **Only Background**, decorate blocks without a hitbox, and choose the layer.
 - **Song ID** in Build Level.
-- Ontbrekende plaatjes tonen nu "Could not load textures".
+- Missing images now show "Could not load textures".
 
 ## v1.4.1
-- Nieuw in het modmenu: **Feedback**. Devs lezen het in het devmenu.
-- Beta playtesters en devs krijgen nieuwe versies eerder via **Update**.
+- New in the mod menu: **Feedback**. Devs read it in the dev menu.
+- Beta playtesters and devs get new versions earlier through **Update**.
 
 ## v1.4.0
-## Nieuw
-- Rode knop in het hoofdmenu, naast de Geode-knop, met **Update**, **Insert Key** en (voor devs) **Dev Menu**.
-- Ranks: Player, Beta Playtester en Dev. Nieuwe onderdelen komen eerst bij beta playtesters.
-- Nieuw logo.
+- Red button in the main menu, next to the Geode button, with **Update**, **Insert Key** and (for devs) **Dev Menu**.
+- Ranks: Player, Beta Playtester and Dev. New parts come to beta playtesters first.
+- New logo.
 
-## Installeren
-Zet `yf.auto-decorator.geode` in `Geometry Dash\geode\mods` (Geode 6.1.0 of nieuwer, Geometry Dash 2.2091, Windows). Daarna updaten via de rode knop.
+## Install
+Put `yf.auto-decorator.geode` in `Geometry Dash\geode\mods` (Geode 6.1.0 or newer, Geometry Dash 2.2091). After that, update with the red button.

@@ -120,6 +120,7 @@ namespace yfad::platformer {
         bool checkpoints = true, moving = true;
         int howMany = -1;  // checkpoints, spread over the level; -1: as many as fit the difficulty
         float eyeX = 18, eyeY = 10;  // the eyes of the boss, from his middle
+        std::vector<int> off;        // orbs and pads that may not be used
         std::shared_ptr<std::atomic<bool>> stop;
         bool stopped() const { return stop && *stop; }
     };
