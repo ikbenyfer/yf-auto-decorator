@@ -27,9 +27,9 @@ class $modify(DecoratorMenuLayer, MenuLayer) {
         if (!MenuLayer::init()) return false;
         static bool verified = false;
         if (!std::exchange(verified, true)) {
-            auto const& keys = ObjectToolbox::sharedState()->m_allKeys;
+            auto& keys = ObjectToolbox::sharedState()->m_allKeys;
             auto& database = yfad::DecorationDatabase::get();
-            auto removed = database.verify([&](int id) { return keys.contains(id); });
+            auto removed = database.verify([&](int id) { return keys.find(id) != keys.end(); });
             log::info("Object database: {} entries, {} unknown ids removed", database.all().size(), removed);
 
             // Ranks, features and updates are read once every time the game starts.
