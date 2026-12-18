@@ -1,6 +1,10 @@
 #include "Online.hpp"
 #include <Geode/utils/base64.hpp>
+#if __has_include(<Geode/utils/crypto.hpp>)
 #include <Geode/utils/crypto.hpp>
+#else
+#include <Geode/utils/hash.hpp>
+#endif
 #include <Geode/utils/file.hpp>
 #include <Geode/utils/random.hpp>
 #include <Geode/utils/web.hpp>
@@ -253,7 +257,11 @@ namespace {
     web::WebRequest request() {
         web::WebRequest r;
         r.userAgent("yf-auto-decorator");
+#if __has_include(<Geode/utils/crypto.hpp>)
         r.timeout(asp::Duration::fromSecs(60));
+#else
+        r.timeout(std::chrono::seconds(60));
+#endif
         return r;
     }
 }

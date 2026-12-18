@@ -3,7 +3,7 @@
 #include "StylePresets.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/ui/GeodeUI.hpp>
-#include <Geode/ui/Toggler.hpp>
+#include "Compat.hpp"
 
 namespace yfad {
     /// The settings of the menu. Kept while the game runs and saved with the mod.
@@ -59,10 +59,10 @@ namespace yfad {
         LevelEditorLayer* m_editor = nullptr;
         cocos2d::CCNode* m_picture = nullptr;
         std::vector<std::pair<geode::SliderNode*, float GenerationConfig::*>> m_sliders;
-        geode::Toggler* m_symmetry = nullptr;
-        geode::Toggler* m_levelColors = nullptr;
-        geode::Toggler* m_noHitbox = nullptr;
-        geode::Toggler* m_spikes = nullptr;
+        Toggler* m_symmetry = nullptr;
+        Toggler* m_levelColors = nullptr;
+        Toggler* m_noHitbox = nullptr;
+        Toggler* m_spikes = nullptr;
         geode::TextInput* m_layer = nullptr;
         geode::TextInput* m_backLayer = nullptr;
         geode::TextInput* m_seed = nullptr;

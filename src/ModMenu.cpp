@@ -461,7 +461,7 @@ namespace {
             clipboard::write(key);
             self->finished(Ok("The key is copied."));
             createQuickPopup("New Key", fmt::format("<cg>{}</c>\n\nRank: {}{}\nIt is copied. Keep it now: it <cr>cannot be shown again</c>.", key, online::rankName(rank),
-                rank == online::Rank::Beta ? "\nOnly for: " + player : "\nOnly for the first computer that uses it"), "OK", nullptr, 340.f, nullptr);
+                rank == online::Rank::Beta ? std::string("\nOnly for: ") + std::string(player) : std::string("\nOnly for the first computer that uses it")), "OK", nullptr, 340.f, nullptr);
         });
     }
 }

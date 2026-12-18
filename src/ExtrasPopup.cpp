@@ -3,7 +3,7 @@
 #include "BuildPopup.hpp"
 #include "Online.hpp"
 #include <Geode/ui/TextInput.hpp>
-#include <Geode/ui/Toggler.hpp>
+#include "Compat.hpp"
 
 using namespace geode::prelude;
 

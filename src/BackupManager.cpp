@@ -35,7 +35,11 @@ namespace yfad {
         std::string data = layer->getLevelString();
         if (data.empty()) return Err("the level data is empty");
         // Level files hold compressed data; the editor returns the raw text.
+        #if GEODE_COMP_GD_VERSION >= 22091
         if (!data.starts_with("H4sI")) data = ZipUtils::compressString(data, false, 0, 0);
+#else
+        if (!data.starts_with("H4sI")) data = ZipUtils::compressString(data, false, 0);
+#endif
 
         auto level = layer->m_level;
         std::error_code ec;

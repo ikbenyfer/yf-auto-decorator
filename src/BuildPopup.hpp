@@ -2,7 +2,7 @@
 #include "LevelBuilder.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/ui/TextInput.hpp>
-#include <Geode/ui/Toggler.hpp>
+#include "Compat.hpp"
 
 namespace yfad {
     struct BuildOptions {

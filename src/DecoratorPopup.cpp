@@ -482,7 +482,11 @@ namespace yfad {
 
     void DecoratorPopup::buildActions() {
         m_status = text(m_mainLayer, "", {kWidth / 2, 73}, 0.6f, "chatFont.fnt", {0.5f, 0.5f});
+        #if __has_include(<Geode/ui/Toggler.hpp>)
         m_progress = ProgressBar::create(ProgressBar::Style::Solid);
+#else
+        m_progress = ProgressBar::create(ProgressBarStyle::Solid);
+#endif
         m_progress->setAnchorPoint({0.5f, 0.5f});
         m_progress->setPosition({kWidth / 2, 59});
         m_progress->setVisible(false);

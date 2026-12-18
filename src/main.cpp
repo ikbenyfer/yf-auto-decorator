@@ -106,11 +106,21 @@ class $modify(DecoratorEditorUI, EditorUI) {
         EditorUI::onCreateButton(sender);
     }
 
+#if GEODE_COMP_GD_VERSION >= 22091
     GameObject* onCreateObject(int id) {
         auto object = EditorUI::onCreateObject(id);
         if (object && id == m_fields->decoActive) yfad::decoblock::mark(m_editorLayer, object);
         return object;
     }
+#else
+    // Before 2.2091 the game does not say which object it made: it is the newest one.
+    void onCreateObject(int id) {
+        auto const before = m_editorLayer->m_objects->count();
+        EditorUI::onCreateObject(id);
+        auto const after = m_editorLayer->m_objects->count();
+        if (id == m_fields->decoActive && after > before) yfad::decoblock::mark(m_editorLayer, static_cast<GameObject*>(m_editorLayer->m_objects->objectAtIndex(after - 1)));
+    }
+#endif
 
     bool init(LevelEditorLayer* layer) {
         if (!EditorUI::init(layer)) return false;

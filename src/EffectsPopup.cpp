@@ -2,7 +2,7 @@
 #include "Fit.hpp"
 #include "BuildPopup.hpp"
 #include "Effects.hpp"
-#include <Geode/ui/Toggler.hpp>
+#include "Compat.hpp"
 
 using namespace geode::prelude;
 

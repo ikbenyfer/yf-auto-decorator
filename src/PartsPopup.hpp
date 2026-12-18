@@ -1,6 +1,6 @@
 #pragma once
 #include <Geode/Geode.hpp>
-#include <Geode/ui/Toggler.hpp>
+#include "Compat.hpp"
 
 namespace yfad {
     /// A switch for every orb, pad and portal the level builder may use, for all forms or for one of them.
@@ -10,7 +10,7 @@ namespace yfad {
     protected:
         bool init() override;
     private:
-        struct Item { int id; geode::Toggler* toggler; cocos2d::CCSprite* icon; cocos2d::CCLabelBMFont* name; };
+        struct Item { int id; Toggler* toggler; cocos2d::CCSprite* icon; cocos2d::CCLabelBMFont* name; };
         void onAll(cocos2d::CCObject* sender);
         void onMode(cocos2d::CCObject* sender);
         void change(int id, bool on);
