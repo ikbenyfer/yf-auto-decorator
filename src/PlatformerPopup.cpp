@@ -400,6 +400,7 @@ namespace yfad {
         config.checkpoints = counted || o.checkpoints;
         config.howMany = counted ? o.howMany : -1;
         config.moving = o.moving;
+        config.shipRooms = online::allowed(online::Feature::RoomShip);
         if (hasParts(config.kind) && online::allowed(online::Feature::PlatformerParts)) {
             uint32_t const mask = offMask(kKindInfo[o.kind].id);
             for (size_t i = 0; i < kPlatformerParts.size(); ++i) if (mask >> i & 1) config.off.push_back(kPlatformerParts[i].id);

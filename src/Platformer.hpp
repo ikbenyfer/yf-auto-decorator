@@ -48,6 +48,7 @@ namespace yfad::platformer {
             bool slideOnGround = false;  // let go on the ground or just after walking off it: it slows down as on the ground
             bool slides = true;   // ship: touched the floor or the ceiling since the button was last down
             double slow = 0;      // ship: how much faster it stops by now
+            bool ship = false;    // went through a ship portal, and not yet through a cube portal
         };
         Walker(std::vector<Piece> const& pieces, std::vector<Mover> const& movers, bool ship = false);
         void step(State& s, int way, bool down, Margin const& margin = {}) const;
@@ -62,6 +63,7 @@ namespace yfad::platformer {
         struct Shape { float x, y, hw, hh; int mover; bool solid, flipY; int id; };
         std::vector<std::vector<Shape>> m_columns;
         std::vector<Shape> m_bouncers;  // orbs and pads
+        std::vector<Shape> m_portals;   // to the ship and back to the cube
         std::vector<Mover> m_movers;
         int m_first = 0;
         bool m_ship = false;
@@ -118,6 +120,7 @@ namespace yfad::platformer {
         uint64_t seed = 1;
         int rooms = 12;
         bool checkpoints = true, moving = true;
+        bool shipRooms = true;  // Rooms may have a part with a ship
         int howMany = -1;  // checkpoints, spread over the level; -1: as many as fit the difficulty
         float eyeX = 18, eyeY = 10;  // the eyes of the boss, from his middle
         std::vector<int> off;        // orbs and pads that may not be used

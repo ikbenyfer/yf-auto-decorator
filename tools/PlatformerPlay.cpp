@@ -23,6 +23,7 @@ namespace {
         Case {Kind::OnlyUp, 2, 15, true}, Case {Kind::OnlyUp, 6, 16, false}, Case {Kind::Boss, 3, 17, true}, Case {Kind::Boss, 9, 18, false},
         Case {Kind::ShipBoss, 0, 19, true}, Case {Kind::ShipBoss, 4, 21, false}, Case {Kind::ShipBoss, 7, 22, false}, Case {Kind::ShipBoss, 9, 20, true},
         Case {Kind::Tower, 2, 23, true}, Case {Kind::Tower, 7, 24, false},
+        Case {Kind::Rooms, 2, 25, true}, Case {Kind::Rooms, 7, 26, false},  // with YFAD_ROOM=16: ship rooms
     };
 
     /// Plays the rooms the way the search found them: walks to the start of each, waits for what moves, and repeats the buttons.

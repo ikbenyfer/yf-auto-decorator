@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.4 (beta)
+- **Rooms met een ship** (eerst alleen voor beta): sommige kamers hebben nu een ship-portaal. Vlieg langs poorten van blokken en spikes, en dan door een cube-portaal naar de uitgang. Getest in het echte spel door de bot.
+
 ## v1.10.3 (beta)
 - **Engels en Nederlands**: de mod is Engels, met een knop **Nederlands** in het modmenu (linksboven). Ook de changelog is er in beide talen.
 - **Triggers op de muziek**: pulsen, schudden en flitsen volgen nu hoe hard het nummer is. Rustige stukken krijgen minder, een drop krijgt een nieuw effect, en alles valt op het begin van een maat.

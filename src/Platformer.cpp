@@ -29,6 +29,7 @@ namespace yfad::platformer {
         }
         constexpr bool isOrb(int id) { return id == part::OrbYellow || id == part::OrbPink || id == part::OrbRed; }
         int columnOf(double x) { return static_cast<int>(std::floor(x / kCell)); }
+        constexpr int kCubePortal = 12, kShipPortal = 13;
     }
 
     Walker::Walker(std::vector<Piece> const& pieces, std::vector<Mover> const& movers, bool ship) : m_movers(movers), m_ship(ship) {
@@ -37,6 +38,7 @@ namespace yfad::platformer {
             auto const size = hitbox(p.id);
             m_bouncers.push_back({p.x, p.y, size.w / 2, size.h / 2, -1, false, false, p.id});
         }
+        for (auto const& p : pieces) if (!p.look && (p.id == kCubePortal || p.id == kShipPortal)) m_portals.push_back({p.x, p.y, 12, 37, -1, false, false, p.id});
         for (auto const& p : pieces) {
             if (p.look || (!isSolid(p.id) && !isSpike(p.id))) continue;
             float const away = p.mover >= 0 ? movers[p.mover].dx : 0;
@@ -69,7 +71,14 @@ namespace yfad::platformer {
 
     void Walker::step(State& s, int way, bool down, Margin const& margin) const {
         if (s.dead) return;
-        if (m_ship) return this->fly(s, way, down, margin);
+        // A portal changes the form. Measured: the game keeps the speed, and halves the speed up or down.
+        for (auto const& o : m_portals) {
+            bool const toShip = o.id == kShipPortal;
+            if (toShip == s.ship || std::abs(s.x - o.x) >= o.hw + kHalf || std::abs(s.y - o.y) >= o.hh + kHalf) continue;
+            s.ship = toShip, s.vy *= 0.5, s.rides = -1, s.slides = true, s.slow = 0, s.ramp = 0;
+            s.vx = toShip ? s.vx * 0.9 : s.vx / 0.9;
+        }
+        if (m_ship || s.ship) return this->fly(s, way, down, margin);
         bool const pressed = down && !s.down;
         s.down = down;
         s.wants = down && (pressed || s.wants);
@@ -190,8 +199,10 @@ namespace yfad::platformer {
         double const bottom = s.y - kHalf, head = s.y + kHalf;
         s.x += s.vx * kMove / 0.9, s.y += s.vy * kMove;
         if (s.x < -30) s.x = -30, s.vx = 0;
-        if (s.y <= kHalf) s.y = kHalf, s.vy = 0, s.ground = s.slides = true;
-        if (s.y >= top - kHalf) s.y = top - kHalf, s.vy = 0, s.slides = true;
+        if (m_ship) {  // the room of the fight
+            if (s.y <= kHalf) s.y = kHalf, s.vy = 0, s.ground = s.slides = true;
+            if (s.y >= top - kHalf) s.y = top - kHalf, s.vy = 0, s.slides = true;
+        }
 
         int const middle = columnOf(s.x) - m_first;
         for (int c = std::max(0, middle - 1); c <= middle + 1 && c < static_cast<int>(m_columns.size()); ++c) for (auto const& o : m_columns[c]) {
@@ -210,7 +221,7 @@ namespace yfad::platformer {
             if (px <= 0 || py <= 0) continue;
             if (px > kEdge && s.vy <= 0 && bottom >= oy + o.hh - 10) s.y = oy + o.hh + kHalf, s.vy = 0, s.ground = s.slides = true;
             else if (px > kEdge && s.vy > 0 && head <= oy - o.hh + 10) s.y = oy - o.hh - kHalf, s.vy = 0, s.slides = true;
-            else s.x = ox + (dx < 0 ? -1 : 1) * (o.hw + kHalf), s.vx = 0;
+            else if (py > 0.35 || m_ship) s.x = ox + (dx < 0 ? -1 : 1) * (o.hw + kHalf), s.vx = 0;  // slides over a seam, as in the game
         }
     }
 
@@ -255,7 +266,7 @@ namespace yfad::platformer {
         std::atomic<long long> g_calls, g_nodes, g_fails, g_failNodes, g_timedFails, g_fullFails;
 #endif
         bool solve(Walker const& walker, Room& room, Box const& box, Margin const& margin, int cycle, int grain, int most, Config const& config, Walker::State* state = nullptr) {
-            struct Node { Walker::State s; int parent, steps; int8_t way; bool jump; };
+            struct Node { Walker::State s; int parent, steps; int8_t way; bool jump, hold = false; };
             double const greed = room.timed ? 3 : 2;
             // Kept for the next search: asking for this memory again every time costs more than the search.
             static thread_local std::vector<Node> nodes;
@@ -272,7 +283,7 @@ namespace yfad::platformer {
             };
             auto key = [&](Walker::State const& s) {
                 auto part = [](double v, double size) { return static_cast<uint64_t>(static_cast<int64_t>(std::floor(v / size)) & 0xfff); };
-                return part(s.x, room.timed ? 7 : 4) | part(s.y, 5) << 12 | part(s.vy, room.timed ? 2.4 : 1.8) << 24 | part(s.vx, room.timed ? 2.4 : 1.5) << 36 | (room.timed ? part(s.time % cycle, 48) : 0) << 48 | static_cast<uint64_t>(s.ground) << 60;
+                return part(s.x, room.timed ? 7 : 4) | part(s.y, 5) << 12 | part(s.vy, room.timed ? 2.4 : 1.8) << 24 | part(s.vx, room.timed ? 2.4 : 1.5) << 36 | (room.timed ? part(s.time % cycle, 48) : 0) << 48 | static_cast<uint64_t>(s.ground) << 60 | static_cast<uint64_t>(s.ship) << 61;
             };
             auto left = [&](Walker::State const& s) {
                 double const dx = std::max(0.0, std::abs(room.toX - s.x) - 10), dy = room.toY - s.y;
@@ -291,14 +302,15 @@ namespace yfad::platformer {
                 if ((tries & 255) == 0 && (config.stopped() || needless())) return false;
                 int const at = open.top().second;
                 open.pop();
-                bool const ground = nodes[at].s.ground;
-                for (int jump = 0; jump <= (ground || walker.orb(nodes[at].s, margin) ? 1 : 0) && end < 0; ++jump) for (int way = -1; way <= 1 && end < 0; ++way) {
-                    Node n {nodes[at].s, at, nodes[at].steps + grain, static_cast<int8_t>(way), jump == 1};
+                bool const ground = nodes[at].s.ground, flying = nodes[at].s.ship;
+                for (int jump = 0; jump <= (ground || flying || walker.orb(nodes[at].s, margin) ? 1 : 0) && end < 0; ++jump) for (int way = -1; way <= 1 && end < 0; ++way) {
+                    // A ship holds the button as long as it wants; a cube only taps it.
+                    Node n {nodes[at].s, at, nodes[at].steps + grain, static_cast<int8_t>(way), jump == 1, jump == 1 && flying};
                     bool done = false;
                     for (int i = 0; i < grain && !n.s.dead; ++i) {
-                        walker.step(n.s, way, jump && i < 4, margin);
+                        walker.step(n.s, way, jump && (n.hold || i < 4), margin);
                         if (n.s.x < box.x0 || n.s.x > box.x1 || n.s.y < box.y0 || n.s.y > box.y1) n.s.dead = true;
-                        done = n.s.ground && !n.s.edge && std::abs(n.s.x - room.toX) < 14 && std::abs(n.s.y - room.toY) < 1;
+                        done = n.s.ground && !n.s.edge && !n.s.ship && std::abs(n.s.x - room.toX) < 14 && std::abs(n.s.y - room.toY) < 1;
                     }
                     if (n.s.dead) continue;
                     auto const k = key(n.s);
@@ -339,7 +351,8 @@ namespace yfad::platformer {
             int at = 0;
             for (int i : way) {
                 input(at, nodes[i].way, nodes[i].jump);
-                if (nodes[i].jump) ++room.jumps, input(at + 4, nodes[i].way, false);
+                if (nodes[i].hold) ++room.jumps;
+                else if (nodes[i].jump) ++room.jumps, input(at + 4, nodes[i].way, false);
                 at = nodes[i].steps;
             }
             room.steps = at;
@@ -572,7 +585,7 @@ namespace yfad::platformer {
                 if (!solve(walker, d.room, d.stops, d.box, {m_tune.side, 1}, m_level.cycle, grain, most, m_config)) return {};
                 for (double off : {-1.2, 0.0, 1.2}) {
                     auto const s = play(walker, d.room, off, {1.0, 1});
-                    if (s.dead || !s.ground || std::abs(s.y - d.room.toY) > 1 || std::abs(s.x - d.room.toX) > 26) return {};
+                    if (s.dead || s.ship || !s.ground || std::abs(s.y - d.room.toY) > 1 || std::abs(s.x - d.room.toX) > 26) return {};
                 }
                 // The rooms before it have to work with it there. Screens are too far from each other for that.
                 if (!d.room.warp) for (size_t k = m_level.rooms.size() - std::min<size_t>(m_level.rooms.size(), 5); k < m_level.rooms.size(); ++k) {
@@ -580,7 +593,7 @@ namespace yfad::platformer {
                     auto all = this->near({std::min(before.x, before.toX) - 300, before.y - 100, std::max(before.x, before.toX) + 300, before.toY + 200});
                     all.insert(all.end(), d.pieces.begin(), d.pieces.end());
                     auto const s = play(Walker(all, movers), before);
-                    if (s.dead || !s.ground || std::abs(s.y - before.toY) > 1 || std::abs(s.x - before.toX) > 26) return {};
+                    if (s.dead || s.ship || !s.ground || std::abs(s.y - before.toY) > 1 || std::abs(s.x - before.toX) > 26) return {};
                 }
                 Room easy = d.room;
                 d.easy = m_hard >= 3 && m_config.kind != Kind::OnlyUp && solve(walker, easy, d.stops, d.box, {m_tune.side + 5, m_tune.jump - 0.045}, m_level.cycle, 8, 20000, m_config);
@@ -858,8 +871,8 @@ namespace yfad::platformer {
         // Small rooms of one screen, with a portal to the next. Every one is about one thing.
         void Maker::rooms() {
             constexpr int wide = kScreenWide, high = kScreenHigh, from = 3, to = 14;
-            constexpr std::array names {"gaps", "spiky ascent", "spikes", "pillars", "moving platform", "lift", "patrol", "low roof", "orbs", "pads", "geysers", "drop", "ladder", "bounce", "crushers", "timing"};
-            constexpr auto moves = [](int k) { return k == 4 || k == 5 || k == 6 || k == 10 || k >= 14; };
+            constexpr std::array names {"gaps", "spiky ascent", "spikes", "pillars", "moving platform", "lift", "patrol", "low roof", "orbs", "pads", "geysers", "drop", "ladder", "bounce", "crushers", "timing", "ship"};
+            constexpr auto moves = [](int k) { return k == 4 || k == 5 || k == 6 || k == 10 || k == 14 || k == 15; };
             float const step = m_tune.jump >= 0.95 ? 45 : 30;
             auto gap = [&] { return std::round(roll(std::max(1.5f, m_tune.gap * 0.6f), m_tune.gap) * 2) / 2; };
             int last = -1;
@@ -874,7 +887,11 @@ namespace yfad::platformer {
                     for (int k = 0; k < static_cast<int>(names.size()); ++k) {
                         if (k == last || (!m_config.moving && moves(k)) || (m_hard < 2 && (k == 7 || k == 10 || k == 14))) continue;
                         if ((k == 8 && !anyOrb()) || (k == 9 && !allowed(part::PadRed) && !allowed(part::PadYellow)) || (k == 13 && !anyPad())) continue;  // switched off
+                        if (k == 16 && (!m_config.shipRooms || n == 0)) continue;
                         if (float const score = m_used[k] + failed[k] + rng().unit() * 1.5f; score < best) best = score, kind = k;
+#if defined(YFAD_TESTS) || defined(YFAD_DEVTOOLS)
+                        if (auto only = std::getenv("YFAD_ROOM"); only && n > 0 && std::atoi(only) == k) best = -1e9f, kind = k;
+#endif
                     }
                     made = this->add([&](Draft& d) {
                         auto snap = [](float v) { return 15 * std::round(v / 15); };
@@ -1055,6 +1072,31 @@ namespace yfad::platformer {
                                     if (!id) return false;
                                     pad(d, x0 + c, base + 45, id);
                                 }
+                                break;
+                            }
+                            case 16: {  // through a ship portal, past gates, and through a cube portal onto the way out
+                                in = 30, out = snap(roll(45, 105));
+                                d.pieces.push_back({kShipPortal, cell(x0 + 2), base + in + 45});
+                                float const open = std::max(75.f, 150 - 8.f * m_hard);  // between the blocks of a gate
+                                float const room = high * kCell;
+                                float g = snap(roll(60 + open / 2, room - 30 - open / 2));
+                                float const space = m_hard < 3 ? 3.5f : m_hard < 6 ? 3 : 2.5f;
+                                for (c = from + 2; c < to - 2.5f; c += space) {
+                                    // The next gate is not too far up or down from the one before it
+                                    float const reach = 45 + 15.f * std::min(m_hard, 6);
+                                    g = snap(std::clamp(g + roll(-reach, reach), 45 + open / 2, room - 15 - open / 2));
+                                    float const low = snap(g - open / 2), high_ = snap(g + open / 2);
+                                    if (low > 15) {
+                                        solid(c, 1, low);
+                                        if (m_hard >= 3 && chance(m_tune.spikes)) thorn(c, low);
+                                    }
+                                    for (float top = high_ + 30; top < room + 15; top += kCell) ground(c, 1, top);
+                                    if (m_hard >= 3 && chance(m_tune.spikes)) thorn(c, high_, true);
+                                }
+                                // A low opening onto the way out, with the cube portal in it
+                                solid(to - 1, 1, out);
+                                for (float top = out + 135; top < room + 15; top += kCell) ground(to - 1, 1, top), ground(to, 1, top);
+                                d.pieces.push_back({kCubePortal, cell(x0 + to - 1), base + out + 45});
                                 break;
                             }
                             case 14: {
@@ -1320,7 +1362,7 @@ namespace yfad::platformer {
             m_level.verified = true;
             for (auto const& room : m_level.rooms) {
                 auto const s = play(walker, room);
-                if (s.dead || !s.ground || std::abs(s.y - room.toY) > 1 || std::abs(s.x - room.toX) > 26) m_level.verified = false, m_level.broken = room.name;
+                if (s.dead || s.ship || !s.ground || std::abs(s.y - room.toY) > 1 || std::abs(s.x - room.toX) > 26) m_level.verified = false, m_level.broken = room.name;
             }
         }
     }

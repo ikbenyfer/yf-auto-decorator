@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.4 (beta)
+- **Rooms with a ship** (beta first): some rooms now have a ship portal. Fly past gates of blocks and spikes, then through a cube portal onto the way out. Tested in the real game by the bot.
+
 ## v1.10.3 (beta)
 - **English and Dutch**: the mod is in English, with a **Nederlands** button in the mod menu (top left). The changelog is in both languages too.
 - **Triggers follow the music**: pulses, shakes and flashes now follow how loud the song is. Quiet parts get less, a drop gets a new effect, and everything lands on the start of a bar.
