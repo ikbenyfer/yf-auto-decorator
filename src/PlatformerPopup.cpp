@@ -15,19 +15,23 @@ namespace yfad {
     using platformer::Kind;
 
     struct KindInfo { Kind kind; char const* id; char const* name; char const* about; };
-    static constexpr std::array<KindInfo, 5> kKindInfo {{
+    static constexpr std::array<KindInfo, 6> kKindInfo {{
         {Kind::Rooms, "rooms", "Rooms", "Small rooms of one screen, with a portal to the next one. Up to 100 rooms."},
         {Kind::Obby, "obby", "Obby", "One obstacle after the other above a pit of spikes, with orbs and pads."},
         {Kind::OnlyUp, "only-up", "Only Up", "Higher and higher. Falling does not kill you, but you have to climb again."},
         {Kind::Boss, "boss", "Boss Fight", "Get past its attacks and touch the button at the end of every round to hit it."},
         {Kind::ShipBoss, "ship-boss", "Ship Boss", "Fly around the boss and survive his lasers, fists and crystals. Every crystal you take starts another attack."},
+        {Kind::Tower, "tower", "Tower", "Climb up floor after floor. The way up is on the other side every time."},
     }};
+    /// The kinds this player may choose; the last ones are still for testers
+    static int kindCount() { return online::allowed(online::Feature::Tower) ? 6 : 5; }
 
     PlatformerOptions& platformerOptions() {
         static PlatformerOptions options = [] {
             PlatformerOptions o;
             auto mod = Mod::get();
             o.kind = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-kind", 0)), 0, static_cast<int>(kKindInfo.size()) - 1);
+            if (o.kind >= kindCount()) o.kind = 0;
             o.rooms = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("platformer-rooms", 10)), 3, platformer::mostRooms(Kind::Rooms));
             o.seed = std::max(0, static_cast<int>(mod->getSavedValue<int64_t>("platformer-seed", 0)));
             o.checkpoints = mod->getSavedValue<bool>("platformer-checkpoints", true);
@@ -215,13 +219,15 @@ namespace yfad {
 
     void PlatformerPopup::showKinds() {
         m_kinds->removeAllChildren();
-        for (int i = 0; i < static_cast<int>(kKindInfo.size()); ++i) {
+        int const count = kindCount();
+        float const gap = count > 5 ? 66.f : 79.f;
+        for (int i = 0; i < count; ++i) {
             auto sprite = ButtonSprite::create(kKindInfo[i].name, 96, true, "bigFont.fnt", i == platformerOptions().kind ? "GJ_button_01.png" : "GJ_button_04.png", 28, 0.6f);
-            sprite->setScale(0.68f);
+            sprite->setScale(count > 5 ? 0.6f : 0.68f);
             auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(PlatformerPopup::onKind));
             button->setTag(i);
             button->setID(fmt::format("kind-{}", kKindInfo[i].id));
-            button->setPosition({52.f + i * 79, 245});
+            button->setPosition({(count > 5 ? 45.f : 52.f) + i * gap, 245});
             m_kinds->addChild(button);
         }
         // How many checkpoints, or only whether there are any
@@ -230,7 +236,7 @@ namespace yfad {
         m_mainLayer->addChild(m_checks);
         auto& o = platformerOptions();
         auto const kind = kKindInfo[o.kind].kind;
-        if (kind == Kind::Obby || kind == Kind::OnlyUp) {
+        if (kind == Kind::Obby || kind == Kind::OnlyUp || kind == Kind::Tower) {
             text(m_checks, "Checkpoints", {24, 69}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(56, 0.3f, 0.1f);
             auto field = TextInput::create(54, "Auto", "chatFont.fnt");
             field->setCommonFilter(CommonFilter::Uint);
@@ -295,7 +301,7 @@ namespace yfad {
         config.difficulty = difficulty;
         config.seed = o.seed ? o.seed : 1 + std::random_device {}() % 999999998;
         config.rooms = std::min(o.rooms, platformer::mostRooms(config.kind));
-        bool const counted = config.kind == Kind::Obby || config.kind == Kind::OnlyUp;
+        bool const counted = config.kind == Kind::Obby || config.kind == Kind::OnlyUp || config.kind == Kind::Tower;
         config.checkpoints = counted || o.checkpoints;
         config.howMany = counted ? o.howMany : -1;
         config.moving = o.moving;

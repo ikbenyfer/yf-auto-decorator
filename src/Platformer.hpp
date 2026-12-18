@@ -5,7 +5,7 @@
 #include <optional>
 
 namespace yfad::platformer {
-    enum class Kind : uint8_t { Obby, Rooms, OnlyUp, Boss, Tower, ShipBoss, Count };  // Tower is not ready for players yet
+    enum class Kind : uint8_t { Obby, Rooms, OnlyUp, Boss, Tower, ShipBoss, Count };
     constexpr int kKinds = static_cast<int>(Kind::Count);
 
     /// Something that goes from where it is to dx, dy further and back again, for ever. All of them start together.

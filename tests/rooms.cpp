@@ -51,7 +51,8 @@ int main(int argc, char** argv) {
     std::vector<std::string> lines(kDifficultyCount);
     std::vector<std::thread> threads;
     int bad = 0;
-    for (int d = 0; d < kDifficultyCount; ++d) threads.emplace_back([&, d] {
+    char const* only = std::getenv("YFAD_LEVEL");
+    for (int d = 0; d < kDifficultyCount; ++d) if (!only || std::atoi(only) == d) threads.emplace_back([&, d] {
         int failed = 0, jumps = 0, steps = 0, count = 0, objects = 0;
         double slowest = 0;
         std::map<std::string, int> names, broken;

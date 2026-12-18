@@ -599,7 +599,7 @@ namespace yfad {
         config.beat = m_beat;
         if (!online::allowed(online::Feature::SongBeat)) config.beat.hits.clear(), config.beat.change.clear(), config.beat.shift.clear(), config.beat.swing = BeatMap {}.swing;
         // A beat of your own: a BPM, or the lines you tapped in the song settings of the game
-        if (config.everything && online::allowed(online::Feature::BeatTap) && o.beatMode) {
+        if (online::allowed(online::Feature::NewBuilder) && online::allowed(online::Feature::BeatTap) && o.beatMode) {
             BeatMap own;
             if (o.beatMode == 1) {
                 own = beatFromBpm(o.bpm, o.firstBeat);
