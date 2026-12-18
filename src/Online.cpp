@@ -52,6 +52,7 @@ namespace {
         {"platformer", "Platformer levels", std::nullopt},
         {"changelog", "Changelog in the menu", std::nullopt},
         {"beat-tap", "Tap the beat yourself", std::nullopt},
+        {"tower", "Platformer: Tower", std::nullopt},
     }};
 
     struct State {
@@ -117,8 +118,16 @@ namespace {
     }
 
     /// Whether this key belongs to this player or computer
+    constexpr auto kOwnerAccount = "IKBENYFER";
     bool fits(Key const& k, std::string const& key) {
-        if (k.rank == Rank::Dev) return k.hash == hashOf(key, "dev") && k.owner == hashOf(key, computer());
+        if (k.rank == Rank::Dev) {
+#ifndef GEODE_IS_WINDOWS
+            // A phone cannot write to GitHub, so it cannot claim a key. An unclaimed dev key works there
+            // only for the account of the owner of the mod, spelled exactly like this.
+            if (k.owner.empty()) return k.hash == hashOf(key, "dev") && playerName() == kOwnerAccount;
+#endif
+            return k.hash == hashOf(key, "dev") && k.owner == hashOf(key, computer());
+        }
         auto player = playerName();
         return !player.empty() && k.hash == hashOf(key, lower(player));
     }
@@ -342,6 +351,9 @@ namespace {
                     if (!k.enabled) return done(Err("This key is switched off."));
                     if (fits(k, key)) return done(Ok(finish(k)));
                     if (!k.owner.empty()) return done(Err("This key has already been used."));
+#ifndef GEODE_IS_WINDOWS
+                    return done(Err(fmt::format("On a phone this key only works when you are signed in as {}.", kOwnerAccount)));
+#endif
                     // The first computer claims the key.
                     auto claim = [id = k.id, owner = hashOf(key, computer())](matjson::Value& config) -> Result<std::string> {
                         for (auto& v : config["keys"]) {

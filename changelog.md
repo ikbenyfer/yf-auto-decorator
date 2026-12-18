@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.10.1 (beta)
+- **Tower** (Platformer, eerst alleen voor beta): klim verdieping na verdieping omhoog, de weg naar boven ligt elke keer aan de andere kant. Ruim 4x sneller gemaakt dan eerst. Je kiest zelf hoeveel checkpoints (0 mag ook).
+- **Find BPM** werkt nu ook op Android.
+- Android: de nummers van het spel zelf worden nu gevonden voor de beat.
+- Bug: de Beat-knop (eigen BPM of Mijn lijnen) deed niks bij het bouwen. Nu wel.
+- Dev keys werken nu ook op een telefoon (alleen voor het account van de maker).
+- Rooms: het aantal kamers en checkpoints dat je intypt telt nu altijd, ook als je toetsenbord het vakje niet goed doorgaf.
+- Rooms: de Pads-kamer was te ver; nu is er een landingsplatform achter de paal en de paal is lager.
+- Platformer: lopen van een randje en dan loslaten remt nu af zoals in het echte spel, dus de levels kloppen beter met wat je echt kan.
+
 ## v1.10.0 (beta)
 
 - **Android**: Autobuild werkt nu ook op Android (32 en 64 bit). Voor Geometry Dash 2.2081 op Android 64 bit is er een apart bestand.
@@ -29,7 +39,6 @@ Nieuw:
 - **Auto music**: een nummer dat bij het niveau en het thema past, uit het spel of van Newgrounds
 - **Bewegende platforms en spikes worden nu ook versierd**, en de versiering beweegt mee
 
-Tower komt in een latere update.
 
 ## v1.9.0
 
@@ -42,7 +51,6 @@ Tower komt in een latere update.
 - Elke keer een ander level; met een seed steeds hetzelfde
 - 16 thema's, zoals berg, grot, vulkaan, kristalgrot, diepzee en ruimte
 
-Tower komt in een latere update.
 
 ## v1.8.1
 

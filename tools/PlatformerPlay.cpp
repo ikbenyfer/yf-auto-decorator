@@ -22,6 +22,7 @@ namespace {
         Case {Kind::Rooms, 1, 11, true}, Case {Kind::Rooms, 8, 12, false}, Case {Kind::Obby, 4, 13, true}, Case {Kind::Obby, 9, 14, false},
         Case {Kind::OnlyUp, 2, 15, true}, Case {Kind::OnlyUp, 6, 16, false}, Case {Kind::Boss, 3, 17, true}, Case {Kind::Boss, 9, 18, false},
         Case {Kind::ShipBoss, 0, 19, true}, Case {Kind::ShipBoss, 4, 21, false}, Case {Kind::ShipBoss, 7, 22, false}, Case {Kind::ShipBoss, 9, 20, true},
+        Case {Kind::Tower, 2, 23, true}, Case {Kind::Tower, 7, 24, false},
     };
 
     /// Plays the rooms the way the search found them: walks to the start of each, waits for what moves, and repeats the buttons.
@@ -61,7 +62,7 @@ namespace {
                 at = 0, next = 0, way = 0;
             }
             while (next < r.inputs.size() && r.inputs[next].step <= at) way = r.inputs[next].way, down = r.inputs[next].down, ++next;
-            if (r.ship && at % 10 == 0 && room < 2 && std::getenv("YFAD_TRACE")) log += fmt::format("{} {} {:.2f} {:.2f} v {:.2f} {:.2f} {} {}\n", room, at, s.x, y, s.vx, s.vy, way, static_cast<int>(down));
+            if (at % 4 == 0 && room < 1 && std::getenv("YFAD_TRACE")) log += fmt::format("{} {} {:.2f} {:.2f} v {:.2f} {:.2f} {} {}\n", room, at, s.x, y, s.vx, s.vy, way, static_cast<int>(down));
             if (++at > r.steps - (r.ship ? 1 : 0)) {
                 log += fmt::format("    room {} {}: waited {}, ended {:.1f} {:.1f} from the middle of its end\n", room, r.name, waited, s.x - r.toX, y - r.toY);
                 ++room, at = -1, waited = 0;
@@ -196,7 +197,7 @@ namespace {
                 if (kCases[m_cases[i]].kind == Kind::ShipBoss) { r.x -= platformer::kFightAway; for (auto& s : r.steps) s.x -= platformer::kFightAway; }
                 auto const& p = *m_players[i];
                 auto const& c = kCases[m_cases[i]];
-                bool const all = r.completed && p.room >= p.level.rooms.size() - (c.kind == Kind::OnlyUp || c.kind == Kind::ShipBoss ? 1 : 0);
+                bool const all = r.completed && p.room >= p.level.rooms.size() - (c.kind == Kind::OnlyUp || c.kind == Kind::Tower || c.kind == Kind::ShipBoss ? 1 : 0);
                 m_failed += !all;
                 m_out << (all ? "ok   " : "FAIL ") << "kind " << static_cast<int>(c.kind) << " difficulty " << c.difficulty << " room " << p.room << " of " << p.level.rooms.size() << " step " << p.at << " at " << r.x << " " << r.y - 90 << " killer " << r.killer << " after " << r.steps.size() / 240 << " s\n" << p.log << std::flush;
                 if (all) return;
