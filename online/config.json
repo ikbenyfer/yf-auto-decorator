@@ -23,7 +23,8 @@
     "new-boss": "player",
     "platformer": "player",
     "changelog": "player",
-    "beat-tap": "player"
+    "beat-tap": "player",
+    "tower": "player"
   },
   "keys": [{
     "id": "301673c4",
