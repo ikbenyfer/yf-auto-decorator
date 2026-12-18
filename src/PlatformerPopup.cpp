@@ -201,7 +201,7 @@ namespace yfad {
             m_mainLayer->addChild(field);
             return field;
         };
-        auto rooms = input("Rooms", "10", 24, 50, 3, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, platformer::mostRooms(Kind::Rooms)); });
+        auto rooms = m_roomsInput = input("Rooms", "10", 24, 50, 3, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, platformer::mostRooms(Kind::Rooms)); });
         yfad::addSteps(m_mainLayer, rooms, 1, 3, platformer::mostRooms(Kind::Rooms), 10);
         input("Seed", "New every time", 134, 112, 9, o.seed ? std::to_string(o.seed) : "", "seed", [](int n) { platformerOptions().seed = std::max(0, n); });
         toggle("Auto music", {290, 46}, o.music, "music");
@@ -232,6 +232,7 @@ namespace yfad {
         }
         // How many checkpoints, or only whether there are any
         if (m_checks) m_checks->removeFromParent();
+        m_checksInput = nullptr;
         m_checks = CCNode::create();
         m_mainLayer->addChild(m_checks);
         auto& o = platformerOptions();
@@ -246,6 +247,7 @@ namespace yfad {
             field->setID("checkpoint-count");
             field->setString(o.howMany < 0 ? "" : std::to_string(o.howMany));
             field->setCallback([](std::string const& v) { platformerOptions().howMany = v.empty() ? -1 : std::min(std::atoi(v.c_str()), 29); });
+            m_checksInput = field;
             m_checks->addChild(field);
             yfad::addSteps(m_checks, field, 1, 0, 29, 0);
         } else {
@@ -293,6 +295,15 @@ namespace yfad {
     void PlatformerPopup::start(Difficulty difficulty) {
         if (m_busy) return;
         if (auto ready = editor::checkLevel(m_editor, {}, true); ready.isErr()) return this->setStatus(ready.unwrapErr(), {255, 190, 90});
+        // What the field shows counts, even when its callback did not come (some phone keyboards)
+        if (m_roomsInput) {
+            auto const typed = m_roomsInput->getString();
+            platformerOptions().rooms = std::clamp(typed.empty() ? 10 : std::atoi(std::string(typed).c_str()), 3, platformer::mostRooms(Kind::Rooms));
+        }
+        if (m_checksInput) {
+            auto const typed = std::string(m_checksInput->getString());
+            platformerOptions().howMany = typed.empty() ? -1 : std::min(std::atoi(typed.c_str()), 29);
+        }
         auto const& o = platformerOptions();
         m_busy = true;
         m_stop = std::make_shared<std::atomic<bool>>(false);

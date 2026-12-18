@@ -82,7 +82,9 @@ namespace yfad::platformer {
             else if (std::abs(s.vx) < kMax) s.vx += way * kGain;
             if (std::abs(s.vx) > kMax) s.vx *= kOver;
         } else if (s.vx != 0) {
-            s.vx *= s.ground ? std::max(0.78, 0.955 - 0.0105 * s.ramp) : std::max(0.85, 0.955 - 0.0024 * s.ramp);
+            // The game still counts the first steps after walking off an edge as on the ground (measured in a tower).
+            if (s.ramp == 0) s.slideOnGround = s.ground || s.off <= 6;
+            s.vx *= s.ground || s.slideOnGround ? std::max(0.78, 0.955 - 0.0105 * s.ramp) : std::max(0.85, 0.955 - 0.0024 * s.ramp);
             ++s.ramp;
             if (std::abs(s.vx) < 0.01) s.vx = 0;
         }
@@ -101,6 +103,7 @@ namespace yfad::platformer {
         else if (orb > 0) s.vy = (kJump * orb - kPull) * margin.jump, s.wants = false;
         else s.vy = std::max(s.vy - kPull, -15.0);
         bool const standing = s.ground && !down;
+        s.off = down && s.ground || orb > 0 ? 1000 : s.ground ? 0 : std::min(s.off + 1, 1000);  // a jump is not walking off
         s.ground = s.edge = false;
         s.x += s.vx * kMove;
         s.y += s.vy * kMove;
@@ -975,13 +978,15 @@ namespace yfad::platformer {
                             case 9: {
                                 in = 45;
                                 bool const red = chance(0.3f);
-                                float const at = from + static_cast<float>(rng().below(3)), up = red ? 120.f : 90.f;
+                                float const at = from + static_cast<float>(rng().below(3)), up = red ? 105.f : 75.f;  // with room to spare: phones were too tight
                                 solid(from, static_cast<int>(at) - from + 2, 45);
                                 pad(d, x0 + at + 1, base + 45, red ? part::PadRed : part::PadYellow);
                                 float const wall = at + 2 + roll(1, 2.5f);
                                 solid(wall, 1, 45 + up - 15);
                                 if (chance(m_tune.spikes)) thorn(wall, 45 + up - 15);
                                 else if (to - wall > 5) ground(wall + 3, 1, 90, -1, true), pad(d, x0 + wall + 3, base + 90, chance(0.5f) ? part::PadPink : part::PadYellow);
+                                // Somewhere to land right behind the wall: one pad does not carry you over the whole pit (players fell short).
+                                if (to - wall > 4) solid(wall + 2, 2, 45);
                                 out = snap(roll(45, 45 + up));
                                 break;
                             }
@@ -1086,7 +1091,7 @@ namespace yfad::platformer {
                 bool const right = n % 2 == 0;  // where the way up is
                 float const base = n * 180.f;
                 auto column = [&](int c) { return static_cast<float>(left + (right ? c : wide - 1 - c)); };  // counted from the side without the hole
-                bool const made = this->add([&](Draft& d) {
+                auto const draw = [&](Draft& d) {
                     d.room.x = n ? m_level.rooms.back().toX : 0, d.room.y = base + kHalf;
                     d.room.name = "tower";
                     for (int r = 0; r < 6; ++r) for (int c : {left - 1, left + wide}) if (n || r > 2 || c > left) floor(d, static_cast<float>(c), 1, base + (r + 1) * kCell);
@@ -1109,7 +1114,8 @@ namespace yfad::platformer {
                     };
                     do while (goal - y > step + 1) {
                         Back const before {d, x, y, at};
-                        bool const lifts = moving() && d.movers.empty() && goal - y > 120;
+                        // A lift in the game runs a few frames apart from the one here; too much for the tight jumps of the hard demons.
+                        bool const lifts = m_hard < 6 && moving() && d.movers.empty() && goal - y > 120;
                         int chosen = at;
                         bool const grown = this->grow(d, x, y, [&](Draft& t, double& toX, double& toY) {
                             float const up = 15 * std::floor(roll(std::max(30.f, step - 22), step + 0.9f) / 15), under = static_cast<float>(y) - kHalf;
@@ -1152,7 +1158,10 @@ namespace yfad::platformer {
                         if (!taken) spike(d, column(c), base);
                     }
                     return true;
-                }, 64);
+                };
+                // A floor that does not come in one go gets other platforms twice more.
+                bool made = false;
+                for (int again = 0; again < 3 && !made && !m_config.stopped(); ++again) made = this->add(draw, 64);
 #ifdef YFAD_TESTS
                 if (std::getenv("YFAD_TIME")) std::printf("floor %d %s %.1fs  solves %lld nodes %lldk fails %lld (%lldk nodes) timed %lld full %lld\n", n, made ? "ok" : "FAILED", std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count(), g_calls.load(), g_nodes.load() / 1000, g_fails.load(), g_failNodes.load() / 1000, g_timedFails.load(), g_fullFails.load());
 #endif

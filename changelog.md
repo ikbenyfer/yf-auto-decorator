@@ -6,6 +6,9 @@
 - Android: de nummers van het spel zelf worden nu gevonden voor de beat.
 - Bug: de Beat-knop (eigen BPM of Mijn lijnen) deed niks bij het bouwen. Nu wel.
 - Dev keys werken nu ook op een telefoon (alleen voor het account van de maker).
+- Rooms: het aantal kamers en checkpoints dat je intypt telt nu altijd, ook als je toetsenbord het vakje niet goed doorgaf.
+- Rooms: de Pads-kamer was te ver; nu is er een landingsplatform achter de paal en de paal is lager.
+- Platformer: lopen van een randje en dan loslaten remt nu af zoals in het echte spel, dus de levels kloppen beter met wat je echt kan.
 
 ## v1.10.0 (beta)
 

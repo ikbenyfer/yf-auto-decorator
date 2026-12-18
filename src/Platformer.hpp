@@ -44,6 +44,8 @@ namespace yfad::platformer {
             int time = 0;    // steps since the level started
             int rides = -1;  // the mover it stands on
             int ramp = 0;    // steps since it let go of left and right
+            int off = 0;     // steps since it last stood on something
+            bool slideOnGround = false;  // let go on the ground or just after walking off it: it slows down as on the ground
             bool slides = true;   // ship: touched the floor or the ceiling since the button was last down
             double slow = 0;      // ship: how much faster it stops by now
         };

@@ -51,6 +51,8 @@ namespace yfad {
         cocos2d::CCLabelBMFont* m_about = nullptr;
         cocos2d::CCMenu* m_kinds = nullptr;
         cocos2d::CCNode* m_checks = nullptr;
+        geode::TextInput* m_roomsInput = nullptr;
+        geode::TextInput* m_checksInput = nullptr;
         std::shared_ptr<std::atomic<bool>> m_stop;  // of the level that is being built
         bool m_busy = false;
     };
