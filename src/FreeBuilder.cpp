@@ -520,7 +520,7 @@ namespace {
             // Puts something on the path, so it is touched in the next step.
             auto inPath = [&](int id, float offset = 0) {
                 float reach = id == part::Teleport ? half() : hitbox(id).w / 2 + reachOf(s.mode, s.mini);
-                out.push_back({id, static_cast<float>(s.x + reach + dx * 0.5), static_cast<float>(s.y), false, false, 0, offset});
+                out.push_back({id, static_cast<float>(s.x + reach + dx * 0.5), portalY(id, static_cast<float>(s.y)), false, false, 0, offset});
                 sim = world(out);
             };
 
@@ -967,14 +967,38 @@ namespace {
                 for (auto const& spot : spots) {
                     if (std::any_of(out.begin(), out.end(), [&](BuildObject const& o) { return o.id != part::Block && std::abs(o.x - spot.x) < 30 && std::abs(o.y - spot.y) < 30; })) continue;
                     if (++tries > 8) break;
-                    out.push_back({part::Block, spot.x, spot.y});
+                    // Never a block floating on its own: a pillar standing on the floor, or hanging from a ceiling close above.
+                    size_t const before = out.size();
+                    bool const below = spot.y < low0(spot.x, right);
+                    if (below) {
+                        for (float y = spot.y; y > 0; y -= kCell) out.push_back({part::Block, spot.x, y});
+                    } else {
+                        float roof = 1e9f;
+                        for (auto const& o : out) if (o.id == part::Block && std::abs(o.x - spot.x) < 16 && o.y > spot.y + 1) roof = std::min(roof, o.y);
+                        if (roof > spot.y + 4 * kCell) { --tries; continue; }
+                        for (float y = spot.y; y < roof - 1; y += kCell) out.push_back({part::Block, spot.x, y});
+                    }
                     auto with = world(out);
                     bool good = !fly(with, edge + side, nullptr) && !fly(with, edge + side * 3, nullptr);
                     for (int i = first; good && i <= last; i += i == last ? 1 : std::min(3, last - i)) good = fly(with, i, nullptr);
                     if (good) break;
-                    out.pop_back();
+                    out.resize(before);
                 }
             }
+        }
+
+        /// A tall portal never sticks into the floor: it is lifted, and the player still flies through it.
+        static float portalY(int id, float y) {
+            float const half = hitbox(id).h / 2;
+            return half > 20 ? std::max(y, half) : y;
+        }
+
+        /// The lowest point of the right paths at x
+        template <class Paths>
+        static float low0(float x, Paths const& paths) {
+            float low = 1e9f;
+            for (auto const& path : paths) for (auto const& p : path) if (std::abs(p.x - x) < 16 + p.half) low = std::min(low, p.y - p.half);
+            return low;
         }
 
         /// Puts a spike right behind and right before a click, so it only works in so many steps.
@@ -1211,7 +1235,7 @@ namespace {
             int turnAt = !swing && back && !s.dual && rng.chance(0.35f + m_style.portals) ? start + beats(3.f + rng.below(6)) : until;
             auto portal = [&](int id) {
                 float x = static_cast<float>(s.x) + hitbox(id).w / 2 + halfOf(s.mode, s.mini) + static_cast<float>(speed) * 0.5f;
-                out.push_back({id, x, std::round(static_cast<float>(s.y))});
+                out.push_back({id, x, portalY(id, std::round(static_cast<float>(s.y)))});
                 portals.push_back(x);
                 open = world(out);
             };

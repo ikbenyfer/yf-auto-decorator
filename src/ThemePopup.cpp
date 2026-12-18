@@ -1,4 +1,5 @@
 #include "ThemePopup.hpp"
+#include "Fit.hpp"
 #include "Online.hpp"
 
 using namespace geode::prelude;
@@ -47,6 +48,7 @@ namespace yfad {
 
     bool ThemePopup::init(Options options, Done done) {
         if (!Popup::init(440.f, 272.f)) return false;
+        yfad::fitToScreen(this);
         m_options = std::move(options);
         m_chosen = std::move(done);
         this->setID("theme-popup"_spr);

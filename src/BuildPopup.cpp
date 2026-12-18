@@ -1,4 +1,7 @@
 #include "BuildPopup.hpp"
+#include "Fit.hpp"
+#include "BeatPopup.hpp"
+#include "Stepper.hpp"
 #include "Boss.hpp"
 #include "Textures.hpp"
 #include "DecoratorPopup.hpp"
@@ -16,7 +19,7 @@
 using namespace geode::prelude;
 
 namespace yfad {
-    static constexpr float kWidth = 420.f, kHeight = 260.f;
+    static constexpr float kWidth = 420.f, kHeight = 242.f;
     static constexpr std::array kLengths {30, 60, 90, 120, 180};
 
     // -------------------------------------------------------------------- saved options
@@ -55,6 +58,9 @@ namespace yfad {
             // Saved are the ones that are off, so later ones start on.
             o.effects = kAllEffects & ~static_cast<uint32_t>(mod->getSavedValue<int64_t>("build-effects-off", 0));
             o.track = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-track", -1)), -1, music::kMainSongs - 1);
+            o.beatMode = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-beat-mode", 0)), 0, 2);
+            o.bpm = std::clamp(static_cast<float>(mod->getSavedValue<double>("build-bpm", 120)), 20.f, 400.f);
+            o.firstBeat = std::clamp(static_cast<float>(mod->getSavedValue<double>("build-first-beat", 0)), 0.f, 600.f);
             return o;
         }();
         return options;
@@ -97,6 +103,9 @@ namespace yfad {
         mod->setSavedValue("build-new-boss", o.newBoss);
         mod->setSavedValue<int64_t>("build-boss-seed", o.bossSeed);
         mod->setSavedValue("build-naming", o.naming);
+        mod->setSavedValue<int64_t>("build-beat-mode", o.beatMode);
+        mod->setSavedValue<double>("build-bpm", o.bpm);
+        mod->setSavedValue<double>("build-first-beat", o.firstBeat);
         mod->setSavedValue("build-end-at-song", o.endAtSong);
         mod->setSavedValue<int64_t>("build-song", o.songID);
         mod->setSavedValue<int64_t>("build-track", o.track);
@@ -132,6 +141,7 @@ namespace yfad {
         bool everything = online::allowed(online::Feature::NewBuilder);
         float up = (chooseSong ? 32.f : 0.f) + (everything ? 24.f : 0.f);
         if (!Popup::init(kWidth, kHeight + up)) return false;
+        yfad::fitToScreen(this);
         m_editor = layer;
         m_done = std::move(done);
         this->setID("build-popup"_spr);
@@ -146,19 +156,19 @@ namespace yfad {
             bg->setPosition({area.getMidX(), area.getMidY()});
             m_mainLayer->addChild(bg, -1);
         };
-        panel({14, 100 + up, 392, 130});
+        panel({14, 100 + up, 392, 112});
         panel({14, 34, 392, 60 + up});
 
         // The faces of the game, in the order of the difficulties
         constexpr std::array frames {1, 2, 3, 4, 5, 7, 8, 6, 9, 10};
         for (int i = 0; i < kDifficultyCount; ++i) {
             auto card = CCSprite::create();
-            card->setContentSize({74, 60});
+            card->setContentSize({74, 52});
             auto face = yfad::textures::frame(fmt::format("difficulty_{:02}_btn_001.png", frames[i]).c_str());
             if (face) {
                 auto size = face->getContentSize();
-                face->setScale(std::min(42.f / size.height, 58.f / size.width));
-                face->setPosition({37, 37});
+                face->setScale(std::min(36.f / size.height, 54.f / size.width));
+                face->setPosition({37, 32});
                 card->addChild(face);
             }
             // The normal faces already have their name below them; all demons just say "demon".
@@ -168,7 +178,7 @@ namespace yfad {
             auto button = CCMenuItemSpriteExtra::create(card, this, menu_selector(BuildPopup::onDifficulty));
             button->setTag(i);
             button->setID(fmt::format("difficulty-{}", i));
-            button->setPosition({54.f + (i % 5) * 78, 197.f + up - (i / 5) * 63});
+            button->setPosition({54.f + (i % 5) * 78, 184.f + up - (i / 5) * 54});
             button->m_scaleMultiplier = 1.1f;
             m_buttonMenu->addChild(button);
         }
@@ -223,12 +233,13 @@ namespace yfad {
         }
 
         if (everything) {
-            text(m_mainLayer, "Length", {272, 88 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
+            text(m_mainLayer, "Length", {270, 88 + up}, 0.28f, "bigFont.fnt", {0, 0.5f});
             auto length = TextInput::create(62.f, "1:30", "chatFont.fnt");
             length->setFilter("0123456789:");
             length->setMaxCharCount(4);
             length->setScale(0.75f);
             length->setPosition({336, 88 + up});
+            length->setScale(0.7f);
             length->setID("length");
             length->setString(fmt::format("{}:{:02}", o.seconds / 60, o.seconds % 60));
             length->setCallback([this](std::string const& value) {
@@ -236,7 +247,11 @@ namespace yfad {
                 this->updateLength();
             });
             m_mainLayer->addChild(length);
-            m_length = text(m_mainLayer, "", {364, 88 + up}, 0.35f, "goldFont.fnt", {0, 0.5f});
+            yfad::addSteps(m_mainLayer, {309, 88 + up}, {364, 88 + up}, [length](int dir) {
+                int const seconds = std::clamp(buildOptions().seconds + dir * 10, 10, 300);
+                length->setString(fmt::format("{}:{:02}", seconds / 60, seconds % 60), true);
+            }, 0.34f);
+            m_length = text(m_mainLayer, "", {372, 88 + up}, 0.35f, "goldFont.fnt", {0, 0.5f});
 
             // The song
             o.songOffset = layer->m_levelSettings->m_songOffset;
@@ -252,21 +267,23 @@ namespace yfad {
             m_mainLayer->addChild(offset);
 
             text(m_mainLayer, "Space", {272, 57 + up}, 0.3f, "bigFont.fnt", {0, 0.5f});
-            auto percent = text(m_mainLayer, "", {400, 57 + up}, 0.28f, "bigFont.fnt", {1, 0.5f});
-            auto slider = SliderNode::create([percent](SliderNode*, float value) {
+            auto percent = text(m_mainLayer, "", {404, 57 + up}, 0.28f, "bigFont.fnt", {1, 0.5f});
+            std::function<void(float)> space = [percent](float value) {
                 buildOptions().space = value / 100;
                 percent->setString(fmt::format("{:.0f}%", value).c_str());
-            });
+            };
+            auto slider = SliderNode::create([space](SliderNode*, float value) { space(value); });
             slider->setMin(0);
             slider->setMax(300);
             slider->setSnapStep(10);
-            slider->setContentSize({56, 10});
+            slider->setContentSize({44, 10});
             slider->setAnchorPoint({0.5f, 0.5f});
-            slider->setPosition({338, 57 + up});
+            slider->setPosition({344, 57 + up});
             slider->setID("space");
             slider->setValue(o.space * 100);
             percent->setString(fmt::format("{:.0f}%", o.space * 100).c_str());
             m_mainLayer->addChild(slider);
+            yfad::addSteps(m_mainLayer, slider, 10, space, 8);
 
             toggle("Smooth gamemode changes", {278, 44 + up}, o.smooth, "smooth");
 
@@ -310,6 +327,13 @@ namespace yfad {
             surprise->setPosition({364, kHeight + up - 17});
             surprise->setID("surprise");
             m_buttonMenu->addChild(surprise);
+        }
+        if (everything && online::allowed(online::Feature::BeatTap)) {
+            m_beatButton = CCMenuItemSpriteExtra::create(CCNode::create(), this, menu_selector(BuildPopup::onBeat));
+            m_beatButton->setPosition({298, kHeight + up - 17});
+            m_beatButton->setID("beat");
+            m_buttonMenu->addChild(m_beatButton);
+            this->updateBeat();
         }
         if (m_platformer && online::allowed(online::Feature::Platformer)) {
             auto sprite = ButtonSprite::create("Platformer", "bigFont.fnt", "GJ_button_02.png", 0.6f);
@@ -574,6 +598,28 @@ namespace yfad {
         config.speedChanges = o.speedChanges;
         config.beat = m_beat;
         if (!online::allowed(online::Feature::SongBeat)) config.beat.hits.clear(), config.beat.change.clear(), config.beat.shift.clear(), config.beat.swing = BeatMap {}.swing;
+        // A beat of your own: a BPM, or the lines you tapped in the song settings of the game
+        if (config.everything && online::allowed(online::Feature::BeatTap) && o.beatMode) {
+            BeatMap own;
+            if (o.beatMode == 1) {
+                own = beatFromBpm(o.bpm, o.firstBeat);
+                own.startAt(m_editor->m_levelSettings->m_songOffset);
+            } else {
+                own = beatFromTaps(guidelineTimes(m_editor->m_levelSettings->m_guidelineString.c_str()));
+            }
+            if (own.found()) {
+                // How loud every part is still comes from the song, bar by bar at the time of the new bars
+                if (m_beat.found() && !m_beat.energy.empty()) {
+                    for (int bar = 0; bar < 2000; ++bar) {
+                        double const time = own.offset + bar * own.period * 4;
+                        int const old = static_cast<int>(std::floor((time - m_beat.offset) / (m_beat.period * 4)));
+                        if (old >= static_cast<int>(m_beat.energy.size())) break;
+                        own.energy.push_back(m_beat.energy[static_cast<size_t>(std::max(0, old))]);
+                    }
+                }
+                config.beat = std::move(own);
+            }
+        }
         config.everything = online::allowed(online::Feature::NewBuilder);
         if (!config.everything) {
             config.modes[static_cast<size_t>(Mode::Cube)] = true;
@@ -694,6 +740,50 @@ namespace yfad {
         browser->m_delegate = this;
         CCScene::get()->addChild(browser, CCScene::get()->getHighestChildZ() + 1);
         browser->showLayer(false);
+        m_saved = browser;
+        this->schedule(schedule_selector(BuildPopup::addUseButtons), 0.1f);
+    }
+
+    /// Opened from here, the list of the game shows no USE button. Every song gets one, below the play button.
+    void BuildPopup::addUseButtons(float) {
+        if (!m_saved || !m_saved->getParent()) {
+            m_saved = nullptr;
+            return this->unschedule(schedule_selector(BuildPopup::addUseButtons));
+        }
+        std::vector<CustomSongWidget*> widgets;
+        std::function<void(CCNode*)> look = [&](CCNode* node) {
+            if (auto widget = typeinfo_cast<CustomSongWidget*>(node)) return widgets.push_back(widget);
+            for (auto child : CCArrayExt<CCNode*>(node->getChildren())) look(child);
+        };
+        look(m_saved);
+        for (auto widget : widgets) {
+            auto menu = widget->m_buttonMenu;
+            auto song = widget->m_songInfoObject;
+            if (!menu || !song || menu->getChildByID("use"_spr)) continue;
+            if (widget->m_selectSongBtn && widget->m_selectSongBtn->isVisible()) continue;
+            auto del = widget->m_deleteBtn;
+            if (!del || !del->isVisible()) continue;
+            auto sprite = CCSprite::createWithSpriteFrameName("GJ_selectSongBtn_001.png");
+            if (!sprite) continue;
+            int const id = song->m_songID;
+            auto use = CCMenuItemExt::createSpriteExtra(sprite, [self = Ref<BuildPopup>(this), id](CCMenuItemSpriteExtra*) {
+                if (!self->m_saved) return;
+                self->m_saved->m_songID = id;
+                self->m_saved->m_selected = true;
+                self->m_saved->exitLayer(nullptr);
+            });
+            use->setID("use"_spr);
+            // Where the trash can was; the trash can gets small, next to it
+            auto at = del->getPosition();
+            sprite->setScale(del->getScaledContentSize().height / sprite->getContentSize().height);
+            use->setContentSize(sprite->getScaledContentSize());
+            sprite->setPosition(use->getContentSize() / 2);
+            use->setPosition(at);
+            menu->addChild(use);
+            del->setScale(del->getScale() * 0.6f);
+            del->m_baseScale = del->getScale();
+            del->setPosition({at.x - use->getContentSize().width * 0.5f - del->getScaledContentSize().width * 0.5f - 6, at.y - use->getContentSize().height * 0.25f});
+        }
     }
 
     void BuildPopup::dropDownLayerWillClose(GJDropDownLayer* layer) {
@@ -717,6 +807,22 @@ namespace yfad {
     }
 
     void BuildPopup::onParts(CCObject*) { if (!m_busy) PartsPopup::open(); }
+
+    void BuildPopup::onBeat(CCObject*) {
+        if (m_busy) return;
+        BeatPopup::open(m_editor, [self = Ref<BuildPopup>(this)] { self->updateBeat(); });
+    }
+
+    /// The button says which beat is used.
+    void BuildPopup::updateBeat() {
+        if (!m_beatButton) return;
+        auto const& o = buildOptions();
+        auto name = o.beatMode == 1 ? fmt::format("Beat: {:g} BPM", o.bpm) : o.beatMode == 2 ? std::string("Beat: My lines") : std::string("Beat: Auto");
+        auto sprite = ButtonSprite::create(name.c_str(), "bigFont.fnt", o.beatMode ? "GJ_button_01.png" : "GJ_button_04.png", 0.6f);
+        sprite->setScale(0.4f);
+        m_beatButton->setNormalImage(sprite);
+        m_beatButton->setContentSize(sprite->getScaledContentSize());
+    }
 
     void BuildPopup::onRemove(CCObject*) {
         this->stop();

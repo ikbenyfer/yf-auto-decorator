@@ -1,4 +1,6 @@
 #include "DecoratorPopup.hpp"
+#include "Fit.hpp"
+#include "Stepper.hpp"
 #include "Textures.hpp"
 #include "BackupManager.hpp"
 #include "BuildPopup.hpp"
@@ -81,6 +83,7 @@ namespace yfad {
 
         bool init(std::string const& name, std::function<void(std::string)> done) {
             if (!Popup::init(260.f, 120.f)) return false;
+        yfad::fitToScreen(this);
             m_done = std::move(done);
             this->setTitle("Save Preset");
             m_input = TextInput::create(200.f, "Preset name");
@@ -120,6 +123,7 @@ namespace yfad {
 
         bool init(std::function<void(GenerationConfig const&)> pick) {
             if (!Popup::init(340.f, 240.f)) return false;
+        yfad::fitToScreen(this);
             m_pick = std::move(pick);
             this->setTitle("Custom Presets");
             panel(m_mainLayer, {20, 20, 300, 180});
@@ -211,6 +215,7 @@ namespace yfad {
 
         bool init(GenerationConfig const& config, std::function<void(std::set<int> const&)> done) {
             if (!Popup::init(400.f, 240.f)) return false;
+        yfad::fitToScreen(this);
             m_done = std::move(done);
             m_disabled = config.disabledObjects;
             this->setTitle("Objects of this style");
@@ -308,6 +313,7 @@ namespace yfad {
 
     bool DecoratorPopup::init(LevelEditorLayer* layer) {
         if (!Popup::init(kWidth, kHeight)) return false;
+        yfad::fitToScreen(this);
         m_editor = layer;
         this->setID("decorator-popup"_spr);
         this->setTitle("Autobuild", "goldFont.fnt", 0.65f, 15.f);
@@ -364,10 +370,12 @@ namespace yfad {
         for (int i = 0; i < kPaletteRoles + 2; ++i) {
             RGB color = i < kPaletteRoles ? palette.roles[i] : i == kPaletteRoles ? palette.sky : palette.ground;
             auto box = CCSprite::create();
-            box->setContentSize({15, 11});
+            // Bigger than it looks, so a finger hits it too
+            box->setContentSize({20, 17});
             auto border = CCLayerColor::create({255, 255, 255, 160}, 15, 11);
+            border->setPosition({2.5f, 3});
             auto inner = CCLayerColor::create({color.r, color.g, color.b, 255}, 13, 9);
-            inner->setPosition({1, 1});
+            inner->setPosition({3.5f, 4});
             box->addChild(border);
             box->addChild(inner);
             auto button = CCMenuItemSpriteExtra::create(box, this, menu_selector(DecoratorPopup::onColor));
@@ -384,20 +392,22 @@ namespace yfad {
         auto add = [&](char const* name, float GenerationConfig::* member, float y) {
             text(m_mainLayer, name, {290, y}, 0.32f);
             auto value = text(m_mainLayer, "", {502, y}, 0.32f, "bigFont.fnt", {1, 0.5f});
-            auto slider = SliderNode::create([member, value](SliderNode*, float v) {
+            std::function<void(float)> apply = [member, value](float v) {
                 currentConfig().*member = std::round(v);
                 value->setString(fmt::format("{:.0f}%", v).c_str());
-            });
+            };
+            auto slider = SliderNode::create([apply](SliderNode*, float v) { apply(v); });
             slider->setMin(0);
             slider->setMax(100);
             slider->setSnapStep(1);
-            slider->setContentSize({86, 10});
+            slider->setContentSize({70, 10});
             slider->setAnchorPoint({0.5f, 0.5f});
             slider->setPosition({423, y});
             slider->setUserObject("value"_spr, value);
             slider->setID(name);
             m_mainLayer->addChild(slider);
             m_sliders.emplace_back(slider, member);
+            yfad::addSteps(m_mainLayer, slider, 5, apply);
         };
         bool noHitbox = online::allowed(online::Feature::NoHitbox), chooseLayer = online::allowed(online::Feature::DecoLayer);
         bool extraRow = noHitbox || chooseLayer;

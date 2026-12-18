@@ -1,4 +1,5 @@
 #include "DailyPopup.hpp"
+#include "Fit.hpp"
 #include "Boss.hpp"
 #include "EditorIntegration.hpp"
 #include "MusicSelector.hpp"
@@ -25,6 +26,7 @@ namespace {
         CCLabelBMFont* m_text = nullptr;
         bool init() override {
             if (!Popup::init(260.f, 90.f)) return false;
+        yfad::fitToScreen(this);
             this->setTitle("Daily Challenge", "goldFont.fnt", 0.65f, 18.f);
             m_closeBtn->setVisible(false);
             m_text = text(m_mainLayer, "Putting the level together...", {130, 38}, 0.6f, "chatFont.fnt");
@@ -147,6 +149,7 @@ namespace {
 
     bool DailyPopup::init() {
         if (!Popup::init(340.f, 220.f)) return false;
+        yfad::fitToScreen(this);
         m_plan = daily::planOf(daily::today());
         this->setID("daily-popup"_spr);
         this->setTitle("Daily Challenge", "goldFont.fnt", 0.75f, 18.f);

@@ -41,6 +41,8 @@ namespace {
         {"song-lists", "NCS and saved songs", std::nullopt},
         {"new-boss", "New boss every time", std::nullopt},
         {"platformer", "Platformer levels", std::nullopt},
+        {"changelog", "Changelog in the menu", std::nullopt},
+        {"beat-tap", "Tap the beat yourself", std::nullopt},
     }};
 
     struct State {

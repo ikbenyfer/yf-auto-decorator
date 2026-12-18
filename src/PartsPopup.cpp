@@ -1,4 +1,5 @@
 #include "PartsPopup.hpp"
+#include "Fit.hpp"
 #include "BuildPopup.hpp"
 #include "Textures.hpp"
 
@@ -42,6 +43,7 @@ namespace {
 
     bool PartsPopup::init() {
         if (!Popup::init(430.f, 296.f)) return false;
+        yfad::fitToScreen(this);
         this->setID("parts-popup"_spr);
         this->setTitle("Orbs, Pads and Portals", "goldFont.fnt", 0.65f, 14.f);
         for (int i = -1; i < kModeCount; ++i) {

@@ -29,6 +29,9 @@ namespace yfad {
         int bossSeed = 0;              // always this new one; 0 = a random one
         bool naming = false;           // a random name when the level has none
         int track = -1;  // song of a main level, or -1
+        int beatMode = 0;              // 0 = found by the mod, 1 = the BPM below, 2 = the guidelines of the level
+        float bpm = 120;
+        float firstBeat = 0;           // in the song, in seconds
     };
     /// Kept while the game runs and saved with the mod.
     BuildOptions& buildOptions();
@@ -52,6 +55,11 @@ namespace yfad {
         void onLength(cocos2d::CCObject* sender);
         void onSurprise(cocos2d::CCObject* sender);
         void onPlatformer(cocos2d::CCObject* sender);
+        void onBeat(cocos2d::CCObject* sender);
+        void addUseButtons(float);
+        geode::Ref<GJSongBrowser> m_saved;
+        void updateBeat();
+        CCMenuItemSpriteExtra* m_beatButton = nullptr;
         void onParts(cocos2d::CCObject* sender);
         void onEffects(cocos2d::CCObject* sender);
         void onExtras(cocos2d::CCObject* sender);

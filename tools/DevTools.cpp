@@ -13,6 +13,7 @@ using namespace geode::prelude;
 void devSelfTest();
 void devOnlineTest();
 void devDecoTest();
+void devUiTest();
 void devEffectTest();
 void devBossTest();
 void devDailyTest();
@@ -151,6 +152,7 @@ class $modify(MenuLayer) {
             if (env("YFAD_DEV") == "boss") { devBossTest(); return true; }
             if (env("YFAD_DEV") == "daily") { devDailyTest(); return true; }
             if (env("YFAD_DEV") == "deco") { devDecoTest(); return true; }
+            if (env("YFAD_DEV") == "ui") { devUiTest(); return true; }
             if (env("YFAD_DEV") == "build") { devBuildTest(); return true; }
             if (env("YFAD_DEV") == "bot") { devBuiltLevels(); return true; }
             CCScheduler::get()->scheduleSelector(schedule_selector(Driver::openEditor), Driver::get(), 2.f, 0, 0.f, false);

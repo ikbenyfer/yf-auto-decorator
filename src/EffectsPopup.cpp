@@ -1,4 +1,5 @@
 #include "EffectsPopup.hpp"
+#include "Fit.hpp"
 #include "BuildPopup.hpp"
 #include "Effects.hpp"
 #include <Geode/ui/Toggler.hpp>
@@ -19,6 +20,7 @@ namespace yfad {
 
     bool EffectsPopup::init() {
         if (!Popup::init(420.f, 270.f)) return false;
+        yfad::fitToScreen(this);
         this->setID("effects-popup"_spr);
         this->setTitle("Trigger Effects", "goldFont.fnt", 0.65f, 14.f);
         for (int on : {1, 0}) {

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <complex>
 #include <numbers>
+#include <cstdlib>
+#include <string>
 
 namespace yfad {
 namespace {
@@ -250,5 +252,75 @@ namespace {
         float const last = shift.empty() ? 0 : shift.back();
         cut(energy, n), cut(change, n), cut(shift, n), cut(hits, n * 16);
         if (shift.empty() && last != 0) shift.push_back(last);
+    }
+}
+
+namespace yfad {
+    BeatMap beatFromBpm(double bpm, double first) {
+        BeatMap m;
+        if (!(bpm >= 20 && bpm <= 400)) return m;
+        m.period = 60 / bpm;
+        m.offset = first;
+        m.confidence = 1;
+        return m;
+    }
+
+    BeatMap beatFromTaps(std::vector<double> times) {
+        std::sort(times.begin(), times.end());
+        std::vector<double> t;
+        for (double v : times) if (v >= 0 && (t.empty() || v - t.back() > 0.06)) t.push_back(v);
+        if (t.size() < 4) return {};
+        std::vector<double> gaps;
+        for (size_t i = 1; i < t.size(); ++i) gaps.push_back(t[i] - t[i - 1]);
+        std::nth_element(gaps.begin(), gaps.begin() + gaps.size() / 2, gaps.end());
+        double period = gaps[gaps.size() / 2];
+        if (period < 0.15 || period > 2) return {};
+        // Which beat every tap is, then the straight line through them
+        std::vector<long> beat(t.size());
+        for (int round = 0; round < 3; ++round) {
+            // Counted from tap to tap, so a small error in the tempo does not add up
+            beat[0] = 0;
+            for (size_t i = 1; i < t.size(); ++i) beat[i] = beat[i - 1] + std::max(1L, std::lround((t[i] - t[i - 1]) / period));
+            double n = 0, sk = 0, st = 0, skk = 0, skt = 0;
+            for (size_t i = 0; i < t.size(); ++i) n += 1, sk += beat[i], st += t[i], skk += double(beat[i]) * beat[i], skt += beat[i] * t[i];
+            double const div = n * skk - sk * sk;
+            if (div <= 0) break;
+            period = (n * skt - sk * st) / div;
+            if (period < 0.15 || period > 2) return {};
+        }
+        BeatMap m;
+        m.period = period;
+        m.offset = t[0];
+        m.confidence = 1;
+        // Where the taps are later or earlier than a steady tempo, the level follows them.
+        long const last = beat.back();
+        size_t const bars = static_cast<size_t>(last / 4 + 1);
+        std::vector<double> sum(bars, 0), count(bars, 0);
+        for (size_t i = 0; i < t.size(); ++i) {
+            auto const bar = static_cast<size_t>(beat[i] / 4);
+            sum[bar] += t[i] - (t[0] + beat[i] * period);
+            count[bar] += 1;
+        }
+        m.shift.resize(bars, 0);
+        float carry = 0;
+        for (size_t b = 0; b < bars; ++b) m.shift[b] = carry = count[b] ? static_cast<float>(sum[b] / count[b]) : carry;
+        // The clicks go where the taps are.
+        m.hits.assign(bars * 16, 0.3f);
+        for (long b : beat) if (b >= 0 && static_cast<size_t>(b * 4) < m.hits.size()) m.hits[static_cast<size_t>(b * 4)] = 1;
+        return m;
+    }
+
+    std::vector<double> guidelineTimes(char const* text) {
+        std::vector<double> out;
+        if (!text) return out;
+        std::string s(text);
+        size_t at = 0;
+        for (int field = 0; at < s.size(); ++field) {
+            size_t end = s.find('~', at);
+            if (end == std::string::npos) end = s.size();
+            if (field % 2 == 0 && end > at) out.push_back(std::atof(s.substr(at, end - at).c_str()));
+            at = end + 1;
+        }
+        return out;
     }
 }

@@ -40,3 +40,12 @@ namespace yfad {
     /// Finds the tempo of mono samples at kBeatRate. Meant for music with a constant tempo.
     BeatMap findBeat(float const* samples, size_t count);
 }
+
+namespace yfad {
+    /// A steady beat typed in: beats per minute, and the time of the first beat in the song
+    BeatMap beatFromBpm(double bpm, double first);
+    /// The beat somebody tapped, as times in seconds. Taps may skip beats; the clicks of the level follow the taps.
+    BeatMap beatFromTaps(std::vector<double> times);
+    /// Times of the guidelines of a level, made in the song settings of the game ("time~colour~time~colour~...")
+    std::vector<double> guidelineTimes(char const* text);
+}

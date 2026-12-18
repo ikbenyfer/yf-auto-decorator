@@ -1,0 +1,31 @@
+name: android-2081
+on:
+  workflow_dispatch:
+  push:
+    branches: [android]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Geometry Dash 2.2081 needs Geode 5
+        run: |
+          python3 - <<'PY'
+          import json
+          m = json.load(open('mod.json'))
+          m['geode'] = '5.11.2'
+          m['gd'] = {'android': '2.2081'}
+          json.dump(m, open('mod.json', 'w'), indent='\t')
+          PY
+      - uses: geode-sdk/build-geode-mod@main
+        with:
+          sdk: v5.11.2
+          target: Android64
+          build-args: "-- -k 0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android64-2.2081
+          path: "**/*.geode"

@@ -1,4 +1,5 @@
 #include "SongPopup.hpp"
+#include "Fit.hpp"
 #include "MusicSelector.hpp"
 #include "Online.hpp"
 
@@ -20,6 +21,7 @@ namespace yfad {
         constexpr int kColumns = 3;
         constexpr float kW = 134, kH = 25;
         if (!Popup::init(430.f, 262.f)) return false;
+        yfad::fitToScreen(this);
         m_chosen = std::move(done);
         this->setID("song-popup"_spr);
         this->setTitle("Main Game Songs", "goldFont.fnt", 0.65f, 14.f);

@@ -16,6 +16,7 @@ namespace yfad {
 
     private:
         void onDaily(cocos2d::CCObject* sender);
+        void onChangelog(cocos2d::CCObject* sender);
         void onUpdate(cocos2d::CCObject* sender);
         void onNormal(cocos2d::CCObject* sender);
         void install(online::Update const& update);

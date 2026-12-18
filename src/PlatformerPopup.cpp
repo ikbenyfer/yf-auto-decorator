@@ -1,4 +1,6 @@
 #include "PlatformerPopup.hpp"
+#include "Fit.hpp"
+#include "Stepper.hpp"
 #include "EditorIntegration.hpp"
 #include "Boss.hpp"
 #include "Online.hpp"
@@ -116,6 +118,7 @@ namespace yfad {
 
     bool PlatformerPopup::init(LevelEditorLayer* layer, Done done, std::function<void()> normal) {
         if (!Popup::init(420.f, 290.f)) return false;
+        yfad::fitToScreen(this);
         m_editor = layer;
         m_done = std::move(done);
         m_normal = std::move(normal);
@@ -177,9 +180,9 @@ namespace yfad {
             toggler->setToggled(value);
             toggler->setID(id);
             m_mainLayer->addChild(toggler);
-            text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(116, 0.3f, 0.1f);
+            text(m_mainLayer, name, {pos.x + 11, pos.y}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(100, 0.3f, 0.1f);
         };
-        toggle("Moving platforms", {140, 69}, o.moving, "moving");
+        toggle("Moving platforms", {160, 69}, o.moving, "moving");
         toggle("Decorate", {290, 69}, o.decorate, "decorate");
         auto input = [&](char const* label, char const* hint, float x, float width, int digits, std::string const& value, char const* id, std::function<void(int)> changed) {
             text(m_mainLayer, label, {x, 46}, 0.3f, "bigFont.fnt", {0, 0.5f});
@@ -192,8 +195,10 @@ namespace yfad {
             field->setString(value);
             field->setCallback([changed](std::string const& v) { changed(std::atoi(v.c_str())); });
             m_mainLayer->addChild(field);
+            return field;
         };
-        input("Rooms", "10", 24, 50, 3, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, platformer::mostRooms(Kind::Rooms)); });
+        auto rooms = input("Rooms", "10", 24, 50, 3, std::to_string(o.rooms), "rooms-count", [](int n) { platformerOptions().rooms = std::clamp(n ? n : 10, 3, platformer::mostRooms(Kind::Rooms)); });
+        yfad::addSteps(m_mainLayer, rooms, 1, 3, platformer::mostRooms(Kind::Rooms), 10);
         input("Seed", "New every time", 134, 112, 9, o.seed ? std::to_string(o.seed) : "", "seed", [](int n) { platformerOptions().seed = std::max(0, n); });
         toggle("Auto music", {290, 46}, o.music, "music");
 
@@ -226,16 +231,17 @@ namespace yfad {
         auto& o = platformerOptions();
         auto const kind = kKindInfo[o.kind].kind;
         if (kind == Kind::Obby || kind == Kind::OnlyUp) {
-            text(m_checks, "Checkpoints", {24, 69}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(62, 0.3f, 0.1f);
+            text(m_checks, "Checkpoints", {24, 69}, 0.3f, "bigFont.fnt", {0, 0.5f})->limitLabelWidth(56, 0.3f, 0.1f);
             auto field = TextInput::create(54, "Auto", "chatFont.fnt");
             field->setCommonFilter(CommonFilter::Uint);
             field->setMaxCharCount(2);
             field->setScale(0.7f);
-            field->setPosition({107, 69});
+            field->setPosition({112, 69});
             field->setID("checkpoint-count");
             field->setString(o.howMany < 0 ? "" : std::to_string(o.howMany));
             field->setCallback([](std::string const& v) { platformerOptions().howMany = v.empty() ? -1 : std::min(std::atoi(v.c_str()), 29); });
             m_checks->addChild(field);
+            yfad::addSteps(m_checks, field, 1, 0, 29, 0);
         } else {
             auto toggler = Toggler::createWithStandardSprites(0.5f, [](Toggler*, bool on) { platformerOptions().checkpoints = on; });
             toggler->setAnchorPoint({0.5f, 0.5f});

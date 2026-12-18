@@ -13,7 +13,7 @@ add_library(${PROJECT_NAME} SHARED ${YFAD_SOURCES})
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 
 if (YFAD_DEVTOOLS)
-    target_sources(${PROJECT_NAME} PRIVATE tools/DevTools.cpp tools/SelfTest.cpp tools/Bot.cpp tools/BuildTest.cpp tools/OnlineTest.cpp tools/DecoTest.cpp tools/EffectTest.cpp tools/BossTest.cpp tools/DailyTest.cpp tools/PlatformerTest.cpp tools/PlatformerPlay.cpp)
+    target_sources(${PROJECT_NAME} PRIVATE tools/DevTools.cpp tools/SelfTest.cpp tools/Bot.cpp tools/BuildTest.cpp tools/OnlineTest.cpp tools/DecoTest.cpp tools/EffectTest.cpp tools/BossTest.cpp tools/DailyTest.cpp tools/PlatformerTest.cpp tools/PlatformerPlay.cpp tools/UiTest.cpp)
     target_compile_definitions(${PROJECT_NAME} PRIVATE YFAD_DEVTOOLS)
     if (WIN32)
         target_link_libraries(${PROJECT_NAME} opengl32)

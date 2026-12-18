@@ -1,4 +1,5 @@
 #include "ExtrasPopup.hpp"
+#include "Fit.hpp"
 #include "BuildPopup.hpp"
 #include "Online.hpp"
 #include <Geode/ui/TextInput.hpp>
@@ -35,6 +36,7 @@ namespace yfad {
         bool const boss = online::allowed(online::Feature::BossFight), other = boss && online::allowed(online::Feature::NewBoss);
         m_top = other ? 200.f : 160.f;
         if (!Popup::init(320.f, boss ? m_top + 50 : 170.f)) return false;
+        yfad::fitToScreen(this);
         this->setID("extras-popup"_spr);
         this->setTitle("Extras", "goldFont.fnt", 0.65f, 14.f);
         float y = 120;
