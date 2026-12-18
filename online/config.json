@@ -24,7 +24,8 @@
     "platformer": "player",
     "changelog": "player",
     "beat-tap": "player",
-    "tower": "player"
+    "tower": "player",
+    "newgrounds-music": "player"
   },
   "keys": [{
     "id": "301673c4",
