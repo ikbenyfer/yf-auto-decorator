@@ -20,7 +20,8 @@
     "daily": "player",
     "song-beat": "player",
     "song-lists": "player",
-    "new-boss": "player"
+    "new-boss": "player",
+    "platformer": "player"
   },
   "keys": [{
     "id": "301673c4",
