@@ -19,7 +19,12 @@ namespace yfad::online {
 namespace {
     constexpr auto kRepo = "ikbenyfer/yf-auto-decorator";
     constexpr auto kConfigPath = "online/config.json";
+#if GEODE_COMP_GD_VERSION >= 22091
     constexpr auto kPackage = "yf.auto-decorator.geode";
+#else
+    // Geometry Dash 2.2081 has a package of its own; updates must not bring the one for 2.2091.
+    constexpr auto kPackage = "yf.auto-decorator-2.2081.geode";
+#endif
 
     constexpr std::array<FeatureInfo, static_cast<size_t>(Feature::Count)> kFeatures {{
         {"build-level", "Build Level", Rank::Player},

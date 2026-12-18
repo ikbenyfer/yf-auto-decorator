@@ -18,6 +18,7 @@ jobs:
           m = json.load(open('mod.json'))
           m['geode'] = '5.11.2'
           m['gd'] = {'android': '2.2081'}
+          m['dependencies']['geode.node-ids'] = '>=v1.23.0'
           json.dump(m, open('mod.json', 'w'), indent='\t')
           PY
           # Show every error at once: ninja keeps going
