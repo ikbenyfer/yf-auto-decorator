@@ -5,6 +5,7 @@
 - **Find BPM** werkt nu ook op Android.
 - Android: de nummers van het spel zelf worden nu gevonden voor de beat.
 - Bug: de Beat-knop (eigen BPM of Mijn lijnen) deed niks bij het bouwen. Nu wel.
+- Dev keys werken nu ook op een telefoon (alleen voor het account van de maker).
 
 ## v1.10.0 (beta)
 
