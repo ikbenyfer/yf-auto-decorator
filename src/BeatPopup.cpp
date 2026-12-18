@@ -70,7 +70,6 @@ namespace yfad {
             m_first->setString(fmt::format("{:g}", n), true);
         }, 0.34f);
 
-#ifdef GEODE_IS_WINDOWS
         // The tool of the game: play the song and tap along
         auto sprite = ButtonSprite::create("Find BPM", "bigFont.fnt", "GJ_button_02.png", 0.6f);
         sprite->setScale(0.5f);
@@ -78,7 +77,6 @@ namespace yfad {
         find->setPosition({165, 100});
         find->setID("find-bpm");
         m_buttonMenu->addChild(find);
-#endif
 
         m_about = label(m_mainLayer, "", {165, 56}, 0.55f, "chatFont.fnt");
         this->show(o.beatMode);
@@ -115,7 +113,6 @@ namespace yfad {
     void BeatPopup::onMode(CCObject* sender) { this->show(sender->getTag()); }
 
     void BeatPopup::onFind(CCObject*) {
-#ifdef GEODE_IS_WINDOWS
         int song = buildOptions().songID ? buildOptions().songID : m_editor->m_level->m_songID;
         if (song <= 0) {
             m_about->setString("Find BPM needs a song ID. Choose one in Build Level first.");
@@ -127,12 +124,10 @@ namespace yfad {
         finder->show();
         m_finder = finder;
         this->schedule(schedule_selector(BeatPopup::waitForFinder), 0.25f);
-#endif
     }
 
     /// The tool of the game closed: take over what it counted.
     void BeatPopup::waitForFinder(float) {
-#ifdef GEODE_IS_WINDOWS
         if (!m_finder || m_finder->getParent()) return;
         this->unschedule(schedule_selector(BeatPopup::waitForFinder));
         auto finder = static_cast<FindBPMLayer*>(m_finder.data());
@@ -143,7 +138,6 @@ namespace yfad {
         m_bpm->setString(std::to_string(bpm), true);
         m_first->setString(fmt::format("{:.2f}", std::max(0.f, first)), true);
         this->show(1);
-#endif
     }
 
     void BeatPopup::onClose(CCObject* sender) {
