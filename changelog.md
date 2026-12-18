@@ -2,9 +2,12 @@
 
 ## v1.10.0 (beta)
 
-- **Android**: Autobuild werkt nu ook op Android (32 en 64 bit).
+- **Android**: Autobuild werkt nu ook op Android (32 en 64 bit). Voor Geometry Dash 2.2081 op Android 64 bit is er een apart bestand.
+- **Beat** (knop bovenin Build Level): kies Auto, een eigen **BPM** (met Find BPM van het spel: tik mee met het nummer) of **Mijn lijnen**: de lijnen die je zelf tikt in de editor (Song-instellingen, Create Lines). De klikken van het level vallen dan op jouw tikken.
+- **Saved songs**: elk nummer heeft weer een **USE**-knop.
 - **Elk scherm**: de schermen van Autobuild passen nu op elk scherm, ook op een telefoon of tablet.
 - **Mobiel**: - en + knoppen bij de sliders, de lengte, Rooms en Checkpoints. Kleurvakjes zijn makkelijker te raken.
+- **Build Level** is compacter.
 - **Changelog** in het modmenu.
 - Geen losse zwevende blokken meer bij orbs: het zijn pilaren vanaf de grond of het plafond.
 - Zwaartekrachtportalen staan niet meer half in de grond.
