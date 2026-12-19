@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.2 (beta)
+- **Twee nieuwe thema's** (eerst alleen voor beta), gevraagd door een kijker: **Nine Circles** (zwart en dieprood, rails in de blokken, tandwielen en negen gloeiende cirkels) en **Final Fantasy**, naar de challenge (knalroze en zwart, gescheurde randen, pixelhartjes en overal woorden).
+- Allebei met een eigen baas: **The Ninth Circle** en **Broken Heart**.
+
 ## v2.0.1 (beta)
 - **Speel macro** (eerst alleen voor beta): druk in Build Level op **Macro** en dan op **Play Macro**. Het spel opent je level en de mod speelt het voor je, met of zonder de coins. Ga je dood, dan begint de macro weer vanaf het begin.
 - **Mega Hack**: opslaan maakt nu ook een `.gdr2`-bestand (het nieuwe formaat van Mega Hack v9 en Eclipse) en zet het meteen in de replay-map van Mega Hack als je die hebt.

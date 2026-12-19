@@ -71,6 +71,7 @@ namespace yfad {
         int16_t follow = -1;    // moves along with something; see GenerationResult::follows
         int8_t style = -1;      // its colours: a built-in style, or the palette of the menu
         uint8_t priority = 0;   // 0 = essential, higher is dropped first at the object limit
+        char const* text = nullptr;  // what a text object says
     };
 
     // Raw ZLayer values

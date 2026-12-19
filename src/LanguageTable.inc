@@ -318,6 +318,8 @@
         {"Hot sand, pyramids and cactuses under a big sun.", "Heet zand, piramides en cactussen onder een grote zon."},
         {"Pure black and white: hard lines, dark monoliths and empty signs.", "Puur zwart-wit: harde lijnen, donkere monolieten en lege borden."},
         {"A pale, empty place in black, white and gray: endless doorways and glitches.", "Een bleke, lege plek in zwart, wit en grijs: eindeloze deuren en glitches."},
+        {"Black and deep red: rails in the blocks, gears and nine glowing circles.", "Zwart en dieprood: rails in de blokken, tandwielen en negen gloeiende cirkels."},
+        {"Bright pink and black: torn edges, pixel hearts and words everywhere.", "Knalroze en zwart: gescheurde randen, pixelhartjes en overal woorden."},
         {"Custom", "Eigen"},
         {"Search: water, snow, dark...", "Zoek: water, snow, dark..."},
         {"No theme found", "Geen thema gevonden"},

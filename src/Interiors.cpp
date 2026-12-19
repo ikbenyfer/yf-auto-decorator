@@ -292,6 +292,32 @@ namespace {
     }
 
     /// Calm surface: one thin inset line and a field of dots
+    /// A line through the middle of every row, with a cross in every cell
+    void rails(Pen& p, Rng rng) {
+        int const gold = p.h >= 85 ? 1 + rng.below(static_cast<int>(p.h / 30) - 2 > 0 ? static_cast<int>(p.h / 30) - 2 : 1) : -1;
+        for (int row = 0; row * 30 + 29 < p.h; ++row) {
+            float const y = row * 30 + 15.f;
+            Role const role = row == gold ? Role::Accent : Role::Detail;
+            p.rect(9, y - 1.3f, p.w - 9, y + 1.3f, role, 12, 1);
+            for (float x = 15; x < p.reach() + 1; x += 30) {
+                if (row == gold) p.rect(x - 4, y - 4, x + 4, y + 4, role, 13, 2);
+                else p.rect(x - 1.3f, y - 7, x + 1.3f, y + 7, role, 13, 2), p.rect(x - 3, y - 3, x + 3, y + 3, role, 13, 3);
+            }
+        }
+    }
+
+    void hearts(Pen& p, float detail, Rng rng) {
+        if (detail < 0.1f) return;
+        float const size = std::min({p.w - 10, p.h - 10, 46.f});
+        if (size < 16) return;
+        float const step = size > 40 ? 90.f : 60.f;
+        bool const centre = p.symmetric();
+        for (float x = centre ? p.w / 2 : step / 2; x > size / 2 - 1 && x < p.w - size / 2 + 1; x += centre ? -step : step) {
+            float const s = size * rng.range(0.6f, 1.f);
+            p.draw([&](Canvas& c) { c.heart({x, p.h / 2}, s, Role::Detail, ZT1, 12, 2); });
+        }
+    }
+
     void lattice(Pen& p, float detail, Rng& rng) {
         if (std::min(p.w, p.h) > 34) p.frame(7, 7, p.w - 7, p.h - 7, 1, Role::Tile, 10);
         if (detail < 0.2f || p.h < 44) return;
@@ -329,6 +355,8 @@ namespace {
             case Interior::Stripes: stripes(p, detail, rng); break;
             case Interior::Soil: soil(p, detail, density, rng); break;
             case Interior::Lattice: lattice(p, detail, rng); break;
+            case Interior::Rails: rails(p, rng); break;
+            case Interior::Hearts: hearts(p, detail, rng); break;
             case Interior::Tiles:
             case Interior::Plain: break;
         }

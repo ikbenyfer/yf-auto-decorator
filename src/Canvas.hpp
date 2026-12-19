@@ -7,7 +7,7 @@
 
 namespace yfad {
     constexpr float kPi = 3.14159265f;
-    constexpr int kBlock = 211, kSlope = 693, kSlopeWide = 694, kDisc = 3637, kRing = 3636;
+    constexpr int kBlock = 211, kSlope = 693, kSlopeWide = 694, kDisc = 3637, kRing = 3636, kText = 914;
     constexpr int kGradient = 503, kGradientCorner = 504, kGradientTall = 1011;
     constexpr int kOrbS = 1887, kOrbM = 1886, kOrbL = 1888;
     /// While playing, the game stops drawing an object once its centre is 100-200 units off screen,
@@ -70,6 +70,22 @@ namespace yfad {
         }
         Placement& orb(Vec p, float diameter, Role role, int8_t z, int order, uint8_t priority) {
             return put(kOrbL, p, diameter / 60, diameter / 60, role, z, order, priority);
+        }
+
+        /// Words, with their middle at p
+        Placement& words(char const* text, Vec p, float scale, float rot, Role role, int8_t z, int order, uint8_t priority) {
+            auto& o = put(kText, p, scale, scale, role, z, order, priority);
+            o.rot = rot;
+            o.text = text;
+            return o;
+        }
+
+        /// A heart of square pixels
+        void heart(Vec p, float size, Role role, int8_t z, int order, uint8_t priority) {
+            float const u = size / 7;
+            auto row = [&](float c0, float c1, float r0, float r1) { rect(p.x + c0 * u, p.y + r0 * u, p.x + c1 * u, p.y + r1 * u, role, z, order, priority); };
+            row(-2.5f, -0.5f, 2, 3), row(0.5f, 2.5f, 2, 3), row(-3.5f, 3.5f, 0, 2);
+            row(-2.5f, 2.5f, -1, 0), row(-1.5f, 1.5f, -2, -1), row(-0.5f, 0.5f, -3, -2);
         }
 
         /// Right triangle in a w x h box. Solid corner: lower right, or lower left when mirrored.

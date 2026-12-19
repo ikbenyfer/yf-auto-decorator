@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.2 (beta)
+- **Two new themes** (beta first), asked for by a viewer: **Nine Circles** (black and deep red, rails in the blocks, gears and nine glowing circles) and **Final Fantasy**, after the challenge (bright pink and black, torn edges, pixel hearts and words everywhere).
+- Both have their own boss: **The Ninth Circle** and **Broken Heart**.
+
 ## v2.0.1 (beta)
 - **Play Macro** (beta first): in Build Level, press **Macro**, then **Play Macro**. The game opens your level and the mod plays it for you, with or without the coins. Dying starts the macro again from the start.
 - **Mega Hack**: Save also makes a `.gdr2` file (the newer format of Mega Hack v9 and Eclipse) and puts it straight into the replays folder of Mega Hack when you have it.

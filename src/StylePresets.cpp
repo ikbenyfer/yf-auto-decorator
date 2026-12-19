@@ -103,6 +103,16 @@ namespace yfad {
              1.5f, false, 0.3f, 0.3f, 0.6f, 0.5f, 0.25f, 0.5f, 0.3f, 0.35f,
              {P::Rows, P::Plain, P::Columns, P::Scatter}, {B::Liminal},
              {I::Plain, I::Panels, I::Tiles, I::Lattice}, Trim::None, Support::Pillar},
+            {"nine-circles", "Nine Circles", "Black and deep red: rails in the blocks, gears and nine glowing circles.",
+             {{{{14,2,6},{58,8,16},{222,66,90},{190,4,14},{255,206,30},{255,24,34},{104,8,24},{170,12,28}}}, {88,0,22}, {112,0,10}},
+             1.5f, true, 0.35f, 0.7f, 0.3f, 0.6f, 0.5f, 0.4f, 0.6f, 0.5f,
+             {P::Plain, P::Scatter}, {B::Circles},
+             {I::Rails, I::Frames}, Trim::None, Support::Chains},
+            {"final-fantasy", "Final Fantasy", "Bright pink and black: torn edges, pixel hearts and words everywhere.",
+             {{{{16,6,14},{46,18,38},{255,222,244},{255,120,206},{255,255,255},{255,140,220},{214,92,172},{255,178,230}}}, {255,147,221}, {20,6,16}},
+             2.0f, false, 0.2f, 0.5f, 0.2f, 0.4f, 0.5f, 0.3f, 0.6f, 0.5f,
+             {P::Plain, P::Scatter}, {B::Words},
+             {I::Hearts, I::Plain}, Trim::None, Support::None},
         }};
         return styles;
     }

@@ -105,7 +105,7 @@ static void checkResult(Analysis const& a, GenerationResult const& g, char const
     auto const& db = DecorationDatabase::get();
     std::map<std::pair<int64_t, int64_t>, int> tiles;
     for (auto const& o : g.objects) {
-        CHECK(db.contains(o.id), "%s: unknown object %d", name, o.id);
+        CHECK(db.contains(o.id) || (o.id == kText && o.text), "%s: unknown object %d", name, o.id);
         CHECK(std::isfinite(o.x) && std::isfinite(o.y) && o.sx > 0 && o.sy > 0 && o.sx <= 60 && o.sy <= 60, "%s: %d at %f %f scale %f %f", name, o.id, o.x, o.y, o.sx, o.sy);
         CHECK(o.base != Role::None, "%s: no colour", name);
         auto c = cellAt(o.x, o.y);
@@ -313,7 +313,7 @@ void testDaily() {
         CHECK(a.style != b.style && a.track != b.track && a.difficulty != b.difficulty && a.seed != b.seed, "day %d is like the day after", day);
         themes.insert(a.style), songs.insert(a.track), difficulties.insert(static_cast<int>(a.difficulty)), bosses.insert(static_cast<int>(a.boss));
     }
-    CHECK(themes.size() == kBuiltinStyles && songs.size() == daily::kTracks && difficulties.size() == kDifficultyCount && bosses.size() == 3, "everything gets its turn");
+    CHECK(themes.size() == kCommunityStyles && songs.size() == daily::kTracks && difficulties.size() == kDifficultyCount && bosses.size() == 3, "everything gets its turn");
 }
 
 void testLevelBuilder() {

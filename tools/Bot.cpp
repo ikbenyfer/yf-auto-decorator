@@ -97,6 +97,7 @@ class $modify(PlayLayer) {
         auto bot = Bot::get();
         // The game calls this once at the start for its own anti-cheat spike.
         bool fake = object && object == m_anticheatSpike;
+        if (std::getenv("YFAD_GHOST") && bot->active && !fake) return;  // only to look at a level
         if (bot->active && !fake && !bot->ended && bot->runs[bot->index].lives > 1) log::info("death at step {} {} {} by {}", bot->result.steps.size(), m_player1->getPositionX(), m_player1->getPositionY(), object ? object->m_objectID : 0);
         if (bot->active && !fake && !bot->ended && ++bot->deaths >= bot->runs[bot->index].lives) { bot->result.died = true; bot->result.killer = object ? object->m_objectID : 0; bot->end(); }
         PlayLayer::destroyPlayer(player, object);
