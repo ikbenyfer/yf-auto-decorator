@@ -96,6 +96,17 @@ namespace yfad {
             batch->addChild(sprite, order);
         };
         for (auto const& o : result.objects) {
+            if (o.text) {
+                auto const look = roleLook(o.style < 0 ? config.palette : builtinStyles()[o.style].palette, o.base);
+                auto label = CCLabelBMFont::create(o.text, "bigFont.fnt");
+                label->setColor({look.color.r, look.color.g, look.color.b});
+                label->setOpacity(static_cast<GLubyte>(look.opacity * 255));
+                label->setPosition({o.x, o.y + editor::kGroundY});
+                label->setRotation(o.rot);
+                label->setScale(o.sx);
+                layerNode(o.zLayer)->addChild(label, 2);
+                continue;
+            }
             auto it = looks.find(o.id);
             if (it == looks.end()) it = looks.emplace(o.id, lookOf(o.id)).first;
             add(o, it->second.main, o.base, o.zOrder * 2);

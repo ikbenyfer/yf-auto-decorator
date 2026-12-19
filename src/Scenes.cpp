@@ -1,4 +1,5 @@
 #include "Scenes.hpp"
+#include <cstring>
 
 namespace yfad {
 namespace {
@@ -49,9 +50,11 @@ namespace {
                 if (mode == last && n > 1) mode = (mode + 1) % n;
                 last = mode;
 
-                sky();
-                scene(cfg.scene >= 0 ? static_cast<Backdrop>(cfg.scene) : style.backdrops[mode], rng);
-                haze();
+                auto const backdrop = cfg.scene >= 0 ? static_cast<Backdrop>(cfg.scene) : style.backdrops[mode];
+                bool const paper = backdrop == Backdrop::Words;  // flat colours, like cut out of paper
+                sky(paper);
+                scene(backdrop, rng);
+                if (!paper) haze();
                 upperAir(rng.fork(77));
             }
         }
@@ -91,15 +94,15 @@ namespace {
         }
 
         // ------------------------------------------------------------ sky and light
-        void sky() {
+        void sky(bool flat) {
             if (!cfg.levelColors) return;  // keep the level's own background
             float limit = std::max(top, 700.f) + 250;
             for (float x = x0; x < x1 - 1;) {
                 float e = x1 - x < 210 ? x1 : x + 180;
                 if (!takenColumn(x, e)) {
                     g.rect(x, -15, e, limit, Role::Sky, kFar, -100, 0);
-                    g.fade(x, e, 490, -300, Role::SkyTop, kFar, -90, 0);
-                    g.rect(x, 490, e, limit, Role::SkyTop, kFar, -90, 0);
+                    if (!flat) g.fade(x, e, 490, -300, Role::SkyTop, kFar, -90, 0);
+                    if (!flat) g.rect(x, 490, e, limit, Role::SkyTop, kFar, -90, 0);
                 }
                 x = e;
             }
@@ -639,6 +642,90 @@ namespace {
                         glitch(p, rng);
                     }
                     fog(rng.fork(8), per(260));
+                    break;
+                }
+                case Backdrop::Circles: {
+                    for (float x = x0 - 40; x < x1 + 200; x += 420) {  // triangles that fade into the distance
+                        for (float h : {240.f, 120.f, 48.f}) for (int side : {-1, 1}) {
+                            if (!taken(x + side * h / 2, h / 2)) g.stroke({x + side * h, 0}, {x, h}, 3, Role::Far, kFar, -45, 2);
+                        }
+                    }
+                    for (float y : {12.f, 42.f, 100.f, 210.f}) g.rect(x0, y, x1, y + 2.4f, Role::Far, kFar, -45, 2);
+                    int const n = per(820);
+                    for (int i = 0; i < n; ++i) {
+                        Vec const p {anchor(x0 + (x1 - x0) * (i + 0.5f) / n), light.range(130, 150)};
+                        if (taken(p.x, p.y)) continue;
+                        for (int k = 0; k < 9; ++k) g.ring(p, 290.f - k * 31, k % 3 == 2 ? Role::Sun : Role::BgA, kFar, -30 + k, k < 5 ? 1 : 2);
+                        if (glow > 0.05f) g.orb(p, 305, Role::Light, kMid, -10, 1), g.orb(p, 120, Role::Haze, kMid, -9, 2);
+                    }
+                    for (auto const& layer : {kMiddle, kNearest}) along(layer, rng.fork(layer.salt), 110 * layer.scale + 30, 260 * layer.scale + 40, [&](float x, Rng& r, Depth const& d) {
+                        float const size = r.range(0.9f, 2.1f) * (d.z == kMid ? 1.f : 0.7f), up = r.chance(0.3f) ? r.range(60, 200) : r.range(-6, 16);
+                        int const order = 4 + r.below(5) * 2;
+                        auto& o = g.put(85 + r.below(2), {x, up}, size, size, d.role, d.z, order, d.priority);
+                        o.rot = r.range(0, 45);
+                    });
+                    stars(rng.fork(6), 30, 400, 95);
+                    fog(rng.fork(8), per(260));
+                    break;
+                }
+                case Backdrop::Words: {
+                    static constexpr std::array kWords {"LOVE", "ONE MORE TRY", "SO CLOSE", "DON'T STOP", "AGAIN!", "99%", ">.<", "NO WAY", "JUMP!", "MY HEART", "ALMOST", "GG", "WHY?!", "FOR YOU", "KEEP GOING", "FANTASY"};
+                    auto wide = [](char const* word, float scale) { return static_cast<float>(std::strlen(word)) * 19 * scale; };
+                    int last = -1;
+                    auto next = [&](Rng& r) {
+                        int i = r.below(static_cast<int>(kWords.size()));
+                        if (i == last) i = (i + 1) % static_cast<int>(kWords.size());
+                        return kWords[static_cast<size_t>(last = i)];
+                    };
+                    // Torn black paper along the top, with words on it. The game draws text below the blocks of the
+                    // same layer, so words are always one layer in front of what they are on.
+                    float const edge = ceiling - 95;
+                    Rng wall = rng.fork(1);
+                    for (float x = x0; x < x1 - 1;) {
+                        float const e = x1 - x < 210 ? x1 : x + 180;
+                        if (!takenColumn(x, e)) g.rect(x, edge, e, std::max(top, 700.f) + 250, Role::Fill, kMid, 10, 1);
+                        x = e;
+                    }
+                    along(kMiddle, rng.fork(2), 13, 30, [&](float x, Rng& r, Depth const& d) {
+                        float const h = r.chance(0.2f) ? r.range(50, 78) : r.range(18, 46);
+                        if (!taken(x, edge)) shard({x, edge + 4}, r.range(18, 34), h, 180 + r.range(-24, 24), {d.z, Role::Fill, d.scale, d.salt, d.priority}, 8);
+                    });
+                    for (float y = edge + 12; y < edge + 160; y += wall.range(14, 24)) for (int side : {-1, 1}) {  // also torn at the ends
+                        float const x = side < 0 ? x0 : x1;
+                        if (!taken(x, y)) shard({x - side * 4.f, y}, wall.range(18, 30), wall.range(16, 44), side * wall.range(75, 105), {kMid, Role::Fill, 1, 0, 1}, 8);
+                    }
+                    for (int row = 0; row < 4; ++row) for (float x = x0 + wall.range(10, 60); x < x1 - 60;) {
+                        float const y = edge + 22 + row * 30;
+                        if (wall.chance(0.2f)) {
+                            if (!taken(x, y)) g.heart({x + 14, y}, wall.range(18, 28), Role::Sky, kMid, 20, 2);
+                            x += 48;
+                            continue;
+                        }
+                        auto const word = next(wall);
+                        float const scale = wall.range(0.45f, 0.95f), w = wide(word, scale);
+                        if (!taken(x + w / 2, y)) g.words(word, {x + w / 2, y}, scale, wall.range(-7, 7), Role::Sky, kNear, 20, 2);
+                        x += w + wall.range(10, 24);
+                    }
+                    // Large and pale in the air
+                    Rng air = rng.fork(3);
+                    for (float x = x0 + air.range(40, 160); x < x1 - 60;) {
+                        float const y = air.range(60, 190);
+                        bool const heart = air.chance(0.5f);
+                        if (heart) {
+                            float const size = air.range(50, 105);
+                            if (!taken(x, y)) g.heart({anchor(x), y}, size, Role::Far, kFar, 5, 1);
+                            x += size + air.range(60, 200);
+                        } else {
+                            auto const word = next(air);
+                            float const scale = std::min(air.range(1.f, 1.7f), 10.f / std::strlen(word)), w = wide(word, scale);
+                            if (!taken(x + w / 2, y)) g.words(word, {x + w / 2, y}, scale, air.range(-12, 12), Role::Far, kMid, 5, 1);
+                            x += w + air.range(60, 200);
+                        }
+                    }
+                    for (auto const& layer : {kMiddle, kNearest}) along(layer, rng.fork(10 + layer.salt), 12, 34, [&](float x, Rng& r, Depth const& d) {
+                        float const h = (r.chance(0.2f) ? r.range(80, 130) : r.range(30, 75)) * d.scale;
+                        shard({x, -8}, r.range(20, 40) * d.scale + 6, h, r.range(-26, 26), d, r.below(4) * 2);
+                    });
                     break;
                 }
                 case Backdrop::Prison: {

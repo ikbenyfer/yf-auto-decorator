@@ -57,6 +57,7 @@ namespace {
         {"platformer-parts", "Platformer: choose orbs and pads", std::nullopt},
         {"room-ship", "Rooms with a ship", std::nullopt},
         {"macro", "Save a macro (.gdr) of a built level", std::nullopt},
+        {"community-themes", "Themes: Nine Circles, Final Fantasy", std::nullopt},
     }};
 
     struct State {

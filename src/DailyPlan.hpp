@@ -30,7 +30,7 @@ namespace yfad::daily {
         std::snprintf(text, sizeof text, "%04d-%02u-%02u", static_cast<int>(date.year()), static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()));
         p.date = text;
         // These steps visit everything before something comes back, and are never the same two days in a row.
-        p.style = (day * 7 + 3) % kBuiltinStyles;
+        p.style = (day * 7 + 3) % kCommunityStyles;  // only themes that everybody has
         p.difficulty = static_cast<Difficulty>((day * 3 + 1) % kDifficultyCount);
         p.track = (day * 5 + 2) % kTracks;
         Rng rng(static_cast<uint64_t>(day) * 0xD1342543DE82EF95ull + 0xDA11);

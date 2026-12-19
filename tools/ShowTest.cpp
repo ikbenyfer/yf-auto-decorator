@@ -121,14 +121,82 @@ namespace {
             m_level->m_levelName = "My Level";
             CCDirector::get()->replaceScene(LevelEditorLayer::scene(m_level, false));
             CCScheduler::get()->scheduleSelector(schedule_selector(Show::pan), this, 0, false);
+            if (m_kind == "level") {
+                // Pictures of a level from a file, to study its style
+                then(1.f, [this] {
+                    std::ifstream f(std::getenv("YFAD_LEVEL"), std::ios::binary);
+                    BotRun run;
+                    run.level = {std::istreambuf_iterator<char>(f), {}};
+                    run.shots = true;
+                    run.until = 1e9f;
+                    run.input = [](BotStep const& s) { return s.y < 160; };
+                    botPlay({run}, [](size_t, BotResult const& r) { log::info("show: seen to {}", r.x); }, [this] { this->finish(); });
+                });
+                later(1.f);
+                return;
+            }
+            if (m_kind == "deco") {
+                // One bare level that gets one theme after the other; every part is a recording of its own
+                auto view = [this](float pan) {
+                    auto editor = LevelEditorLayer::get();
+                    editor->m_editorUI->setVisible(false);
+                    editor->m_objectLayer->setScale(0.62f);
+                    editor->m_objectLayer->setPosition({-620, 12});
+                    m_pan = pan;
+                };
+                auto film = [this, view](std::string name) {
+                    then(0.4f, [this] { closeTop(); });
+                    then(0.5f, [view] { view(0); });
+                    then(0.5f, [view, name] { devRecordStart(devOut() + "/deco_" + name, 30 * 6); view(85); });
+                    then(5.f, [this] { devRecordStop(); m_pan = 0; });
+                };
+                auto theme = [this](int style) {
+                    then(0.4f, [this, style] {
+                        LevelEditorLayer::get()->m_editorUI->setVisible(true);
+                        currentConfig().style = style, currentConfig().custom = false, currentConfig().palette = builtinStyles()[style].palette;
+                        DecoratorPopup::open(LevelEditorLayer::get());
+                    });
+                };
+                auto generate = [this] { then(0.3f, [this] { press("generate"); m_hold = true; m_waited = 0; this->waitBuilt(0); }); };
+                then(5.f, [] { buildOptions().decorate = false; });
+                then(0.5f, [this] { DecoratorPopup::open(LevelEditorLayer::get()); });
+                then(1.f, [this] { press("build-level"); });
+                then(1.f, [this] { press("difficulty-4"); });
+                then(0.3f, [this] { m_hold = true; this->waitBuilt(0); });
+                then(0.4f, [this] { closeTop(); });
+                film("bare");
+                theme(8);
+                then(0.6f, [this] { devRecordStart(devOut() + "/deco_menu", 30 * 20); });
+                then(1.5f, [this] { press("generate"); m_hold = true; m_waited = 0; this->waitBuilt(0); });
+                then(0.1f, [this] { devRecordStop(); });
+                film("space");
+                for (auto [style, name] : {std::pair {19, "circles"}, {20, "fantasy"}}) { theme(style); generate(); film(name); }
+                theme(15);
+                then(0.6f, [this] { devRecordStart(devOut() + "/deco_remove", 30 * 8); });
+                then(1.f, [this] { press("remove"); });
+                then(1.2f, [this] {
+                    for (auto node : CCArrayExt<CCNode*>(scene()->getChildren())) {
+                        auto alert = typeinfo_cast<FLAlertLayer*>(node);
+                        if (alert && !typeinfo_cast<Popup*>(node)) { if (alert->m_button2) static_cast<CCMenuItem*>(alert->m_button2->getParent())->activate(); break; }
+                    }
+                });
+                then(1.2f, [this] { devRecordStop(); });
+                film("bare2");
+                theme(4); generate(); film("neon");
+                then(0.5f, [this] { devRecordStart(devOut() + "/deco_play", 30 * 20); this->play(); });
+                then(40.f, [this] { this->finish(); });
+                later(1.f);
+                return;
+            }
             if (m_kind == "playmacro") {
                 // Build Level, Macro, Play Macro: the level opens and the mod plays it
                 then(5.f, [] {});
-                then(0.5f, [this] { DecoratorPopup::open(LevelEditorLayer::get()); });
+                then(0.5f, [this] { currentConfig().style = 8; DecoratorPopup::open(LevelEditorLayer::get()); });
                 then(1.f, [this] { press("build-level"); });
                 then(1.f, [this] { press(std::getenv("YFAD_MACRO_HARD") ? std::getenv("YFAD_MACRO_HARD") : "difficulty-4"); });
                 then(0.3f, [this] { m_hold = true; this->waitBuilt(0); });
                 then(0.5f, [this] { press("build-level"); });
+                then(1.f, [this] { if (std::getenv("YFAD_SHOW_FILM")) devRecordStart(devOut() + "/show_playmacro", 30 * 60); });
                 then(1.f, [this] { press("macro"); });
                 then(1.f, [this] { devScreenshot("macro_popup"); });
                 then(0.5f, [this] { press("play-macro"); });
@@ -145,6 +213,7 @@ namespace {
                     }
                     f << i << " x " << play->m_player1->getPositionX() << " attempts " << play->m_attempts << " coins " << play->countCollectedUserCoins() << " end " << play->m_levelEndAnimationStarted << "\n";
                     if (i == 6) devScreenshot("macro_playing");
+                    if (std::getenv("YFAD_SHOW_FILM") && i == 32) { f.close(); this->finish(); }
                     if (play->m_levelEndAnimationStarted || play->m_attempts > 1) { f.close(); this->finish(); }
                 });
                 then(0.5f, [this] { this->finish(); });

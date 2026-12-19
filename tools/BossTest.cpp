@@ -18,10 +18,12 @@ namespace {
         Case {"hell", Difficulty::ExtremeDemon, BossMode::Whole, 5, 19},
         Case {"christmas", Difficulty::Insane, BossMode::End, 6, 8},
         Case {"modern", Difficulty::HardDemon, BossMode::Whole, 7, 14},
+        Case {"nine-circles", Difficulty::Hard, BossMode::Whole, 8, 8},
+        Case {"final-fantasy", Difficulty::Hard, BossMode::Whole, 9, 3},
     };
     class BossTest : public CCNode {
         std::ofstream m_out;
-        size_t m_at = 0;
+        size_t m_first = std::getenv("YFAD_BOSS_FROM") ? std::atoi(std::getenv("YFAD_BOSS_FROM")) : 0, m_at = m_first;
         int m_failed = 0;
         std::vector<BotRun> m_runs;
         std::vector<BuildResult> m_levels;
@@ -44,7 +46,7 @@ namespace {
             config.seed = c.seed, config.difficulty = c.difficulty, config.boss = c.mode, config.bossStyle = styleIndex(c.style);
             config.seconds = 30, config.everything = true, config.smooth = true;
             config.modes.fill(true);
-            if (m_at % 2 == 0) config.bossSeed = 1000 + static_cast<uint32_t>(m_at);  // a new one
+            if (m_at % 2 == 0 && m_at < 5) config.bossSeed = 1000 + static_cast<uint32_t>(m_at);  // a new one
             config.beat = music::beatOfGame(c.track);
             config.tempo = true;
             config.startSpeed = startSpeedOf(config.beat, config.difficulty);
@@ -105,7 +107,7 @@ namespace {
             if (!std::getenv("YFAD_SHOT")) CCScheduler::get()->setTimeScale(4);
             botPlay(m_runs, [this](size_t i, BotResult const& r) {
                 if (!r.completed) ++m_failed;
-                m_out << (r.completed ? "ok   " : "FAIL ") << kCases[i].style << " played to x " << r.x << " of " << m_levels[i].endX << ", killer " << r.killer << " at height " << r.y - 90 << std::endl;
+                m_out << (r.completed ? "ok   " : "FAIL ") << kCases[m_first + i].style << " played to x " << r.x << " of " << m_levels[i].endX << ", killer " << r.killer << " at height " << r.y - 90 << std::endl;
                 if (!r.completed) for (auto const& o : m_levels[i].objects) if (std::abs(o.x - r.x) < 50) m_out << "    " << o.id << " at " << o.x << " " << o.y << (o.hidden ? " hidden" : "") << (o.group ? " thrown" : "") << std::endl;
                 this->compare(m_levels[i], r, m_starts[i]);
             }, [this] {

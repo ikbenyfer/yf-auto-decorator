@@ -6,7 +6,7 @@ namespace yfad {
 namespace {
     // One for every theme, in the order of builtinStyles()
     enum class Kind {
-        Cube, Spirit, Monolith, Machine, Skull, Demon, Phoenix, Golem, Alien, Treant, Drone, Furnace, Octopus, Cupcake, Pumpkin, Snowman, Pharaoh, Eye, Door, Count
+        Cube, Spirit, Monolith, Machine, Skull, Demon, Phoenix, Golem, Alien, Treant, Drone, Furnace, Octopus, Cupcake, Pumpkin, Snowman, Pharaoh, Eye, Door, Rings, Heart, Count
     };
     static_assert(static_cast<int>(Kind::Count) == kBuiltinStyles);
     constexpr size_t kKinds = static_cast<size_t>(Kind::Count);
@@ -33,6 +33,8 @@ namespace {
         {"The Pharaoh", {20, 14}, {236, 186, 78}, {34, 84, 170}, {255, 255, 255}},
         {"The Void", {0, 6}, {240, 240, 240}, {120, 120, 120}, {255, 255, 255}},
         {"The Doorway", {18, 26}, {206, 206, 210}, {60, 60, 64}, {255, 255, 255}},
+        {"The Ninth Circle", {25, 10}, {150, 8, 20}, {60, 2, 12}, {255, 206, 30}},
+        {"Broken Heart", {28, 16}, {255, 118, 206}, {140, 30, 100}, {255, 255, 255}},
     }};
 
     /// Where the boss hangs: from the player, and above the ground
@@ -502,6 +504,26 @@ namespace {
                 g.rect(-24, -6, 24, 4, Role::Accent, z, 21, 0);
                 for (int i = -2; i <= 2; ++i) g.rect(i * 9.f - 1, -6, i * 9.f + 1, 4, Role::Line, z, 22, 0);
                 for (float y : {-46.f, 14.f, 62.f}) g.rect(-66, y, -40, y + 5, Role::Fill, z, 25, 0), g.rect(44, y - 16, 72, y - 11, Role::Detail, z, 25, 0);  // glitches
+                break;
+            case Kind::Rings:
+                glow(260);
+                for (int i = 0; i < 12; ++i) {  // teeth of a gear
+                    float const a = i * 30 * kPi / 180;
+                    g.stroke({std::cos(a) * 58, std::sin(a) * 58}, {std::cos(a) * 80, std::sin(a) * 80}, 19, Role::Line, z, 0, 0);
+                    g.stroke({std::cos(a) * 58, std::sin(a) * 58}, {std::cos(a) * 76, std::sin(a) * 76}, 12, Role::Detail, z, 1, 0);
+                }
+                for (int i = 0; i < 9; ++i) oval({0, 0}, 140.f - i * 14, 140.f - i * 14, i % 3 == 0 ? Role::Line : i % 3 == 1 ? Role::Fill : Role::Detail, 2 + i);
+                eyes(eye.x, eye.y, 34);
+                g.rect(-26, -34, 26, -22, Role::Line, z, 20, 0);
+                for (int i = -1; i <= 1; ++i) spike(i * 15.f, -24, 12, 9, false, Role::Accent, 21);
+                break;
+            case Kind::Heart:
+                glow(250);
+                g.heart({0, 0}, 160, Role::Line, z, 1, 0), g.heart({0, 1}, 142, Role::Fill, z, 2, 0);
+                g.rect(-62, 22, -50, 34, Role::Shine, z, 3, 0);
+                for (int i = 0; i < 4; ++i) g.stroke({i % 2 ? 8.f : -7.f, 46.f - i * 22}, {i % 2 ? -7.f : 8.f, 24.f - i * 22}, 5, Role::Line, z, 4, 0);  // the crack
+                eyes(eye.x, eye.y, 30);
+                for (int i = -1; i <= 1; ++i) spike(i * 13.f, -20, 12, 10, false, Role::Line, 20);
                 break;
             case Kind::Count: break;
             case Kind::Machine:

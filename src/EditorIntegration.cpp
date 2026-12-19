@@ -1144,6 +1144,7 @@ namespace {
         if (o.flipY) s += ",5,1";
         if (o.sx != 1.f || o.sy != 1.f) s += fmt::format(",128,{:.4f},129,{:.4f}", o.sx, o.sy);
         if (o.highDetail) s += ",103,1";
+        if (o.text) s += ",31," + utils::base64::encode(o.text, utils::base64::Base64Variant::UrlWithPad);
         s += fmt::format(",20,{}", this->layerOf(o));
         if (o.zLayer <= ZB3) s += ",64,1,67,1";  // the background does not fade in at the screen edge
         return s + ";";

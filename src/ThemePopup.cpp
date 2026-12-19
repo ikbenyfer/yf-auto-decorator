@@ -6,7 +6,9 @@
 using namespace geode::prelude;
 
 namespace yfad {
-    bool themeAllowed(int style) { return style < kNewStyles || online::allowed(online::Feature::Themes); }
+    bool themeAllowed(int style) {
+        return style < kNewStyles || online::allowed(style < kCommunityStyles ? online::Feature::Themes : online::Feature::CommunityThemes);
+    }
 
     CCNode* themePicture(Palette const& palette, CCSize size) {
         auto node = CCNode::create();
