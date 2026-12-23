@@ -52,7 +52,7 @@ namespace yfad {
             o.smooth = mod->getSavedValue<bool>("build-smooth", true);
             o.route = mod->getSavedValue<bool>("build-route", false);
             o.rising = mod->getSavedValue<bool>("build-rising", false);
-            o.boss = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-boss", 0)), 0, 2);
+            o.boss = 0;  // off again every time the game starts
             o.newBoss = mod->getSavedValue<bool>("build-new-boss", true);
             o.bossSeed = std::clamp(static_cast<int>(mod->getSavedValue<int64_t>("build-boss-seed", 0)), 0, 999999);
             o.naming = mod->getSavedValue<bool>("build-naming", false);
@@ -104,7 +104,6 @@ namespace yfad {
         mod->setSavedValue("build-smooth", o.smooth);
         mod->setSavedValue("build-route", o.route);
         mod->setSavedValue("build-rising", o.rising);
-        mod->setSavedValue<int64_t>("build-boss", o.boss);
         mod->setSavedValue("build-new-boss", o.newBoss);
         mod->setSavedValue<int64_t>("build-boss-seed", o.bossSeed);
         mod->setSavedValue("build-naming", o.naming);

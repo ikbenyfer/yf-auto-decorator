@@ -525,6 +525,7 @@ namespace yfad {
         if (online::allowed(online::Feature::BuildLevel)) add("Build Level", "GJ_button_01.png", 455, 281, 100, menu_selector(DecoratorPopup::onBuild), "build-level");
         if (online::allowed(online::Feature::AutoMusic)) add("Auto Music", "GJ_button_02.png", 84, 281, 88, menu_selector(DecoratorPopup::onMusic), "auto-music");
         if (online::allowed(online::Feature::More)) add("More", "GJ_button_02.png", 366, 281, 52, menu_selector(DecoratorPopup::onMore), "more");
+        if (online::allowed(online::Feature::More)) add("Describe", "GJ_button_01.png", 172, 281, 66, menu_selector(DecoratorPopup::onDescribe), "describe");
     }
 
     void DecoratorPopup::refresh() {
@@ -825,15 +826,20 @@ namespace yfad {
             if (!message.empty()) self->setStatus(message, good ? ccColor3B {130, 255, 130} : ccColor3B {255, 110, 110});
         };
         actions.selection = [self = Ref<DecoratorPopup>(this)] { self->generateSelection(); };
-        actions.described = [self = Ref<DecoratorPopup>(this)](Described const& found, bool build) {
-            if (!build) {
-                currentConfig().onlyBackground = false;
-                return self->generate(true);
-            }
-            if (found.seconds) buildOptions().seconds = found.seconds;
-            if (auto popup = self->openBuild()) popup->build(static_cast<Difficulty>(found.difficulty < 0 ? 1 : found.difficulty));
-        };
         MorePopup::open(std::move(actions));
+    }
+
+    void DecoratorPopup::onDescribe(CCObject*) {
+        MorePopup::describe([self = Ref<DecoratorPopup>(this)](Described const& found, int what) {
+            self->refresh();
+            self->setStatus("Theme: " + currentConfig().name + ".", {130, 255, 130});
+            if (what == 1) {
+                currentConfig().onlyBackground = false;
+                self->generate(true);
+            }
+            if (what != 2) return;
+            if (auto popup = self->openBuild()) popup->build(static_cast<Difficulty>(found.difficulty < 0 ? 1 : found.difficulty));
+        });
     }
 
     /// Only from the first to the last object that is selected

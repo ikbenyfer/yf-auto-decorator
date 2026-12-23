@@ -8,7 +8,7 @@
 namespace yfad::macro {
     /// The next level that is played is played by the mod, with these clicks
     /// With a name the clicks are saved as a macro once the end is reached.
-    void playNext(std::vector<Press> presses, std::string saveAs = "");
+    void playNext(std::vector<Press> presses, BuildResult const& level, BuildConfig const& config, std::string saveAs = "");
     bool playing();
 
     /// Play Macro, Save .gdr and Coins, for the level that was built last

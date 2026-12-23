@@ -20,10 +20,13 @@ namespace yfad::macro {
         Player& player() { static Player p; return p; }
     }
 
-    void playNext(std::vector<Press> presses, std::string saveAs) {
+    void playNext(std::vector<Press> presses, BuildResult const& level, BuildConfig const& config, std::string saveAs) {
         auto& p = player();
         p = {};
-        p.clicker.start(std::move(presses));
+#ifdef YFAD_DEVTOOLS
+        p.clicker.blind = std::getenv("YFAD_BLIND") != nullptr;
+#endif
+        p.clicker.start(std::move(presses), level, config);
         p.saveAs = std::move(saveAs);
         p.armed = true;
     }
@@ -107,7 +110,7 @@ namespace yfad::macro {
         log::info("Play macro: {} clicks, {} coins", presses.size(), got);
         std::string name = m_editor->m_level->m_levelName;
         if (name.empty()) name = "Autobuild level";
-        playNext(std::move(presses), save ? name : "");
+        playNext(std::move(presses), *editor::lastPlaced(), *editor::lastConfig(), save ? name : "");
         // The same as Save and Play in the pause menu of the editor
         Ref<LevelEditorLayer> editor = m_editor;
         this->onClose(nullptr);
@@ -131,9 +134,10 @@ class $modify(MacroPlayLayer, PlayLayer) {
         bool const was = p.active && p.down;
         bool const died = m_player1 && m_player1->m_isDead;
         double const x = m_player1 ? m_player1->getPositionX() : 0;
+        double const y = m_player1 ? m_player1->getPositionY() - 90 : 0;
         PlayLayer::resetLevel();
         if (!p.active) return;
-        if (died) p.clicker.again(x), log::info("Macro: crashed at {}, again with other clicks", x);
+        if (died) p.clicker.again(x), log::info("Macro: crashed at {} {}, again with other clicks", x, y);
         else p.clicker.again();
         p.done.clear();
         p.down = false;
@@ -177,7 +181,7 @@ class $modify(MacroGameLayer, GJBaseGameLayer) {
             play->addChild(label, 1000);
         }
         if (m_player1->m_isDead) return;
-        bool const want = p.clicker.want(m_player1->getPositionX());
+        bool const want = p.clicker.want({m_player1->getPositionX(), m_player1->getPositionY() - 90, m_player1->m_yVelocity, m_player1->m_isOnGround, m_player1->m_isUpsideDown});
         if (want != p.down) {
             p.down = want;
             p.done.push_back({static_cast<uint32_t>(m_gameState.m_currentProgress), 1, want});

@@ -141,7 +141,7 @@ namespace {
         Rng rng(seed);
         constexpr std::array slips {9, 8, 7, 6, 5, 4, 3, 2, 2, 1};
         // Every next time a bit less
-        int const slip = std::max(1, static_cast<int>(std::lround(slips[static_cast<size_t>(config.difficulty)] * std::pow(0.65, std::max(0, level.buffs)))));
+        int const slip = std::max(2, static_cast<int>(std::lround(slips[static_cast<size_t>(config.difficulty)] * std::pow(0.65, std::max(0, level.buffs)))));
         // The ways to the coins stay as they are.
         std::vector<std::pair<float, float>> coins;
         for (auto const& d : level.detours) {

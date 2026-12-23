@@ -10,13 +10,13 @@ namespace yfad {
         struct Actions {
             std::function<void(std::string const&, bool good)> changed;  // the settings changed; a message for the player
             std::function<void()> selection;                             // decorate the selected part again
-            std::function<void(Described const&, bool build)> described; // decorate or build right away
         };
         static MorePopup* open(Actions actions);
+        /// Its own screen: 0 = only the settings, 1 = decorate, 2 = build. The settings are changed already.
+        static void describe(std::function<void(Described const&, int what)> done);
     protected:
         bool init(Actions actions);
     private:
-        void onDescribe(cocos2d::CCObject* sender);
         void onParts(cocos2d::CCObject* sender);
         void onCopyStyle(cocos2d::CCObject* sender);
         void onSelection(cocos2d::CCObject* sender);

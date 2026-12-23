@@ -55,6 +55,7 @@ namespace yfad {
         BuildPopup* openBuild();
         void openPlatformer();
         void onMore(cocos2d::CCObject* sender);
+        void onDescribe(cocos2d::CCObject* sender);
         void generateSelection();
         void onBackups(cocos2d::CCObject* sender);
 

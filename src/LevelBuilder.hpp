@@ -107,7 +107,7 @@ namespace yfad {
             float usedPortal = -1, usedGravity = -1;
             int ramp = 0;           // slopes under the player: 0, 1 or 3 steep ones, 2 = a wide one
             double rampBase = 0;
-            bool stuck = false;     // a ship does not rise before the button is let go after a spider orb
+            bool stuck = false;     // a ship does not rise and a cube does not jump before the button is let go after a spider orb
         };
         explicit Simulator(std::vector<BuildObject> const& objects);
         void step(State& s, bool down) const;

@@ -40,34 +40,6 @@ namespace yfad::macro {
         }
     }
 
-    void Clicker::start(std::vector<Press> presses) {
-        *this = {};
-        m_presses = std::move(presses);
-        m_lead.assign(m_presses.size(), 0.6f);
-        m_best = m_lead;
-    }
-    bool Clicker::want(double x) {
-        double const step = std::clamp(x - m_last, 1.0, 2.5);
-        m_last = x;
-        while (m_at < m_presses.size() && m_presses[m_at].x <= x + m_lead[m_at] * step) m_down = m_presses[m_at++].down;
-        return m_down;
-    }
-    void Clicker::again() { m_at = 0, m_last = 0, m_down = false; }
-    void Clicker::again(double diedAt) {
-        this->again();
-        if (diedAt > m_far + 3) m_far = diedAt, m_best = m_lead, m_tries = 0;
-        else ++m_tries;
-        m_lead = m_best;
-        auto dice = [&] { m_dice = m_dice * 6364136223846793005ull + 1442695040888963407ull; return static_cast<float>((m_dice >> 40) / double(1 << 24)) * 2 - 1; };
-        // First only the last few clicks and a little, then more
-        int left = 2 + m_tries / 3;
-        for (size_t i = m_presses.size(); i-- > 0 && left;) {
-            if (m_presses[i].x > diedAt + 3) continue;
-            m_lead[i] = std::clamp(m_best[i] + dice() * (1.2f + 0.25f * m_tries), -3.f, 4.f);
-            --left;
-        }
-    }
-
     std::vector<Press> pressesOf(BuildResult const& level, BuildConfig const& config, uint32_t& frames, int* coins) {
         std::vector<Press> out;
         std::vector<Detour const*> ways;

@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1.1
+- **Omschrijf** heeft een eigen knop en kent honderden nieuwe woorden, ook met een typefout: "griezelig spookhuis", "strand met haaien", "hallowen".
+- Hij kent ook de gamemodes: typ "ship en wave", "alleen ball" of "geen ufo" en het level wordt met precies die gebouwd.
+- Het **bossgevecht** staat uit elke keer dat je het spel start.
+- **Veel minder pulses**: gebouwde levels flitsen niet meer op elke tel, alleen af en toe in de harde stukken. De drop-effecten zijn ook rustiger.
+- **Play Macro** gaat niet meer dood na een paarse spider-orb: hij dacht dat de kubus daar meteen weer kon springen, en een buff zette juist daar een spike. Spider-orbs en -pads naast een plankje zijn ook gemaakt. Bouw het level hiervoor opnieuw.
+- Hij gaat ook bijna niet meer dood in gebufte levels en moeilijke demons: vóór elke klik kijkt hij vooruit vanaf waar de speler echt is en kiest hij het veiligste moment. Een buff laat ook altijd iets meer tijd over voor een klik.
+
 ## v2.1.0
 - **Geen blokkenlimiet meer**: elk blok wordt versierd, ook in heel grote levels. Is dat te langzaam op je apparaat? In de instellingen van de mod zit nog een limiet, die staat uit.
 - Nieuwe knop **Meer** in het menu, met:

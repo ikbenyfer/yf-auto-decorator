@@ -118,7 +118,7 @@ namespace {
                     this->view(1500, 0.8f);
                     check(count([](GameObject* o) { return o->m_objectID == 899; }) == 6, "colors go over twice");
                     m_out << "pulses " << count([](GameObject* o) { return o->m_objectID == 1006; }) << std::endl;
-                    check(count([](GameObject* o) { return o->m_objectID == 1006; }) > 0, "pulses at the drop");
+                    check(count([](GameObject* o) { return o->m_objectID == 1006; }) > 0 && count([](GameObject* o) { return o->m_objectID == 1006; }) <= 20, "a few pulses at the drops");
                     check(count([](GameObject* o) { return o->m_objectID == 914; }) == 1, "the name is there");
                     for (auto o : editor::findGenerated(editorLayer())) if (o->m_objectID == 914 || o->m_objectID == 899) m_out << o->getSaveString(editorLayer()) << std::endl;
                 },
@@ -169,9 +169,9 @@ namespace {
                 [=, this] { this->press("share-code"); this->press("enter-code"); },
                 [=, this] { this->type("code", "AB1.wrong"); this->press("use"); },
                 [=, this] { devScreenshot("ideas_code"); auto c = GenerationConfig::forStyle(styleIndex("sakura")); this->type("code", themeToCode(c)); this->press("use"); },
-                [=, this] { check(currentConfig().style == styleIndex("sakura"), "the code of a friend"); devScreenshot("ideas_after_code"); this->press("more"); },
+                [=, this] { check(currentConfig().style == styleIndex("sakura"), "the code of a friend"); devScreenshot("ideas_after_code"); },
                 [=, this] { this->press("describe"); },
-                [=, this] { (void)editor::removeBuilt(editorLayer()); this->type("description", "donker, ijs, makkelijk, 30 seconden"); },
+                [=, this] { (void)editor::removeBuilt(editorLayer()); this->type("description", "donker, ijs, makkelijk, ship en wave, 30 seconden"); },
                 [=, this] { devScreenshot("ideas_describe"); this->press("describe-build"); },
                 [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {}, [=] {},
                 [=, this] {
@@ -179,6 +179,13 @@ namespace {
                     check(currentConfig().style == styleIndex("ice"), "ice");
                     check(buildOptions().seconds == 30 && editor::lastPlaced() && editor::lastPlaced()->seconds < 45, "a level of 30 seconds");
                     check(!editor::findGenerated(editorLayer()).empty(), "it is decorated");
+                    int ship = editorLayer()->m_levelSettings->m_startMode == 1, wave = editorLayer()->m_levelSettings->m_startMode == 4, other = !ship && !wave;
+                    for (auto o : editor::findBuilt(editorLayer())) {
+                        if (o->m_objectID == 13) ++ship;
+                        if (o->m_objectID == 660) ++wave;
+                        for (int id : {12, 47, 111, 745, 1331, 1933}) other += o->m_objectID == id;
+                    }
+                    check(ship && wave && !other, fmt::format("only ship and wave: {} {} {}", ship, wave, other));
                 },
             };
             later(1);

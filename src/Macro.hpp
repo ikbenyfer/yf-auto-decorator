@@ -1,6 +1,6 @@
 #pragma once
 // A macro of a built level in the .gdr format (msgpack), for bots such as xdBot and Eclipse.
-#include "LevelBuilder.hpp"
+#include "Pilot.hpp"
 #include <Geode/Result.hpp>
 #include <cstdint>
 #include <filesystem>
@@ -8,26 +8,6 @@
 #include <vector>
 
 namespace yfad::macro {
-    struct Press { uint32_t frame; int button; bool down; double x = 0; };  // x: where the player is then
-
-    /// Clicks by the place of the player. Frames alone are not enough: the game moves a cube that jumps from block
-    /// to block a little forward, and after a minute a macro on frames would be several steps late.
-    class Clicker {
-    public:
-        void start(std::vector<Press> presses);
-        bool want(double x);          // called every physics step: hold the button?
-        void again(double diedAt);    // a new attempt; the clicks just before the place of the crash move a bit
-        void again();                 // a new attempt without a crash
-    private:
-        std::vector<Press> m_presses;
-        std::vector<float> m_lead, m_best;  // how many steps early
-        double m_last = 0, m_far = -1;
-        size_t m_at = 0;
-        int m_tries = 0;
-        bool m_down = false;
-        uint64_t m_dice = 1;
-    };
-
     /// Every change of the button, at 240 frames a second, from the solution of the level
     /// With coins: also every way to a coin that still ends well in the simulator; coins says how many.
     std::vector<Press> pressesOf(BuildResult const& level, BuildConfig const& config, uint32_t& frames, int* coins = nullptr);

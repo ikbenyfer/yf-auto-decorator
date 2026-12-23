@@ -186,6 +186,8 @@ class $modify(MenuLayer) {
             if (env("YFAD_DEV") == "show") { devShow(); return true; }
             if (env("YFAD_DEV") == "build") { devBuildTest(); return true; }
             if (env("YFAD_DEV") == "bot") { devBuiltLevels(); return true; }
+            if (env("YFAD_DEV") == "echo") { devEcho(); return true; }
+            if (env("YFAD_DEV") == "spiders") { devSpiders(); return true; }
             CCScheduler::get()->scheduleSelector(schedule_selector(Driver::openEditor), Driver::get(), 2.f, 0, 0.f, false);
         }
         return true;

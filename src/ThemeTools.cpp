@@ -1,7 +1,9 @@
 #include "ThemeTools.hpp"
+#include "LevelBuilder.hpp"
 #include <cctype>
 #include <charconv>
 #include <map>
+#include <unordered_map>
 
 namespace yfad {
 namespace {
@@ -114,7 +116,7 @@ namespace {
         // The start of a word is enough: "ice" also finds "icy" through its own line, "vuur" finds "vuurzee".
         constexpr Word kThemes[] {
             {"modern", "modern"}, {"strak", "modern"}, {"clean", "modern"}, {"glow", "glow"}, {"gloed", "glow"}, {"gloei", "glow"}, {"minimal", "minimal"}, {"simpel", "minimal"}, {"simple", "minimal"},
-            {"tech", "tech"}, {"circuit", "tech"}, {"computer", "tech"}, {"robot", "tech"}, {"neon", "neon"}, {"disco", "neon"}, {"party", "neon"}, {"feest", "neon"},
+            {"tech", "tech"}, {"circuit", "tech"}, {"computer", "tech"}, {"neon", "neon"}, {"disco", "neon"}, {"party", "neon"}, {"feest", "neon"},
             {"hell", "hell"}, {"hel", "hell"}, {"demon", "hell"}, {"duivel", "hell"}, {"devil", "hell"}, {"evil", "hell"}, {"fire", "fire"}, {"flame", "fire"}, {"vuur", "fire"}, {"vlam", "fire"}, {"lava", "fire"}, {"vulkaan", "fire"}, {"volcano", "fire"}, {"hot", "fire"}, {"heet", "fire"},
             {"ice", "ice"}, {"icy", "ice"}, {"ijs", "ice"}, {"snow", "ice"}, {"sneeuw", "ice"}, {"frozen", "ice"}, {"frost", "ice"}, {"bevroren", "ice"}, {"cold", "ice"}, {"koud", "ice"}, {"winter", "ice"},
             {"space", "space"}, {"ruimte", "space"}, {"galax", "space"}, {"star", "space"}, {"ster", "space"}, {"planet", "space"}, {"planeet", "space"}, {"moon", "space"}, {"maan", "space"}, {"cosmic", "space"},
@@ -128,7 +130,12 @@ namespace {
             {"sakura", "sakura"}, {"japan", "sakura"}, {"blossom", "sakura"}, {"bloesem", "sakura"}, {"bloem", "sakura"}, {"flower", "sakura"}, {"steampunk", "steampunk"}, {"clock", "steampunk"}, {"klok", "steampunk"}, {"gear", "steampunk"}, {"tandwiel", "steampunk"},
             {"arcade", "arcade"}, {"retro", "arcade"}, {"pixel", "arcade"}, {"8bit", "arcade"}, {"toxic", "toxic"}, {"giftig", "toxic"}, {"poison", "toxic"}, {"radio", "toxic"}, {"slime", "toxic"}, {"storm", "storm"}, {"rain", "storm"}, {"regen", "storm"}, {"thunder", "storm"}, {"onweer", "storm"}, {"bliksem", "storm"}, {"lightning", "storm"},
             {"cloud", "cloud-kingdom"}, {"wolk", "cloud-kingdom"}, {"heaven", "cloud-kingdom"}, {"hemel", "cloud-kingdom"}, {"angel", "cloud-kingdom"}, {"engel", "cloud-kingdom"}, {"circus", "circus"}, {"clown", "circus"}, {"slaughter", "slaughter"}, {"blood", "slaughter"}, {"bloed", "slaughter"}, {"bloody", "slaughter"},
-            {"tidal", "tidal-wave"}, {"wave", "tidal-wave"}, {"golf", "tidal-wave"}, {"tsunami", "tidal-wave"}, {"scuffed", "scuffed"}, {"lelijk", "scuffed"}, {"ugly", "scuffed"}, {"acheron", "acheron"}, {"gray", "acheron"}, {"grey", "acheron"}, {"grijs", "acheron"}, {"acu", "acu"}, {"rainbow", "acu"}, {"regenboog", "acu"}, {"colorful", "acu"}, {"colourful", "acu"}, {"kleurrijk", "acu"}
+            {"tidal", "tidal-wave"}, {"golf", "tidal-wave"}, {"tsunami", "tidal-wave"}, {"scuffed", "scuffed"}, {"lelijk", "scuffed"}, {"ugly", "scuffed"}, {"acheron", "acheron"}, {"gray", "acheron"}, {"grey", "acheron"}, {"grijs", "acheron"}, {"acu", "acu"}, {"rainbow", "acu"}, {"regenboog", "acu"}, {"colorful", "acu"}, {"colourful", "acu"}, {"kleurrijk", "acu"}
+        };
+        struct Form { char const* start; Mode mode; };
+        constexpr Form kForms[] {
+            {"cube", Mode::Cube}, {"kubus", Mode::Cube}, {"ship", Mode::Ship}, {"schip", Mode::Ship}, {"rocket", Mode::Ship}, {"raket", Mode::Ship}, {"ball", Mode::Ball}, {"bal", Mode::Ball}, {"ufo", Mode::Ufo}, {"wave", Mode::Wave},
+            {"robot", Mode::Robot}, {"spider", Mode::Spider}, {"spin", Mode::Spider}, {"swing", Mode::Swing}, {"swingcopter", Mode::Swing}
         };
         struct Colour { char const* start; RGB color; };
         constexpr Colour kColours[] {
@@ -146,6 +153,52 @@ namespace {
         }
     }
 
+    namespace {
+        constexpr std::pair<char const*, char const*> kAlso[] {
+#include "DescribeWords.inc"
+        };
+        /// The words that describe() itself looks for, besides the tables
+        constexpr char const* kMoods[] {"dark", "donker", "somber", "gloomy", "bright", "licht", "helder", "vrolijk", "happy", "light", "fast", "snel", "snelle", "quick", "speed", "slow", "rustig", "calm", "relax", "chill", "langzaam", "short", "kort", "korte", "long", "lang", "lange",
+            "detailed", "detail", "details", "gedetailleerd", "ultra", "insanely", "super", "minimal", "minimaal", "simple", "simpel", "leeg", "empty", "busy", "druk", "drukke", "chaos", "chaotisch", "full", "vol", "glow", "glowing", "gloed", "gloeiend", "shiny",
+            "3d", "diepte", "depth", "mobile", "mobiel", "telefoon", "phone", "lowdetail", "lag", "boss", "background", "achtergrond", "particle", "deeltjes"};
+        /// Common words that look like one of ours but are not
+        constexpr std::string_view kPlain[] {"level", "levels", "theme", "thema", "block", "blocks", "blokken", "while", "where", "there", "these", "those", "zoals", "graag", "maken", "maak", "alles", "alleen", "later", "water", "with", "wordt", "worden", "heel", "erg", "echt", "gamemode", "gamemodes", "modes", "minuten", "minutes", "seconds", "seconden", "minute", "minuut", "second", "seconde", "please", "every", "about", "would", "could", "should", "style", "stijl", "great", "place", "start", "stuff", "something", "things", "other"};
+
+        /// One letter wrong, missing, extra, or two swapped
+        bool almost(std::string_view a, std::string_view b) {
+            if (a.size() > b.size()) std::swap(a, b);
+            if (b.size() - a.size() > 1 || a.empty() || a[0] != b[0]) return false;
+            size_t i = 0;
+            while (i < a.size() && a[i] == b[i]) ++i;
+            if (a.size() < b.size()) return a.substr(i) == b.substr(i + 1);
+            if (i == a.size() || a.substr(i + 1) == b.substr(i + 1)) return true;
+            return i + 1 < a.size() && a[i] == b[i + 1] && a[i + 1] == b[i] && a.substr(i + 2) == b.substr(i + 2);
+        }
+        bool known(std::string const& w) {
+            auto starts = [&](auto const& e) { return begins(w, e.start); };
+            return std::any_of(std::begin(kThemes), std::end(kThemes), starts) || std::any_of(std::begin(kColours), std::end(kColours), starts) || std::any_of(std::begin(kForms), std::end(kForms), starts)
+                || std::any_of(std::begin(kHard), std::end(kHard), [&](Hard const& h) { return w == h.start; }) || std::any_of(std::begin(kMoods), std::end(kMoods), [&](char const* m) { return begins(w, m); });
+        }
+        /// The word that is meant: itself, another word for the same, or the one with a letter wrong
+        std::string meant(std::string const& w) {
+            static auto const also = [] {
+                std::unordered_map<std::string, std::string> m;
+                for (auto const& [from, to] : kAlso) m.emplace(from, to);
+                return m;
+            }();
+            if (auto it = also.find(w); it != also.end()) return it->second;
+            if (known(w) || w.size() < 5 || std::isdigit(static_cast<unsigned char>(w[0])) || std::find(std::begin(kPlain), std::end(kPlain), w) != std::end(kPlain)) return w;
+            for (auto const& e : kThemes) if (std::string_view(e.start).size() > 3 && almost(w, e.start)) return e.start;
+            for (auto const& e : kColours) if (std::string_view(e.start).size() > 3 && almost(w, e.start)) return e.start;
+            for (auto const& e : kForms) if (std::string_view(e.start).size() > 3 && almost(w, e.start)) return e.start;
+            for (auto const& e : kHard) if (std::string_view(e.start).size() > 3 && almost(w, e.start)) return e.start;
+            for (auto const* m : kMoods) if (std::string_view(m).size() > 3 && almost(w, m)) return m;
+            std::string best;
+            for (auto const& [from, to] : also) if (from.size() > 4 && almost(w, from) && (best.empty() || to < best)) best = to;  // the same one every time
+            return best.empty() ? w : best;
+        }
+    }
+
     Described describe(std::string_view text, GenerationConfig const& now) {
         Described out;
         std::vector<std::string> words;
@@ -156,6 +209,8 @@ namespace {
             else if (!word.empty()) words.push_back(std::move(word)), word.clear();
         }
         if (!word.empty()) words.push_back(word);
+        auto const typed = words;  // what the player sees back
+        for (auto& w : words) w = meant(w);
 
         auto is = [](std::string const& w, std::initializer_list<char const*> list) { return std::any_of(list.begin(), list.end(), [&](char const* s) { return begins(w, s); }); };
         std::map<int, int> score;
@@ -164,14 +219,34 @@ namespace {
         c.custom = false, c.lowDetail = false, c.blocks3D = false;
         bool dark = false, bright = false, demon = false;
         int first = -1, fallback = -1;
+        constexpr int allForms = (1 << kModeCount) - 1;
+        int wanted = 0, banned = 0;
+        // The gamemode a word is about, as a bit. "Tidal wave" is a theme.
+        auto form = [&](size_t i) {
+            if (words[i] == "wave" && i && words[i - 1] == "tidal") return 0;
+            for (auto const& f : kForms) if (begins(words[i], f.start)) return 1 << static_cast<int>(f.mode);
+            return 0;
+        };
         for (size_t i = 0; i < words.size(); ++i) {
             auto const& w = words[i];
             // "not dark", "geen gloed": the next word does not count
             if (is(w, {"no", "not", "geen", "niet", "without", "zonder"})) {
+                if (i + 1 < words.size() && form(i + 1)) {
+                    // "no ball or ufo" is about both of them
+                    std::string said = typed[i];
+                    for (++i;; i += 2) {
+                        banned |= form(i), said += " " + typed[i];
+                        if (i + 2 >= words.size() || !form(i + 2) || !(words[i + 1] == "and" || words[i + 1] == "or" || words[i + 1] == "en" || words[i + 1] == "of")) break;
+                        said += " " + typed[i + 1];
+                    }
+                    out.understood.push_back(said);
+                    continue;
+                }
                 if (i + 1 < words.size()) {
-                    if (is(words[i + 1], {"glow", "gloed", "gloei", "licht"})) c.glow = 0, out.understood.push_back(w + " " + words[i + 1]);
-                    if (is(words[i + 1], {"background", "achtergrond"})) c.background = 0, out.understood.push_back(w + " " + words[i + 1]);
-                    if (is(words[i + 1], {"particle", "deeltjes"})) c.particles = false, out.understood.push_back(w + " " + words[i + 1]);
+                    if (is(words[i + 1], {"glow", "gloed", "gloei", "licht"})) c.glow = 0, out.understood.push_back(typed[i] + " " + typed[i + 1]);
+                    if (words[i + 1] == "boss") out.boss = 0, out.understood.push_back(typed[i] + " " + typed[i + 1]);
+                    if (is(words[i + 1], {"background", "achtergrond"})) c.background = 0, out.understood.push_back(typed[i] + " " + typed[i + 1]);
+                    if (is(words[i + 1], {"particle", "deeltjes"})) c.particles = false, out.understood.push_back(typed[i] + " " + typed[i + 1]);
                 }
                 ++i;
                 continue;
@@ -187,6 +262,9 @@ namespace {
                 used = true;
                 break;
             }
+            if (w == "boss" || w == "bosses") out.boss = 1, used = true;
+            if (int const f = form(i)) wanted |= f, used = true;
+            if ((w == "all" || w == "alle" || w == "every") && i + 1 < words.size() && is(words[i + 1], {"gamemode", "modes", "forms", "vormen", "mode"})) wanted = allForms, used = true;
             for (auto const& k : kColours) if (begins(w, k.start)) { colors.push_back(k.color), used = true; break; }
             for (auto const& h : kHard) if (w == h.start) { out.difficulty = h.difficulty, used = true; break; }
             if (is(w, {"dark", "donker", "somber", "gloomy"})) dark = used = true;
@@ -208,8 +286,10 @@ namespace {
                 if (words[i + 1].starts_with("sec")) out.seconds = std::clamp(number, 10, 300), used = true;
                 if (words[i + 1].starts_with("min")) out.seconds = std::clamp(number, 1, 5) * 60, used = true;
             }
-            if (used) out.understood.push_back(w);
+            if (used) out.understood.push_back(typed[i]);
         }
+        // Without a gamemode there is no level, so then it does not count.
+        out.modes = (wanted ? wanted : banned ? allForms : 0) & ~banned;
         if (demon && out.difficulty >= 0) {
             constexpr std::array demons {5, 6, 7, 7, 8, 5, 6, 7, 8, 9};
             out.difficulty = demons[static_cast<size_t>(out.difficulty)], fallback = -1;

@@ -30,4 +30,6 @@ void devSwitches();
 void devElements();
 void devOrbs();
 void devBuiltLevels();
+void devEcho();
+void devSpiders();
 void devBuildTest();

@@ -1,6 +1,8 @@
 #include "Bot.hpp"
 #include "../src/MacroPlayer.hpp"
 #include "LevelBuilder.hpp"
+#include "Boss.hpp"
+#include "Tune.hpp"
 #include "../tests/OrbCases.hpp"
 #include "MusicSelector.hpp"
 #include <Geode/Geode.hpp>
@@ -147,7 +149,9 @@ void devBuiltLevels() {
         auto song = GJGameLevel::create();
         song->m_audioTrack = music::pick(d, static_cast<float>(d), -1);
         config.beat = music::beatOf(song, 0);
-        auto level = LevelBuilder::build(config);
+        if (std::getenv("YFAD_LIKE")) { auto& c = config; c.off.insert({45, 286, 1330}), c.space = 0, c.firework = false, c.tempo = c.beat.found(), c.boss = BossMode::End, c.bossSeed = 1 + seed; }  // the options of a player whose macro crashed
+        auto level = buildWithBoss(config);
+        if (auto buffs = std::getenv("YFAD_BUFF")) for (int i = 0; i < std::atoi(buffs); ++i) if (auto t = retune(level, config, true, seed * 10 + i); t.level.verified) level = t.level;
         auto c = std::make_unique<Case>(Case {config, level, Simulator(level.objects)});
         c->state.mode = config.startMode, c->state.y = halfOf(config.startMode, false);
         BotRun run;
@@ -184,13 +188,14 @@ void devBuiltLevels() {
             uint32_t frames = 0;
             int coins = 0;
             auto clicker = std::make_shared<macro::Clicker>();
-            clicker->start(macro::pressesOf(level, config, frames, std::getenv("YFAD_COINS") ? &coins : nullptr));
+            clicker->blind = std::getenv("YFAD_BLIND") != nullptr;
+            clicker->start(macro::pressesOf(level, config, frames, std::getenv("YFAD_COINS") ? &coins : nullptr), level, config);
             run.lives = 12;
             auto record = std::make_shared<std::vector<macro::Press>>();
             run.input = [clicker, record, x = 0.f, was = false](BotStep const& s) mutable {
                 if (s.frame <= 2 && x > 50) clicker->again(x), record->clear(), was = false;
                 x = s.x;
-                bool const down = clicker->want(s.x);
+                bool const down = clicker->want({s.x, s.y - 90, s.vy, s.ground, s.flipped});
                 if (down != was) record->push_back({s.frame, 1, down}), was = down;
                 return down;
             };
@@ -224,6 +229,149 @@ void devBuiltLevels() {
         f << (r.completed ? "ok   " : "FAIL ") << "seed " << c.config.seed << " difficulty " << static_cast<int>(c.config.difficulty) << " x " << r.x << " of " << c.level.endX
           << " y " << r.y - 90 << " killer " << r.killer << " drift " << c.drift << " at " << c.driftX << " mode " << static_cast<int>(c.state.mode) << " coins " << r.coins << " crashed " << Bot::get()->deaths << std::endl;
     }, [] { f << "DONE, " << failed << " failed" << std::endl; std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
+}
+
+/// YFAD_DEV=echo YFAD_LEVEL=<level string> YFAD_SONG=<id> YFAD_SEED=<seed> : the macro in a level of a player that crashed there.
+/// The way through it comes from building the level again; a buff only changes the spikes.
+void devEcho() {
+    using namespace yfad;
+    static std::ofstream f(devOut() + "/echo.txt");
+    std::ifstream in(std::getenv("YFAD_LEVEL"), std::ios::binary);
+    std::string const text((std::istreambuf_iterator<char>(in)), {});
+    static BuildConfig c;
+    auto song = GJGameLevel::create();
+    song->m_songID = std::atoi(std::getenv("YFAD_SONG"));
+    c.beat = music::beatOf(song, 0);
+    c.seed = std::strtoull(std::getenv("YFAD_SEED"), nullptr, 10), c.seconds = 51, c.difficulty = Difficulty::ExtremeDemon, c.modes.fill(true), c.everything = c.smooth = true, c.tempo = c.beat.found();
+    c.space = 0, c.firework = false, c.effects = kAllEffects & ~8u, c.boss = BossMode::End, c.bossSeed = 5, c.startSpeed = startSpeedOf(c.beat, c.difficulty);
+    for (auto& o : c.offIn) o = {45, 286, 1329, 1330};
+    auto level = buildWithBoss(c);
+    std::vector<BuildObject> real;
+    for (auto const& part : string::split(text, ";")) {
+        auto const k = string::split(part, ",");
+        std::map<std::string, std::string> d;
+        for (size_t i = 0; i + 1 < k.size(); i += 2) d[k[i]] = k[i + 1];
+        if (!d.contains("1") || !d.contains("2") || d.contains("121")) continue;
+        auto num = [&](char const* key, float other) { auto it = d.find(key); return it == d.end() ? other : std::strtof(it->second.c_str(), nullptr); };
+        BuildObject o;
+        o.id = static_cast<int>(num("1", 0)), o.x = num("2", 0), o.y = num("3", 0), o.flipX = d.contains("4"), o.flipY = d.contains("5"), o.rot = num("6", 0), o.offset = num("54", 0), o.tall = num("129", 1);
+        real.push_back(o);
+    }
+    if (std::getenv("YFAD_FRESH")) {  // or the same settings, built and buffed three times by this version
+        for (int i = 0; i < 3; ++i) if (auto t = retune(level, c, true, 10 + i); t.level.verified) level = t.level;
+        real = level.objects;
+    }
+    std::set<std::tuple<int, int, int>> has;
+    for (auto const& o : real) has.insert({o.id, static_cast<int>(o.x), static_cast<int>(o.y)});
+    int same = 0, all = 0;
+    for (auto const& o : level.objects) if (!o.look && !o.group) ++all, same += has.contains({o.id, static_cast<int>(o.x), static_cast<int>(o.y)});
+    f << "bpm " << c.beat.bpm() << " offset " << c.beat.offset << ", " << level.objects.size() << " objects, " << same << " of " << all << " are in the level of the player" << std::endl;
+    std::erase_if(real, [](BuildObject const& o) { return hitbox(o.id).w <= 0; });
+    level.objects = std::move(real);
+    static BuildResult c2;
+    c2 = level;
+    static std::vector<macro::Press> p2;
+    std::vector<BotRun> runs;
+    static std::vector<std::string> names;
+    for (int round = std::getenv("YFAD_COINS") ? 1 : 0; round < (std::getenv("YFAD_COINS") ? 2 : 3); ++round) for (bool blind : {true, false}) {
+        if (blind && std::getenv("YFAD_COINS")) continue;
+        uint32_t frames = 0;
+        int coins = 0;
+        auto clicker = std::make_shared<macro::Clicker>();
+        clicker->blind = blind;
+        auto presses = macro::pressesOf(level, c, frames, round ? &coins : nullptr);
+        if (!round && blind) f << presses.size() << " clicks, end " << level.endX << std::endl;
+        clicker->start(presses, level, c);
+        if (!round) p2 = presses;
+        BotRun run;
+        run.level = text, run.lives = 4;
+        if (std::getenv("YFAD_FRESH")) {
+            run.level = text.substr(0, text.find(';') + 1);
+            for (auto const& o : level.objects) run.level += fmt::format("1,{},2,{},3,{}{};", o.id, o.x, o.y, (o.flipX ? ",4,1" : std::string()) + (o.flipY ? ",5,1" : "") + (o.rot != 0 ? fmt::format(",6,{:.0f}", o.rot) : "") + (o.offset != 0 ? fmt::format(",54,{}", o.offset) : "") + (o.tall != 1 ? fmt::format(",128,1,129,{}", o.tall) : "") + (o.look ? ",121,1" : ""));
+        }
+        run.input = [clicker, x = 0.f](BotStep const& s) mutable {
+            static std::vector<BotStep> last;
+            if (s.frame <= 2) {
+                while (last.size() > 2 && last[last.size() - 2].x == last.back().x) last.pop_back();
+                if (x > 50 && last.size() > 45) {  // the game next to the simulator with the same clicks, where they first differ
+                    Simulator const sim(c2.objects);
+                    Simulator::State q;
+                    q.mode = c.startMode, q.speed = c.startSpeed, q.y = halfOf(q.mode, false);
+                    size_t at = 0;
+                    while (at < last.size() && last[at].x <= 0) ++at;
+                    if (at < last.size()) q.x = last[at].x;
+                    std::vector<std::string> lines;
+                    int more = -1;
+                    for (; at + 1 < last.size() && more; ++at) {
+                        auto const& g = last[at];
+                        lines.push_back(fmt::format("      game x {:.1f} y {:.1f} v {:.2f} {}{}{}| sim x {:.1f} y {:.1f} v {:.2f} mode {} mini {} speed {} {}{}{}", g.x, g.y - 90, g.vy, g.ground ? "ground " : "", g.down ? "hold " : "", g.flipped ? "flipped " : "",
+                            q.x, q.y, q.v, static_cast<int>(q.mode), q.mini, q.speed, q.ground ? "ground " : "", q.flipped ? "flipped " : "", q.dead ? "DEAD" : ""));
+                        if (more < 0 && std::abs(g.y - 90 - q.y) > 1.5) more = 6;
+                        if (more > 0) --more;
+                        sim.step(q, last[at + 1].down);
+                    }
+                    for (size_t k = lines.size() > 22 ? lines.size() - 22 : 0; k < lines.size(); ++k) f << lines[k] << std::endl;
+                    for (auto const& o : c2.objects) if (std::abs(o.x - q.x) < 50 && o.id != 1) f << "      " << o.id << " at " << o.x << " " << o.y << " rot " << o.rot << " flip " << o.flipY << std::endl;
+                }
+                last.clear();
+            }
+            last.push_back(s);
+            if (s.frame <= 2 && x > 50) f << "   crashed at " << x << std::endl, clicker->again(x);
+            x = s.x;
+            return clicker->want({s.x, s.y - 90, s.vy, s.ground, s.flipped});
+        };
+        runs.push_back(run);
+        names.push_back(fmt::format("{}{}", blind ? "old" : "new", round ? " with coins" : ""));
+    }
+    CCScheduler::get()->setTimeScale(6);
+    botPlay(runs, [](size_t i, BotResult const& r) { f << names[i] << ": " << (r.completed ? "done" : "FAILED") << " at " << r.x << ", coins " << r.coins << ", crashed " << Bot::get()->deaths << " times, by " << r.killer << std::endl; },
+        [] { f << "DONE" << std::endl; std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
+}
+
+/// YFAD_DEV=spiders : at which distance does a spider pad, orb or click still take a plank or block next to the player?
+void devSpiders() {
+    using namespace yfad;
+    static std::ofstream f(devOut() + "/spiders.txt");
+    static std::vector<std::string> names;
+    static std::vector<std::vector<BuildObject>> levels;
+    std::vector<BotRun> runs;
+    // kinds: a pad while walking, an orb, a click of the spider, a pad while falling
+    int const first = std::getenv("YFAD_KIND") ? std::atoi(std::getenv("YFAD_KIND")) : 0;
+    for (int speed : {0, 3}) for (int kind = first; kind < 4; ++kind) for (int what : {part::Plank}) for (int behind = 12; behind <= 32; behind += 2) {
+        int const d = (kind == 0 ? -29 : kind == 1 ? -8 : kind == 3 ? 18 : 0) - behind;
+        std::vector<BuildObject> o;
+        for (int x = 15; x < 900; x += 30) o.push_back({part::Block, static_cast<float>(x), 255});
+        o.push_back({what, 300.f + d, what == part::Plank ? 217.f : 195.f, what == part::Plank});
+        if (speed) o.push_back({part::Speeds[speed], 60, 45});
+        if (kind % 3 == 0) o.push_back({part::PadSpider, 300, 5.5f});
+        if (kind == 1) o.push_back({part::OrbSpider, 300, 70});
+        if (kind == 2) o.push_back({part::Modes[6], 100, 45});
+        BotRun r;
+        for (auto const& b : o) r.objects += fmt::format("1,{},2,{},3,{}{};", b.id, b.x, b.y, b.flipY ? ",5,1" : "");
+        r.input = [kind](BotStep const& s) { return kind == 3 ? s.x > 190 && s.x < 196 : kind == 1 ? (s.x > 255 && s.x < 262) || (s.x > 290 && s.x < 300) : kind == 2 && s.x > 300 && s.x < 304; };
+        r.until = 330;
+        runs.push_back(r), levels.push_back(o);
+        names.push_back(fmt::format("speed {} {} {} {}", speed, kind == 0 ? "pad" : kind == 1 ? "orb" : kind == 2 ? "click" : "falling", what, d));
+    }
+    CCScheduler::get()->setTimeScale(6);
+    botPlay(runs, [](size_t i, BotResult const& r) {
+        Simulator const sim(levels[i]);
+        Simulator::State s;
+        size_t at = 0;
+        while (at < r.steps.size() && r.steps[at].x <= 0) ++at;
+        if (at < r.steps.size()) s.x = r.steps[at].x;
+        f << names[i];
+        double was = 0, simWas = 0;
+        bool game = false, ours = false;
+        for (; at + 1 < r.steps.size() && !(game && ours); ++at) {
+            auto const& g = r.steps[at];
+            if (!game && g.y - 90 - was > 60 && g.x > 150) game = true, f << fmt::format(" game to {:.1f} at x {:.2f}", g.y - 90, g.x - 300);
+            if (!ours && s.y - simWas > 60 && s.x > 150) ours = true, f << fmt::format(" sim to {:.1f} at x {:.2f}", s.y, s.x - 300);
+            was = g.y - 90, simWas = s.y;
+            sim.step(s, r.steps[at + 1].down);
+        }
+        f << (r.died ? " died" : "") << std::endl;
+    }, [] { f << "DONE" << std::endl; std::ofstream(devOut() + "/done.txt") << "ok"; TerminateProcess(GetCurrentProcess(), 0); });
 }
 
 /// YFAD_DEV=switch : what every portal does to the vertical speed, from every form into every other

@@ -1181,15 +1181,12 @@ namespace {
                 if (white) t.role = 0, t.color = {255, 255, 255};
                 if (!m_config.ranged || (t.x >= m_config.rangeFrom && t.x < m_config.rangeTo)) m_triggers.push_back(t);
             };
-            int const glow = m_channels.at(look + static_cast<size_t>(Role::Glow)), detail = m_channels.at(look + static_cast<size_t>(Role::Detail)), light = m_channels.at(look + static_cast<size_t>(Role::Light));
+            int const glow = m_channels.at(look + static_cast<size_t>(Role::Glow)), light = m_channels.at(look + static_cast<size_t>(Role::Light));
             float const hue = (rng.chance(0.5f) ? 1.f : -1.f) * rng.range(25, 50);  // of the sky; the lights turn further
             add(trigger::Pulse, 0, d.time, 0, 0, 0.05f, 0.5f, 1000, true);
-            add(trigger::Pulse, 1, d.time, 0, 0, 0.05f, 0.5f, 1001, true);
             add(trigger::Shake, 2, d.time, 2.f, 0.25f, 0, 0);
             int row = 3;
-            for (int target : {1000, 1001, glow, detail, light}) add(trigger::Pulse, row++, d.time + 0.02f, target >= 1000 ? hue : hue * 2.5f, 0.05f, std::max(0.2f, d.length - 0.5f), 0.5f, target);
-            float const step = static_cast<float>(beat.period);
-            for (int i = 1; i < 32 && i * step < d.length; ++i) add(trigger::Pulse, 8, d.time + i * step, 1.7f, 0, 0.02f, step * 0.8f, glow);
+            for (int target : {1000, 1001, glow, light}) add(trigger::Pulse, row++, d.time + 0.02f, target >= 1000 ? hue : hue * 2.5f, 0.05f, std::max(0.2f, d.length - 0.5f), 0.5f, target);
         }
     }
 

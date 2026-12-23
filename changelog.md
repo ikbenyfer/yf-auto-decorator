@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1.1
+- **Describe** has its own button and knows hundreds of new words, also with a typing error: "creepy haunted house", "beach with sharks", "hallowen".
+- It also knows the gamemodes: type "ship and wave", "only ball" or "no ufo" and the level is built with just those.
+- The **boss fight** is off every time you start the game.
+- **Far fewer pulses**: built levels no longer flash on every beat, only now and then in the loud parts. The drop effects are calmer too.
+- **Play Macro** no longer crashes after a purple spider orb: it thought the cube could jump again right away there, and a buff put a spike in that spot. Spider orbs and pads next to a small plank are fixed too. Build the level again for this.
+- It also hardly crashes any more in buffed levels and hard demons: before every click it looks ahead from where the player really is and takes the safest moment. A buff also always leaves a little more time for a click.
+
 ## v2.1.0
 - **No block limit any more**: every block gets decorated, also in very big levels. Is that too slow on your device? The mod settings still have a limit, that is off.
 - New button **More** in the menu, with:

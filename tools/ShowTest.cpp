@@ -338,6 +338,11 @@ namespace {
             if (m_kind == "playmacro") {
                 // Build Level, Macro, Play Macro: the level opens and the mod plays it
                 then(5.f, [] {});
+                if (std::getenv("YFAD_LIKE")) then(0.1f, [] {  // the options of a player whose macro crashed
+                    auto& o = buildOptions();
+                    o.boss = 1, o.space = 0, o.smooth = true, o.firework = false, o.seconds = 40;
+                    for (auto& off : o.off) off = {45, 286, 1329, 1330};
+                });
                 then(0.5f, [this] { currentConfig() = GenerationConfig::forStyle(std::getenv("YFAD_STYLE") ? styleIndex(std::getenv("YFAD_STYLE")) : 8); DecoratorPopup::open(LevelEditorLayer::get()); });
                 then(1.f, [this] { press("build-level"); });
                 then(1.f, [this] { press(std::getenv("YFAD_MACRO_HARD") ? std::getenv("YFAD_MACRO_HARD") : "difficulty-4"); });
@@ -346,8 +351,8 @@ namespace {
                 then(1.f, [this] { if (std::getenv("YFAD_SHOW_FILM")) devRecordStart(devOut() + "/show_playmacro", 30 * 60); });
                 if (std::getenv("YFAD_TUNE")) {
                     then(1.f, [this] { devScreenshot("tune_build"), press("tune"); });
-                    then(1.f, [this] { press(std::getenv("YFAD_TUNE")); });
-                    then(5.f, [this] { devScreenshot("tune_done"); });
+                    for (int i = 0; i < 3; ++i) then(i ? 6.f : 1.f, [this] { press(std::getenv("YFAD_TUNE")); });
+                    then(6.f, [this] { devScreenshot("tune_done"); });
                     then(0.3f, [this] { closeTop(); m_hold = true; this->waitBuilt(0); });
                     then(1.f, [this] { devScreenshot("tune_after"), press("build-level"); });
                     then(1.f, [] {});

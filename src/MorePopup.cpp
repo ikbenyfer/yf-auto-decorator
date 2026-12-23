@@ -1,4 +1,5 @@
 #include "MorePopup.hpp"
+#include "BuildPopup.hpp"
 #include "Compat.hpp"
 #include "DecoratorPopup.hpp"
 #include "Fit.hpp"
@@ -87,9 +88,16 @@ namespace {
         std::function<void(Described const&, int)> m_done;  // 0 = only the settings, 1 = decorate, 2 = build
 
         static std::string about(Described const& d) {
-            if (d.understood.empty()) return lang::tr("Type words like: dark, ice, fast, red, easy demon, 90 seconds");
+            if (d.understood.empty()) return lang::tr("Type words like: dark, ice, fast, red, ship and wave, easy demon, 90 seconds");
             auto out = fmt::format("{}: {}", lang::tr("Theme"), d.config.styleDef().name);
             if (d.difficulty >= 0) out += fmt::format(", {}", lang::tr(kDifficultyNames[static_cast<size_t>(d.difficulty)]));
+            if (d.modes) {
+                constexpr std::array names {"Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Swing"};
+                std::vector<std::string> list;
+                for (int i = 0; i < kModeCount; ++i) if (d.modes >> i & 1) list.push_back(names[i]);
+                out += fmt::format(", {}", d.modes == (1 << kModeCount) - 1 ? std::string(lang::tr("all gamemodes")) : fmt::format("{}", fmt::join(list, " + ")));
+            }
+            if (d.boss == 1) out += fmt::format(", {}", lang::tr("boss at the end"));
             if (d.seconds) out += fmt::format(", {} s", d.seconds);
             return out + fmt::format("  ({})", fmt::join(d.understood, ", "));
         }
@@ -105,7 +113,7 @@ namespace {
             m_done = std::move(done);
             this->setID("describe-popup"_spr);
             this->setTitle("Describe your level");
-            m_input = TextInput::create(360.f, "dark, ice, fast", "chatFont.fnt");
+            m_input = TextInput::create(360.f, "dark, ice, ship and wave", "chatFont.fnt");
             m_input->setCommonFilter(CommonFilter::Any);
             m_input->setMaxCharCount(120);
             m_input->setPosition({200, 104});
@@ -324,7 +332,6 @@ namespace {
             text(m_mainLayer, o.about, {x + 17, y - 7}, 0.55f, 172, "chatFont.fnt");
         }
         Action const actionsList[] {
-            {"describe", "Describe", "Type what you want: dark, ice, fast.", menu_selector(MorePopup::onDescribe)},
             {"theme-parts", "Theme Parts", "Another theme further in the level.", menu_selector(MorePopup::onParts)},
             {"redo-selection", "Selected Part", "Decorates only where you selected objects.", menu_selector(MorePopup::onSelection)},
             {"copy-style", "Copy Style", "The colors and mood of a level you like.", menu_selector(MorePopup::onCopyStyle)},
@@ -333,8 +340,8 @@ namespace {
         };
         for (size_t i = 0; i < std::size(actionsList); ++i) {
             auto const& a = actionsList[i];
-            float const x = i % 2 ? 325.f : 115.f, y = 138.f - (i / 2) * 44;
-            button(this, a.callback, m_buttonMenu, a.name, i < 4 ? "GJ_button_01.png" : "GJ_button_02.png", {x, y}, 150, a.id);
+            float const x = i == 4 ? 220.f : i % 2 ? 325.f : 115.f, y = 138.f - (i / 2) * 44;
+            button(this, a.callback, m_buttonMenu, a.name, i < 3 ? "GJ_button_01.png" : "GJ_button_02.png", {x, y}, 150, a.id);
             text(m_mainLayer, a.about, {x, y - 18}, 0.5f, 200, "chatFont.fnt", {0.5f, 0.5f});
         }
         return true;
@@ -355,12 +362,16 @@ namespace {
         c.disabledObjects.clear();
     }
 
-    void MorePopup::onDescribe(CCObject*) {
-        make<DescribePopup>([self = Ref<MorePopup>(this)](Described const& found, int what) {
+    void MorePopup::describe(std::function<void(Described const&, int)> done) {
+        make<DescribePopup>([done = std::move(done)](Described const& found, int what) {
             useLook(found.config);
-            auto described = self->m_do.described;
-            self->close("Theme: " + currentConfig().name + ".");
-            if (what && described) described(found, what == 2);
+            if (what != 1) {  // also for the next level when nothing is built now
+                auto& o = buildOptions();
+                if (found.seconds) o.seconds = found.seconds;
+                if (found.modes) for (int i = 0; i < kModeCount; ++i) o.modes[i] = found.modes >> i & 1;
+                if (found.boss >= 0) o.boss = found.boss;
+            }
+            done(found, what);
         });
     }
     void MorePopup::onParts(CCObject*) {

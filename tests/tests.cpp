@@ -6,6 +6,7 @@
 #include "DecorationGenerator.hpp"
 #include "LevelBuilder.hpp"
 #include "ThemeTools.hpp"
+#include "Effects.hpp"
 #include <set>
 #include <tuple>
 #include <chrono>
@@ -417,6 +418,35 @@ void testDecoBlocks() {
     }
 }
 
+/// Measured in the game: a cube that holds the button does not jump on the ground a spider orb brings it to.
+void testSpiderOrb() {
+    // A plank that is behind the middle of the player does not stop the orb.
+    for (auto [behind, y] : {std::pair {12.f, 195.f}, {14.f, 195.f}, {17.f, 225.f}, {24.f, 225.f}, {-26.f, 195.f}, {-33.f, 225.f}}) {
+        std::vector<BuildObject> objects;
+        for (int i = 0; i < 40; ++i) objects.push_back({part::Block, i * 30 + 15.f, 255});
+        objects.push_back({part::Plank, 200 - behind, 217, true}), objects.push_back({part::OrbSpider, 200, 70});
+        Simulator::State s;
+        s.x = 200, s.y = 70, s.ground = false;
+        Simulator(objects).step(s, true);
+        CHECK(std::abs(s.y - y) < 0.1, "plank %.0f behind: %.1f", behind, s.y);
+    }
+    for (bool let : {false, true}) {
+        std::vector<BuildObject> objects;
+        for (int i = 0; i < 40; ++i) objects.push_back({part::Block, i * 30 + 15.f, 255});
+        BuildObject orb {part::OrbSpider, 200, 70};
+        orb.rot = 180;
+        objects.push_back(orb);
+        Simulator const sim(objects);
+        Simulator::State s;
+        s.x = 199, s.y = 70, s.ground = false, s.flipped = true;
+        sim.step(s, true);
+        CHECK(s.ground && std::abs(s.y - 15) < 0.1, "the orb brings it to the ground: %.1f", s.y);
+        if (let) sim.step(s, false);
+        for (int i = 0; i < 10; ++i) sim.step(s, true);
+        CHECK(let ? s.y > 20 : std::abs(s.y - 15) < 0.1, "let go %d: %.1f", let, s.y);
+    }
+}
+
 void testDecoStyles() {
     std::vector<ObjInfo> v;
     for (int c = 0; c < 40; ++c) { ObjInfo o; o.kind = ObjKind::Solid; o.x = c * 30 + 15; o.y = 15; v.push_back(o); }
@@ -546,6 +576,33 @@ static void testIdeas() {
             CHECK(d.difficulty == t.difficulty, "%s: difficulty %d", t.text, d.difficulty);
             CHECK(d.seconds == t.seconds, "%s: %d seconds", t.text, d.seconds);
         }
+        auto bits = [](std::initializer_list<Mode> list) { int b = 0; for (auto m : list) b |= 1 << static_cast<int>(m); return b; };
+        struct Forms { char const* text; int modes; char const* style; };
+        for (auto const& t : {Forms {"dark, ice, ship and wave", bits({Mode::Ship, Mode::Wave}), "ice"}, {"alleen ship", bits({Mode::Ship}), "candy"}, {"geen bal of ufo", 255 & ~bits({Mode::Ball, Mode::Ufo}), "candy"},
+                {"no wave, fire", 255 & ~bits({Mode::Wave}), "fire"}, {"ship en ball maar geen ship", bits({Mode::Ball}), "candy"}, {"tidal wave", 0, "tidal-wave"}, {"tidal wave with wave", bits({Mode::Wave}), "tidal-wave"},
+                {"cube ship ball ufo wave robot spider swing", 255, "candy"}, {"all gamemodes, neon", 255, "neon"}, {"robots en spinnen", bits({Mode::Robot, Mode::Spider}), "candy"}, {"space", 0, "space"}, {"geen ship", 254 & ~bits({Mode::Ship}) | 1, "candy"},
+                {"no cube or ship or ball or ufo or wave or robot or spider or swing", 0, "candy"}, {"geen", 0, "candy"}}) {
+            auto d = describe(t.text, now);
+            CHECK(d.modes == t.modes, "%s: gamemodes %d instead of %d", t.text, d.modes, t.modes);
+            CHECK(d.config.styleDef().key == t.style, "%s: %s", t.text, d.config.styleDef().key.c_str());
+        }
+        // Other words, typing errors, whole sentences
+        struct Loose { char const* text; char const* style; };
+        for (auto const& t : {Loose {"een griezelig spookhuis met zombies", "halloween"}, {"on the beach with coral", "aqua"}, {"draken en magma", "fire"}, {"alien universe", "space"}, {"tropical temple", "jungle"}, {"pyramids", "desert"}, {"santa", "christmas"}, {"chocolade", "candy"},
+                {"diamanten", "crystal-cave"}, {"koning en ridders", "castle"}, {"magical unicorn", "final-fantasy"}, {"radioactief lab", "toxic"}, {"hallowen", "halloween"}, {"cyberpnuk", "cyberpunk"}, {"woestijm", "desert"}, {"minecraft", "arcade"}, {"moord en bloed", "slaughter"},
+                {"ik wil graag een level met heel veel blokken", "candy"}, {"please make something great with other things", "candy"}, {"a level where there is water", "aqua"}, {"steampnk treinen", "steampunk"}, {"vloedgolf", "tidal-wave"}, {"hacker matrix", "cyberpunk"}, {"backrooms", "nullscapes"}, {"emptiness", "null"}, {"rusty warehouse", "industrial"}, {"paradijs", "cloud-kingdom"}}) {
+            auto d = describe(t.text, now);
+            CHECK(d.config.styleDef().key == t.style, "%s: %s", t.text, d.config.styleDef().key.c_str());
+        }
+        CHECK(describe("lastig, vliegen", now).difficulty == 3 && describe("lastig, vliegen", now).modes == bits({Mode::Ship}), "flying");
+        CHECK(describe("beginner", now).difficulty == 0 && describe("razendsnel", now).difficulty == 4 && describe("eindeloos", now).seconds == 120, "more words");
+        CHECK(describe("eindbaas", now).boss == 1 && describe("no boss", now).boss == 0 && describe("fire", now).boss == -1, "boss");
+        CHECK(describe("ik wil graag een level met heel veel blokken", now).understood.empty(), "plain words");
+        CHECK(describe("griezelig", now).understood == std::vector<std::string> {"griezelig"}, "shows what was typed");
+        for (auto const& [from, to] : {std::pair {"crimson", 0}, {"navy", 2}, {"lime", 1}}) {
+            auto const g = describe(from, now).config.palette.roles[static_cast<size_t>(Role::Glow)];
+            CHECK((to == 0 ? g.r : to == 1 ? g.g : g.b) > 180, "%s", from);
+        }
         auto light = [](RGB c) { return c.r + c.g + c.b; };
         auto dark = describe("dark candy", now), bright = describe("bright candy", now), red = describe("rood neon", now);
         CHECK(light(dark.config.palette.sky) < light(now.palette.sky) && light(dark.config.palette.sky) < light(bright.config.palette.sky), "dark is darker");
@@ -568,6 +625,16 @@ static void testIdeas() {
         }
         for (char const* bad : {"", ";", "abc", "kS38,;1,1;", "kS38,1_,;;;1,,2,;", "kS38,6_1_9_1|||,;1"}) CHECK(!styleOfLevel(bad, GenerationConfig::forStyle(0)), "%s", bad);
     }
+    for (uint64_t seed : {3, 8}) {   // the sky pulses only now and then
+        BuildConfig c;
+        c.everything = true, c.difficulty = Difficulty::Normal, c.seconds = 40, c.seed = seed, c.effects = 1u << static_cast<int>(Effect::Pulse);
+        c.beat.confidence = 1, c.beat.period = 0.4, c.beat.energy.assign(60, 0.9f);
+        auto const built = LevelBuilder::build(c);
+        CHECK(built.verified, "a level");
+        auto const plan = planEffects(built, c);
+        CHECK(plan.size() >= 2 && plan.size() <= 11, "%zu pulses in %.0f seconds", plan.size(), built.seconds);
+        std::printf("%zu pulses in %.0f seconds\n", plan.size(), built.seconds);
+    }
     {   // drops
         BeatMap b;
         b.confidence = 1, b.period = 0.5;
@@ -585,7 +652,7 @@ int main() {
     auto const* only = std::getenv("YFAD_PART");
     auto part = [&](int n) { return !only || std::atoi(only) == n; };
     if (part(1)) testBeat(), testBackground();
-    if (part(2)) testDecoBlocks(), testDecoStyles(), testDaily(), testAnalyzer(), testDatabase();
+    if (part(2)) testDecoBlocks(), testDecoStyles(), testSpiderOrb(), testDaily(), testAnalyzer(), testDatabase();
     if (part(3)) testLevelBuilder();
     if (part(4)) testStyles(), testSettings(), testSymmetry(), testExistingDecoration(), testLarge();
     if (part(5)) testIdeas();

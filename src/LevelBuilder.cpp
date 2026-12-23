@@ -142,15 +142,20 @@ namespace {
             return std::abs(o.x - s.x) < o.hw + own && std::abs(o.y - s.y) < o.hh + own;
         };
         // The spider, its orb and its pad: straight to the surface on the other side
-        auto teleport = [&](int way, double x) {  // 1 = up
+        // Measured: what is behind the middle of the player does not count for an orb and a click. For a pad it mostly
+        // does, but not always, so a pad where it matters counts as a crash.
+        auto teleport = [&](int way, double x, bool pad = false) {  // 1 = up
             s.flipped = way > 0;
             gravity = -way;
-            double target = gravity > 0 ? half : top > 0 ? top - half : 1e9;
+            double target = gravity > 0 ? half : top > 0 ? top - half : 1e9, passed = target;
+            double& ahead = target;
             each([&](Shape const& o) {
-                if (!isSolid(o.id) || std::abs(o.x - x) >= o.hw + half) return;
+                if (!isSolid(o.id) || std::abs(o.x - x) >= o.hw + half || (!pad && s.x - o.x > o.hw)) return;
+                double& target = s.x - o.x > o.hw - 3 && pad ? passed : ahead;
                 double at = o.y + gravity * (o.hh + half);
                 if (gravity > 0 ? at <= s.y + 0.01 && at > target : at >= s.y - 0.01 && at < target) target = at;
             });
+            if (pad && (gravity > 0 ? passed > target + 0.01 : passed < target - 0.01)) s.dead = true;
             if (target > 1e8) s.dead = true;
             each([&](Shape const& o) {
                 if (!isHazard(o.id) || std::abs(o.x - x) >= o.hw + half) return;
@@ -195,7 +200,7 @@ namespace {
         else if (orb == part::OrbSpider) s.stuck = true;
         if (!s.dash && orb != part::OrbSpider) switch (s.mode) {
             case Mode::Cube: {
-                if (down && s.ground) s.v = gravity * jumpSpeed, s.ground = false, s.ramp = 0;
+                if (down && s.ground && !s.stuck) s.v = gravity * jumpSpeed, s.ground = false, s.ramp = 0;  // after a spider orb the button has to be let go first
                 if (!s.ground) s.v -= gravity * pull;
                 break;
             }
@@ -380,7 +385,7 @@ namespace {
             else if (isPad(o.id) && s.usedPad != o.x) {
                 s.usedPad = o.x;
                 s.ramp = 0;
-                if (o.id == part::PadSpider) return teleport(o.flipY ? -1 : 1, s.x);
+                if (o.id == part::PadSpider) return teleport(o.flipY ? -1 : 1, s.x, true);
                 if (o.id == part::PadBlue) s.flipped = !s.flipped;
                 s.fast = o.id == part::PadRed;
                 s.boost = 0;

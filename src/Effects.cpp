@@ -6,7 +6,7 @@
 
 namespace yfad {
     std::array<EffectInfo, kEffectCount> const kEffects {{
-        {"pulse", "Beat pulse", "The sky and the ground light up on the beat."},
+        {"pulse", "Beat pulse", "The sky lights up now and then, on the beat."},
         {"colors", "Color shift", "Every part gets its own shade."},
         {"enter", "Moving blocks", "Blocks slide into place before you get there."},
         {"zoom", "Zoom", "The camera goes closer or further away."},
@@ -99,15 +99,15 @@ namespace yfad {
         while (total - parts.back() > 16) parts.push_back(onBar(parts.back() + static_cast<float>(beat * 16)));
 
         if (has(Effect::Pulse)) {
+            // Only now and then: the first beat of a bar in the loud parts, never within four seconds of the last one
+            double last = -100;
             int i = 0;
-            for (double t = offset; t < total - 0.3; t = config.beat.at(++i * 4)) {
-                bool const strong = i % 4 == 0;
+            for (double t = offset; t < total - 0.3; t = config.beat.at(++i * 16)) {
                 float const e = loud(t);
-                // Quiet parts only on the first beat of a bar, loud ones on every beat and brighter
-                if (!strong && e < 0.35f) continue;
-                float const fade = static_cast<float>(std::min(0.5, beat * 0.9));
-                add(trigger::Pulse, 0, static_cast<float>(t), (strong ? 1.4f : 1.15f) + 0.5f * e, 0, 0.02f, fade, 1000);
-                if (strong || e > 0.75f) add(trigger::Pulse, 1, static_cast<float>(t), 1.4f + 0.6f * e, 0, 0.02f, fade, 1001);
+                bool const part = std::any_of(parts.begin(), parts.end(), [&](float p) { return std::abs(p - t) < beat; });
+                if (t - last < 4 || (!part && e < 0.55f)) continue;
+                last = t;
+                add(trigger::Pulse, 0, static_cast<float>(t), 1.15f + 0.4f * e, 0, 0.02f, static_cast<float>(std::min(0.6, beat * 1.2)), 1000);
             }
         }
 

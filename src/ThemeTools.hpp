@@ -15,6 +15,8 @@ namespace yfad {
         GenerationConfig config;
         int difficulty = -1;                  // Difficulty, or -1 when nothing was said about it
         int seconds = 0;                      // 0 = nothing said
+        int modes = 0;                        // a bit for every Mode that may be used; 0 = nothing said
+        int boss = -1;                        // BossMode: 0 = none, 1 = at the end; -1 = nothing said
         std::vector<std::string> understood;  // the words that were used
     };
     Described describe(std::string_view text, GenerationConfig const& now);

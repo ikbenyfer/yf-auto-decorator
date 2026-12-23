@@ -26,7 +26,7 @@ Alle onderdelen en alle versies zijn open voor iedereen. De knop **Update** haal
 
 ## Meer
 
-De knop **More** in het menu: je level omschrijven met woorden, 3D-blokken, weinig detail voor langzame telefoons, effecten op de drop, een intro en einde, een ander thema per stuk, alleen een gekozen stuk versieren, de stijl van een level kopiëren, en je thema delen met een code. **Detail Level** gaat tot 200%.
+Met **Describe** omschrijf je je level in gewone woorden. Onder de knop **More**: 3D-blokken, weinig detail voor langzame telefoons, effecten op de drop, een intro en einde, een ander thema per stuk, alleen een gekozen stuk versieren, de stijl van een level kopiëren, en je thema delen met een code. **Detail Level** gaat tot 200%.
 
 ## Deco Blocks
 
