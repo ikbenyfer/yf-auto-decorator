@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.0.9
+- **Android 32-bit met Geometry Dash 2.2081**: het bestand voor 2.2081 werkt nu ook op 32-bit telefoons, niet alleen op 64-bit.
+
 ## v2.0.8
 - Keys maken, gebruiken en uitzetten kan nu ook op een telefoon. Een computer is niet meer nodig.
 - Nieuwe rank **Admin**: een betatester die ook beta keys kan maken, in het nieuwe **Adminmenu**.

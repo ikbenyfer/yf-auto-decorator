@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.0.9
+- **Android 32 bit with Geometry Dash 2.2081**: the file for 2.2081 now also works on 32 bit phones, not only on 64 bit.
+
 ## v2.0.8
 - Keys can now be made, used and switched off on a phone as well. A computer is no longer needed.
 - New rank **Admin**: a beta playtester who can also make beta keys, in the new **Admin Menu**.

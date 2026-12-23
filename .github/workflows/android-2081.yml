@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [Android32, Android64]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -27,9 +31,16 @@ jobs:
       - uses: geode-sdk/build-geode-mod@main
         with:
           sdk: v5.11.2
-          target: Android64
+          target: ${{ matrix.target }}
+          combine: true
           configure-args: "-DCMAKE_MAKE_PROGRAM=${{ runner.temp }}/ninja-k"
+  package:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: geode-sdk/build-geode-mod/combine@main
+        id: build
       - uses: actions/upload-artifact@v4
         with:
-          name: android64-2.2081
-          path: "**/*.geode"
+          name: android-2.2081
+          path: ${{ steps.build.outputs.build-output }}
