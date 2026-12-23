@@ -132,7 +132,8 @@ namespace yfad {
         };
 
         // The decorated area follows gameplay only; far away triggers or text do not stretch it.
-        constexpr int maxCols = 20000, maxRows = 400;
+        // The memory for it is limited, not the level: this is more than an hour and a half of playing.
+        constexpr int cells = 24'000'000, minRows = 400, maxCols = cells / minRows;
         int c0 = INT32_MAX, c1 = INT32_MIN, r0 = INT32_MAX, r1 = INT32_MIN;
         for (auto const& o : objects) {
             if (!gameplay(o) || !std::isfinite(o.x) || !std::isfinite(o.y)) continue;
@@ -146,10 +147,11 @@ namespace yfad {
         c1 += 8;
         r0 = std::clamp(r0, -200, 0);
         r1 = std::max(r1 + 4, 11);  // at least one screen high
+        a.cols = std::clamp(c1 - c0 + 1, 1, maxCols);
+        int const maxRows = cells / a.cols;
         a.clipped = c1 - c0 + 1 > maxCols || r1 - r0 + 1 > maxRows;
         a.c0 = c0;
         a.r0 = r0;
-        a.cols = std::clamp(c1 - c0 + 1, 1, maxCols);
         a.rows = std::clamp(r1 - r0 + 1, 1, maxRows);
         a.grid.assign(static_cast<size_t>(a.cols) * a.rows, 0);
 

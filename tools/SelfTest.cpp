@@ -399,7 +399,8 @@ namespace {
             auto layer = editorLayer();
             editor::removeGenerated(layer);
             std::string s;
-            for (int c = 150; c < 3650; ++c) {
+            int const columns = std::getenv("YFAD_BIG") ? std::atoi(std::getenv("YFAD_BIG")) : 3500;
+            for (int c = 150; c < 150 + columns; ++c) {
                 for (int r = 0; r < 2 + (c / 9) % 7; ++r) s += cell(1, c, r);
                 if (c % 9 == 4) s += cell(8, c, 2 + (c / 9) % 7);
             }
@@ -412,8 +413,14 @@ namespace {
             auto t0 = std::chrono::steady_clock::now();
             GenerationJob::start(layer, config, nullptr, [this, t0](JobResult const& r) {
                 auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-                check(r.ok() && r.placed > 5000 && r.placed <= 20000, fmt::format("large level: {} objects + {} placed in {:.2f} s, {} dropped", m_count, r.placed, seconds, r.dropped));
+                check(r.ok() && r.placed > 5000 && !r.dropped, fmt::format("large level: {} objects + {} placed in {:.2f} s, {} dropped", m_count, r.placed, seconds, r.dropped));
                 auto layer = editorLayer();
+                check(editorLayer()->m_objects->count() == m_count + r.placed, "all objects are in the level");
+                auto t2 = std::chrono::steady_clock::now();
+                std::string const saved = layer->getLevelString();
+                size_t const inSave = std::count(saved.begin(), saved.end(), ';');
+                note(fmt::format("  saving took {:.2f} s, {} MB, {} parts", std::chrono::duration<double>(std::chrono::steady_clock::now() - t2).count(), saved.size() / 1000000, inSave));
+                check(inSave >= m_count + r.placed, "all objects are saved");
                 check(snapshot(layer) == m_before, "large level is untouched");
                 compare(m_before, snapshot(layer));
                 auto t1 = std::chrono::steady_clock::now();

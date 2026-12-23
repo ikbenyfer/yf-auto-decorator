@@ -15,11 +15,11 @@
 		"sprites": ["resources/*.png"]
 	},
 	"settings": {
-		"max-objects": {
+		"object-limit": {
 			"type": "int",
-			"name": "Max generated objects",
-			"description": "Upper limit for the number of decoration objects in one generation.",
-			"default": 40000, "min": 500, "max": 60000
+			"name": "Object limit",
+			"description": "0 = no limit, so every block is decorated. Only fill in a number if big levels are too slow on your device: the decoration then gets thinner.",
+			"default": 0, "min": 0, "max": 1000000
 		},
 		"backups-per-level": {
 			"type": "int",

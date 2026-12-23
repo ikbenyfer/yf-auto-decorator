@@ -19,7 +19,6 @@ namespace {
     constexpr int kBuiltGroup = 9959;
     // What a boss fight only shows
     constexpr int kBossGroup = 9958;
-    constexpr int kMaxEditorObjects = 80000;
 
     /// What one generation changed. Only valid inside the editor session it was made in.
     struct Session {
@@ -250,7 +249,7 @@ namespace {
             if (o.dynamic && object->m_objectType != GameObjectType::Breakable) {
                 for (int i = 0; i < object->m_groupCount; ++i) if (int const g = (*object->m_groups)[i]; usage.triggerGroups.contains(g)) o.moves.push_back(g);
                 std::sort(o.moves.begin(), o.moves.end());
-                if (o.moves.size() > 6) o.moves.clear();
+                if (o.moves.size() > 8) o.moves.clear();  // an object has room for ten groups, and two are ours
             }
             out.push_back(o);
         }
@@ -1067,12 +1066,6 @@ namespace {
         }
 
         auto old = editor::findGenerated(m_layer);
-        int room = kMaxEditorObjects - static_cast<int>(m_layer->m_objects->count() - old.size());
-        m_config.maxObjects = std::clamp(room, 0, m_config.maxObjects);
-        if (m_config.maxObjects == 0) {
-            m_result.error = "The level already reached the object limit.";
-            return false;
-        }
 
         Usage usage(m_layer);
         for (int i = 0; i < kMarkerPairs && !m_group; ++i) {

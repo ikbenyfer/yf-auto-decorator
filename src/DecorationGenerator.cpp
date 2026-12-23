@@ -820,6 +820,22 @@ namespace {
     }
 }
 
+    /// One lost block far behind the level would otherwise get a background all the way up to it.
+    static void trimBackdrop(std::vector<Placement>& objects, Analysis const& level) {
+        constexpr int reach = 200;  // columns, about twenty seconds
+        std::vector<int> sum(static_cast<size_t>(level.cols) + 1, 0);
+        for (int c = 0; c < level.cols; ++c) {
+            bool used = false;
+            for (int r = 0; r < level.rows && !used; ++r) used = level.grid[static_cast<size_t>(r) * level.cols + c] & ~(CellDecorated | CellBackground);
+            sum[c + 1] = sum[c] + used;
+        }
+        std::erase_if(objects, [&](Placement const& o) {
+            if (!o.backdrop) return false;
+            int const c = static_cast<int>(std::floor(o.x / kCell)) - level.c0;
+            return sum[std::clamp(c + reach + 1, 0, level.cols)] == sum[std::clamp(c - reach, 0, level.cols)];
+        });
+    }
+
     static GenerationResult finish(std::vector<Placement> objects, GenerationConfig const& config) {
         GenerationResult result;
         result.objects = std::move(objects);
@@ -838,6 +854,7 @@ namespace {
         auto level = LevelAnalyzer::analyze(objects);
         auto main = config.onlyBackground ? LevelAnalyzer::analyzeDecoBlocks(objects) : LevelAnalyzer::analyzeUnstyled(objects);
         auto all = Builder(main, level, config).run();
+        trimBackdrop(all, level);
 
         // Deco Blocks with a style of their own
         std::set<int> styles;
@@ -866,7 +883,7 @@ namespace {
         }
         std::vector<std::vector<int>> follows;
         for (auto const& [groups, parts] : movers) {
-            if (follows.size() >= 400) break;
+            if (follows.size() >= 30000) break;  // the number has to fit in Placement::follow
             auto own = config;
             own.background = 0;
             own.levelColors = false;

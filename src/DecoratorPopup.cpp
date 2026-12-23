@@ -661,7 +661,7 @@ namespace yfad {
 
     GenerationConfig DecoratorPopup::usableConfig() {
         auto config = currentConfig();
-        config.maxObjects = static_cast<int>(Mod::get()->getSettingValue<int64_t>("max-objects"));
+        if (auto limit = Mod::get()->getSettingValue<int64_t>("object-limit")) config.maxObjects = static_cast<int>(limit);
         config.spikes &= online::allowed(online::Feature::NewBuilder);
         config.particles &= online::allowed(online::Feature::Particles);
         config.noHitbox &= online::allowed(online::Feature::NoHitbox);

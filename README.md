@@ -134,7 +134,7 @@ Een back-up terugzetten: importeer het `.gmd`-bestand met de mod *GDShare*. Het 
 
 - *Ctrl+Z* maakt objecten ongedaan, maar niet de kleuren van Full sky. Undo Decoration en Remove Generated doen dat wel, zolang je de editor niet sluit.
 - Undo Decoration weigert als je na het genereren zelf iets hebt veranderd. Gebruik dan Remove Generated.
-- Standaard komen er hooguit 40.000 objecten bij (instelbaar). In grote levels wordt de decoratie dan dunner, verdeeld over het hele level.
+- Er is geen limiet op het aantal objecten. Is een groot level te zwaar voor je apparaat, vul dan **Object limit** in bij de instellingen; de decoratie wordt dan dunner, verdeeld over het hele level.
 
 ## Uitbreiden
 

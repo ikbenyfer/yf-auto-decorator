@@ -250,12 +250,26 @@ void testLarge() {
     auto g = DecorationGenerator::generate(a, cfg);
     auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::printf("  large level: %zu objects in, %zu out, %zu dropped, %.0f ms\n", v.size(), g.objects.size(), g.dropped, ms);
-    CHECK(g.objects.size() == 20000, "limit");
+    CHECK(!g.dropped && g.objects.size() > 20000, "nothing is left out");
+    // Every block of a very long level gets decoration, up to the last one.
+    std::vector<ObjInfo> lng;
+    for (int c = 0; c < 30000; c += 6) box(lng, c, 0, 3, 1 + c / 6 % 4);
+    auto far = DecorationGenerator::generate(lng, GenerationConfig::forStyle(styleIndex("neon")));
+    std::set<int> dressed;
+    for (auto const& o : far.objects) if (!o.backdrop) dressed.insert(static_cast<int>(std::floor(o.x / 30)));
+    int bare = 0;
+    for (int c = 0; c < 30000; c += 6) bare += !dressed.contains(c) && !dressed.contains(c + 1) && !dressed.contains(c + 2);
+    std::printf("  very long level: %zu blocks, %zu objects, %d bare\n", lng.size(), far.objects.size(), bare);
+    CHECK(!bare && !far.dropped, "%d bare blocks", bare);
+    std::vector<ObjInfo> lost; box(lost, 0, 0, 40, 2); box(lost, 50000, 0, 1, 1);
+    auto stray = DecorationGenerator::generate(lost, GenerationConfig::forStyle(styleIndex("neon")));
+    std::printf("  one lost block far away: %zu objects\n", stray.objects.size());
+    CHECK(stray.objects.size() < 40000, "background up to a lost block");
     CHECK(ms < 3000, "too slow");
     // Extreme coordinates must not allocate absurd amounts of memory.
     v.push_back(obj(ObjKind::Solid, 9000000, 900000));
     auto clipped = LevelAnalyzer::analyze(v);
-    CHECK(clipped.clipped && clipped.cols <= 20000 && clipped.rows <= 400, "clipping");
+    CHECK(clipped.clipped && clipped.grid.size() <= 24000000 && clipped.rows >= 400, "clipping");
 }
 
 // Built levels: always finishable, reproducible and harder with every difficulty
@@ -355,7 +369,6 @@ void testLevelBuilder() {
                     v.push_back(obj(spike ? ObjKind::Hazard : slope ? ObjKind::Slope : solid ? ObjKind::Solid : ObjKind::Interactive, o.x, o.y, 30, o.id == 40 ? 14.f : 30.f));
                 }
                 auto config = GenerationConfig::forStyle(static_cast<int>(seed + d) % kBuiltinStyles);
-                config.maxObjects = 40000;  // the default setting of the mod
                 auto decorated = DecorationGenerator::generate(LevelAnalyzer::analyze(v), config);
                 std::array<int, 9> priorities {};
                 for (auto const& p : decorated.objects) ++priorities[std::min<int>(p.priority, 8)];
@@ -423,22 +436,13 @@ void testDecoStyles() {
 
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    testBeat();
-    testBackground();
-    if (std::getenv("YFAD_ONLY_BEAT")) return g_failed != 0;
-    testDecoBlocks();
-    testDecoStyles();
-    testDaily();
-    std::printf("beats tested\n");
-    testLevelBuilder();
-    std::printf("levels tested\n");
-    testAnalyzer();
-    testDatabase();
-    testStyles();
-    testSettings();
-    testSymmetry();
-    testExistingDecoration();
-    testLarge();
+    // YFAD_PART=1..4 runs one part, so they can run at the same time; without it all of them run.
+    auto const* only = std::getenv("YFAD_PART");
+    auto part = [&](int n) { return !only || std::atoi(only) == n; };
+    if (part(1)) testBeat(), testBackground();
+    if (part(2)) testDecoBlocks(), testDecoStyles(), testDaily(), testAnalyzer(), testDatabase();
+    if (part(3)) testLevelBuilder();
+    if (part(4)) testStyles(), testSettings(), testSymmetry(), testExistingDecoration(), testLarge();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }

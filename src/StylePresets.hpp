@@ -1,4 +1,5 @@
 #pragma once
+#include <limits>
 #include "Core.hpp"
 #include <set>
 
@@ -77,7 +78,7 @@ namespace yfad {
         bool onlyBackground = false;  // the background, and decoration on Deco Blocks
         int backgroundLayer = 0;      // the same for the background
         int editorLayer = 0;          // layer of the editor that the decoration is put on
-        int maxObjects = 20000;
+        int maxObjects = std::numeric_limits<int>::max();  // no limit
         int scene = -1;               // always this Backdrop; -1 = those of the style. Only for platformer levels.
 
         static GenerationConfig forStyle(int style);

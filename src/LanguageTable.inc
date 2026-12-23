@@ -181,7 +181,6 @@
         {"There are not enough free groups and colors for this level.", "Er zijn niet genoeg vrije groepen en kleuren voor dit level."},
         {"The generation was stopped.", "De generatie is gestopt."},
         {"This level has no blocks or spikes yet. Use Build Level to make one.", "Dit level heeft nog geen blokken of spikes. Gebruik Level bouwen om er een te maken."},
-        {"The level already reached the object limit.", "Het level zit al aan het maximum aantal objecten."},
         {"There are not enough free color channels.", "Er zijn niet genoeg vrije kleurkanalen."},
         {"Generation stopped: {}", "Generatie gestopt: {}"},
         {"Beat pulse", "Beat-puls"},
