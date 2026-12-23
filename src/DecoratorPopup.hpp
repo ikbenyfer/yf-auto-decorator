@@ -11,6 +11,7 @@ namespace yfad {
     void loadCurrentConfig();
     void storeCurrentConfig();
 
+    class BuildPopup;
     class DecoratorPopup : public geode::Popup {
     public:
         static DecoratorPopup* open(LevelEditorLayer* layer);
@@ -51,8 +52,10 @@ namespace yfad {
         void onSavePreset(cocos2d::CCObject* sender);
         void onMusic(cocos2d::CCObject* sender);
         void onBuild(cocos2d::CCObject* sender);
-        void openBuild();
+        BuildPopup* openBuild();
         void openPlatformer();
+        void onMore(cocos2d::CCObject* sender);
+        void generateSelection();
         void onBackups(cocos2d::CCObject* sender);
 
         LevelEditorLayer* m_editor = nullptr;
@@ -74,6 +77,7 @@ namespace yfad {
         geode::ProgressBar* m_progress = nullptr;
         bool m_busy = false;
         std::optional<GenerationConfig> m_look;  // theme of the platformer level that was just built
+        std::optional<std::pair<float, float>> m_range;  // only this part, once
         std::string m_song;  // chosen for the level that was just built
     };
 

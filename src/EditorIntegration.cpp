@@ -5,6 +5,8 @@
 #include "Canvas.hpp"
 #include "DecoBlock.hpp"
 #include "Effects.hpp"
+#include "MusicSelector.hpp"
+#include "ThemeTools.hpp"
 #include "PreviewSystem.hpp"
 #include <Geode/utils/base64.hpp>
 
@@ -49,7 +51,7 @@ namespace {
     }
 
     int markerOf(GameObject* object) {
-        if (object->m_groupCount < 2 || !object->m_isNoTouch) return 0;
+        if (object->m_groupCount < 2 || (!object->m_isNoTouch && !object->m_isTrigger)) return 0;
         for (int i = 0; i < kMarkerPairs; ++i) {
             int g = kMarkerFirst + i * 2;
             if (inGroup(object, g) && inGroup(object, g + 1)) return g;
@@ -183,7 +185,7 @@ namespace {
 
     // -------------------------------------------------------------------- editor
     bool editor::isGenerated(GameObject* object) {
-        return markerOf(object) && (object->m_objectID == kParticles || DecorationDatabase::get().contains(object->m_objectID));
+        return markerOf(object) && (object->m_isTrigger || object->m_objectID == kTextObject || object->m_objectID == kParticles || DecorationDatabase::get().contains(object->m_objectID));
     }
 
     std::vector<GameObject*> editor::findGenerated(LevelEditorLayer* layer) {
@@ -1078,10 +1080,28 @@ namespace {
             return false;
         }
 
-        std::set<int> styles;
-        for (auto const& o : objects) if (o.decoStyle >= 0) styles.insert(o.decoStyle);
-        m_styles.assign(styles.begin(), styles.end());
-        m_channels.assign(kRoleCount * (1 + m_styles.size()), 0);
+        if (std::string const name = m_layer->m_level->m_levelName; !name.starts_with("Unnamed")) m_config.title = name;
+        auto generated = DecorationGenerator::generate(objects, m_config);
+        if (generated.objects.empty()) {
+            m_result.error = m_config.ranged ? "There is nothing to decorate there." : "There is nothing to place. Turn Background up" + std::string(m_config.onlyBackground ? " or place Deco Blocks first." : " or Density up.");
+            return false;
+        }
+        m_queue = std::move(generated.objects);
+        m_follows = std::move(generated.follows);
+        m_palettes = std::move(generated.palettes);
+        if (m_config.levelColors) m_fades = std::move(generated.fades);
+        m_result.dropped = generated.dropped;
+        m_channels.assign(kRoleCount * (1 + m_palettes.size()), 0);
+
+        if (m_config.ranged) {
+            // The rest stays, and so do its colours.
+            auto const middle = std::partition(old.begin(), old.end(), [&](GameObject* o) { return o->getPositionX() >= m_config.rangeFrom && o->getPositionX() < m_config.rangeTo; });
+            for (auto it = middle; it != old.end(); ++it) {
+                for (auto color : {(*it)->m_baseColor, (*it)->m_detailColor}) if (color) usage.channels.insert(color->m_colorID);
+                if ((*it)->m_isTrigger) usage.channels.insert((*it)->m_targetColor);
+            }
+            old.erase(middle, old.end());
+        }
 
         // Channels of an older generation are reused, so repeated generating does not fill the level up.
         std::vector<int> candidates = s_session.channels;
@@ -1106,14 +1126,7 @@ namespace {
             return false;
         }
 
-        auto generated = DecorationGenerator::generate(objects, m_config);
-        if (generated.objects.empty()) {
-            m_result.error = "There is nothing to place. Turn Background up" + std::string(m_config.onlyBackground ? " or place Deco Blocks first." : " or Density up.");
-            return false;
-        }
-        m_queue = std::move(generated.objects);
-        m_follows = std::move(generated.follows);
-        m_result.dropped = generated.dropped;
+        this->planDrops();
 
         // From here on the level changes.
         s_session.actions.clear();
@@ -1123,11 +1136,11 @@ namespace {
         m_result.replaced = removeObjects(m_layer, old);
 
         for (int i = 0; i < static_cast<int>(m_channels.size()); ++i) {
-            auto const& palette = i < kRoleCount ? m_config.palette : builtinStyles()[m_styles[i / kRoleCount - 1]].palette;
+            auto const& palette = i < kRoleCount ? m_config.palette : m_palettes[i / kRoleCount - 1];
             auto look = roleLook(palette, static_cast<Role>(i % kRoleCount));
             setChannel(m_layer, m_channels[i], toCC(look.color), look.opacity, look.blending);
         }
-        if (m_config.levelColors) {
+        if (m_config.levelColors && !m_config.ranged) {
             auto recolor = [&](int id, RGB color) {
                 auto action = channelAction(m_layer, id);
                 if (!action) return;
@@ -1145,9 +1158,69 @@ namespace {
         return true;
     }
 
+    /// Flashes and other colours where the song gets loud
+    void GenerationJob::planDrops() {
+        if (!m_config.drops) return;
+        float end = 0;
+        for (auto o : CCArrayExt<GameObject*>(m_layer->m_objects)) if (!o->m_isTrigger) end = std::max(end, o->getPositionX());
+        auto const beat = music::beatOf(m_layer);
+        auto const xAt = [&](float time) { return m_layer->posForTime(time).x; };
+        float seconds = 0;
+        while (seconds < 600 && xAt(seconds) < end) ++seconds;
+        auto const drops = findDrops(beat, seconds);
+        m_result.drops = static_cast<int>(drops.size());
+        Rng rng = Rng(m_config.seed).fork(0xD209);
+        for (auto const& d : drops) {
+            float const x = xAt(d.time);
+            // With another theme there, the colours of that theme
+            auto const around = std::find_if(m_queue.begin(), m_queue.end(), [&](Placement const& o) { return o.base == Role::Glow && std::abs(o.x - x - 150) < 150; });
+            size_t const look = around == m_queue.end() ? 0 : kRoleCount * static_cast<size_t>(1 + around->style);
+            auto const add = [&](int id, int row, float time, float value, float in, float hold, float out, int target = 0, bool white = false) {
+                EffectTrigger t;
+                t.id = id, t.x = xAt(time), t.y = 480.f + row * 30, t.value = value, t.in = in, t.hold = hold, t.out = out, t.channel = target;
+                if (white) t.role = 0, t.color = {255, 255, 255};
+                if (!m_config.ranged || (t.x >= m_config.rangeFrom && t.x < m_config.rangeTo)) m_triggers.push_back(t);
+            };
+            int const glow = m_channels.at(look + static_cast<size_t>(Role::Glow)), detail = m_channels.at(look + static_cast<size_t>(Role::Detail)), light = m_channels.at(look + static_cast<size_t>(Role::Light));
+            float const hue = (rng.chance(0.5f) ? 1.f : -1.f) * rng.range(25, 50);  // of the sky; the lights turn further
+            add(trigger::Pulse, 0, d.time, 0, 0, 0.05f, 0.5f, 1000, true);
+            add(trigger::Pulse, 1, d.time, 0, 0, 0.05f, 0.5f, 1001, true);
+            add(trigger::Shake, 2, d.time, 2.f, 0.25f, 0, 0);
+            int row = 3;
+            for (int target : {1000, 1001, glow, detail, light}) add(trigger::Pulse, row++, d.time + 0.02f, target >= 1000 ? hue : hue * 2.5f, 0.05f, std::max(0.2f, d.length - 0.5f), 0.5f, target);
+            float const step = static_cast<float>(beat.period);
+            for (int i = 1; i < 32 && i * step < d.length; ++i) add(trigger::Pulse, 8, d.time + i * step, 1.7f, 0, 0.02f, step * 0.8f, glow);
+        }
+    }
+
+    /// The triggers, with the same mark as the rest of the decoration
+    void GenerationJob::placeEffects() {
+        std::string data;
+        size_t count = 0;
+        auto const mark = fmt::format("57,{}.{}", m_group, m_group + 1);
+        for (auto const& f : m_fades) {
+            if (m_config.ranged) break;
+            int row = 0;
+            for (auto [channel, color] : {std::pair {1000, f.to.sky}, {1001, f.to.ground}, {1009, f.to.ground}}) {
+                data += fmt::format("1,899,2,{:.2f},3,{:.2f},23,{},7,{},8,{},9,{},10,2.5,35,1,{};", f.x, 480.f + row++ * 30, channel, color.r, color.g, color.b, mark), ++count;
+            }
+        }
+        size_t const first = count;
+        for (auto const& t : m_triggers) data += fmt::format("1,{},2,{:.2f},3,{:.2f},{};", t.id, t.x, t.y, mark), ++count;
+        if (!count) return;
+        Ref<CCArray> made = m_layer->createObjectsFromString(data, true, true);
+        if (!made) return;
+        for (unsigned i = 0; i < made->count(); ++i) {
+            auto object = static_cast<GameObject*>(made->objectAtIndex(i));
+            if (made->count() == count && i >= first && object->m_objectID == m_triggers[i - first].id) setUp(object, m_triggers[i - first]);
+            object->m_editorLayer = static_cast<short>(std::max(0, m_config.editorLayer));
+            m_created->addObject(object);
+        }
+    }
+
     /// Writes an object in the game's own save format, which the editor also uses for copy and paste.
     std::string GenerationJob::serialize(Placement const& o) const {
-        size_t first = o.style < 0 ? 0 : kRoleCount * (1 + (std::find(m_styles.begin(), m_styles.end(), o.style) - m_styles.begin()));
+        size_t first = o.style < 0 ? 0 : kRoleCount * static_cast<size_t>(1 + o.style);
         auto channel = [&](Role role) { return role == Role::Sky ? 1000 : m_channels.at(first + static_cast<size_t>(role)); };
         float rot = std::fmod(o.rot, 360.f);
         std::string along;
@@ -1160,6 +1233,7 @@ namespace {
         if (o.flipY) s += ",5,1";
         if (o.sx != 1.f || o.sy != 1.f) s += fmt::format(",128,{:.4f},129,{:.4f}", o.sx, o.sy);
         if (o.highDetail) s += ",103,1";
+        if (o.id == kTextObject) s += ",31," + std::string(utils::base64::encode(std::string_view(m_config.title)));
         if (o.hue) s += fmt::format(",41,1,43,{}a1a1a0a0", o.hue);
         // Custom particles in the colour of the object, that are already there when they come into view
         if (o.particles) s += fmt::format(",145,{},147,1,211,1", particleString(static_cast<Air>(o.particles)));
@@ -1207,6 +1281,7 @@ namespace {
 
     void GenerationJob::finish() {
         m_finished = true;
+        if (m_result.ok()) this->placeEffects();
         m_result.placed = m_created->count();
         if (m_result.ok()) {
             if (m_created->count()) {

@@ -13,6 +13,7 @@ namespace yfad {
     /// While playing, the game stops drawing an object once its centre is 100-200 units off screen,
     /// in both directions (measured in 2.2091). Anything larger would pop in and out of view.
     constexpr float kMaxSize = 190.f;
+    constexpr int kTextObject = 914;  // only for the name of the level, when the player asks for an intro
 
     struct Vec { float x, y; };
     inline int cellOf(float v) { return static_cast<int>(std::floor(v / kCell)); }

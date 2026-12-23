@@ -1,5 +1,6 @@
 #include "PreviewSystem.hpp"
 #include "Textures.hpp"
+#include "Canvas.hpp"
 #include "EditorIntegration.hpp"
 
 using namespace geode::prelude;
@@ -77,7 +78,7 @@ namespace yfad {
 
         auto add = [&](Placement const& o, CCSpriteFrame* frame, Role role, int order) {
             if (!frame || frame->isUsingFallback() || !frame->getTexture()) return;
-            auto look = roleLook(o.style < 0 ? config.palette : builtinStyles()[o.style].palette, role);
+            auto look = roleLook(o.style < 0 ? config.palette : result.palettes[o.style], role);
             bool blending = look.blending;
             auto& batch = batches[{o.zLayer, blending, frame->getTexture()}];
             if (!batch) {
@@ -98,7 +99,7 @@ namespace yfad {
             batch->addChild(sprite, order);
         };
         for (auto const& o : result.objects) {
-            if (o.particles) continue;  // only the level itself has these
+            if (o.particles || o.id == kTextObject) continue;  // only the level itself has these
             auto it = looks.find(o.id);
             if (it == looks.end()) it = looks.emplace(o.id, lookOf(o.id)).first;
             add(o, it->second.main, o.base, o.zOrder * 2);

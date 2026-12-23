@@ -6,6 +6,7 @@
 #include "BackupManager.hpp"
 #include "BuildPopup.hpp"
 #include "DecoBlock.hpp"
+#include "MorePopup.hpp"
 #include "MusicSelector.hpp"
 #include "Online.hpp"
 #include "PlatformerPopup.hpp"
@@ -394,7 +395,7 @@ namespace yfad {
 
     void DecoratorPopup::buildSettings() {
         panel(m_mainLayer, {282, 84, 226, 186});
-        auto add = [&](char const* name, float GenerationConfig::* member, float y) {
+        auto add = [&](char const* name, float GenerationConfig::* member, float y, float most = 100) {
             text(m_mainLayer, name, {290, y}, 0.32f);
             auto value = text(m_mainLayer, "", {502, y}, 0.32f, "bigFont.fnt", {1, 0.5f});
             std::function<void(float)> apply = [member, value](float v) {
@@ -403,7 +404,7 @@ namespace yfad {
             };
             auto slider = SliderNode::create([apply](SliderNode*, float v) { apply(v); });
             slider->setMin(0);
-            slider->setMax(100);
+            slider->setMax(most);
             slider->setSnapStep(1);
             slider->setContentSize({70, 10});
             slider->setAnchorPoint({0.5f, 0.5f});
@@ -418,7 +419,7 @@ namespace yfad {
         bool extraRow = noHitbox || chooseLayer;
         float step = extraRow ? 19.f : 22.f;
         add("Density", &GenerationConfig::density, 258);
-        add("Detail Level", &GenerationConfig::detail, 258 - step);
+        add("Detail Level", &GenerationConfig::detail, 258 - step, online::allowed(online::Feature::More) ? 200.f : 100.f);  // above 100: ultra
         add("Glow Amount", &GenerationConfig::glow, 258 - step * 2);
         add("Background", &GenerationConfig::background, 258 - step * 3);
         add("Randomness", &GenerationConfig::randomness, 258 - step * 4);
@@ -523,6 +524,7 @@ namespace yfad {
         add("Save Preset", "GJ_button_04.png", 472, decoBlocks ? 18 : 30, 64, menu_selector(DecoratorPopup::onSavePreset), "save-preset");
         if (online::allowed(online::Feature::BuildLevel)) add("Build Level", "GJ_button_01.png", 455, 281, 100, menu_selector(DecoratorPopup::onBuild), "build-level");
         if (online::allowed(online::Feature::AutoMusic)) add("Auto Music", "GJ_button_02.png", 84, 281, 88, menu_selector(DecoratorPopup::onMusic), "auto-music");
+        if (online::allowed(online::Feature::More)) add("More", "GJ_button_02.png", 366, 281, 52, menu_selector(DecoratorPopup::onMore), "more");
     }
 
     void DecoratorPopup::refresh() {
@@ -666,6 +668,11 @@ namespace yfad {
         config.particles &= online::allowed(online::Feature::Particles);
         config.noHitbox &= online::allowed(online::Feature::NoHitbox);
         config.onlyBackground &= online::allowed(online::Feature::OnlyBackground);
+        if (!online::allowed(online::Feature::More)) {
+            config.blocks3D = config.lowDetail = config.drops = config.intro = false;
+            config.parts.clear();
+            config.detail = std::min(config.detail, 100.f);
+        }
         if (!online::allowed(online::Feature::DecoLayer)) config.editorLayer = config.backgroundLayer = 0;
         return config;
     }
@@ -690,6 +697,10 @@ namespace yfad {
             look->spikes = config.spikes, look->particles = config.particles, look->maxObjects = config.maxObjects, look->editorLayer = config.editorLayer, look->backgroundLayer = config.backgroundLayer;
             config = std::move(*look);
         }
+        if (auto range = std::exchange(m_range, std::nullopt)) {
+            config.ranged = true, config.rangeFrom = range->first, config.rangeTo = range->second;
+            config.parts.clear();
+        }
         this->setBusy(true);
         this->setStatus("Making a backup and analyzing the level...");
         Ref<DecoratorPopup> self(this);
@@ -705,6 +716,8 @@ namespace yfad {
                 if (result.replaced) message = fmt::format("Placed {} objects, replacing {} from before. A backup was made.", result.placed, result.replaced);
                 if (result.dropped) message += fmt::format(" Limit reached: {} left out.", result.dropped);
                 if (usableConfig().onlyBackground) message += fmt::format(" Only the background and {} Deco Blocks.", decoblock::count(self->m_editor));
+                if (result.drops > 0) message += fmt::format(" Drops: {}.", result.drops);
+                if (result.drops == 0) message += " No drop found in this song (is it downloaded?).";
                 if (auto song = std::exchange(self->m_song, ""); !song.empty()) message += " Music: " + song + ".";
                 self->setStatus(message, {130, 255, 130});
             });
@@ -787,8 +800,8 @@ namespace yfad {
 
     void DecoratorPopup::onBuild(CCObject*) { this->openBuild(); }
 
-    void DecoratorPopup::openBuild() {
-        BuildPopup::open(m_editor, [self = Ref<DecoratorPopup>(this)](bool decorate, std::string const& song) {
+    BuildPopup* DecoratorPopup::openBuild() {
+        return BuildPopup::open(m_editor, [self = Ref<DecoratorPopup>(this)](bool decorate, std::string const& song) {
             self->m_song = song;
             if (decorate) {
                 currentConfig().onlyBackground = false;
@@ -803,6 +816,37 @@ namespace yfad {
             self->m_look = std::move(look);
             self->generate(false);
         }, [self = Ref<DecoratorPopup>(this)] { self->openBuild(); });
+    }
+
+    void DecoratorPopup::onMore(CCObject*) {
+        MorePopup::Actions actions;
+        actions.changed = [self = Ref<DecoratorPopup>(this)](std::string const& message, bool good) {
+            self->refresh();
+            if (!message.empty()) self->setStatus(message, good ? ccColor3B {130, 255, 130} : ccColor3B {255, 110, 110});
+        };
+        actions.selection = [self = Ref<DecoratorPopup>(this)] { self->generateSelection(); };
+        actions.described = [self = Ref<DecoratorPopup>(this)](Described const& found, bool build) {
+            if (!build) {
+                currentConfig().onlyBackground = false;
+                return self->generate(true);
+            }
+            if (found.seconds) buildOptions().seconds = found.seconds;
+            if (auto popup = self->openBuild()) popup->build(static_cast<Difficulty>(found.difficulty < 0 ? 1 : found.difficulty));
+        };
+        MorePopup::open(std::move(actions));
+    }
+
+    /// Only from the first to the last object that is selected
+    void DecoratorPopup::generateSelection() {
+        float from = 1e9f, to = -1e9f;
+        for (auto object : CCArrayExt<GameObject*>(m_editor->m_editorUI->getSelectedObjects())) {
+            float const half = object->getContentSize().width * std::abs(object->getScaleX()) / 2;
+            from = std::min(from, object->getPositionX() - half), to = std::max(to, object->getPositionX() + half);
+        }
+        if (from > to) return this->setStatus("Close this menu and select the part of the level first.", {255, 190, 90});
+        m_range = std::pair {std::floor(from / kCell + 0.02f) * kCell, std::ceil(to / kCell - 0.02f) * kCell};
+        currentConfig().onlyBackground = false;
+        this->generate(true);
     }
 
     void DecoratorPopup::onBackups(CCObject*) {

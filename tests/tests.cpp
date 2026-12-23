@@ -5,6 +5,7 @@
 #include "Canvas.hpp"
 #include "DecorationGenerator.hpp"
 #include "LevelBuilder.hpp"
+#include "ThemeTools.hpp"
 #include <set>
 #include <tuple>
 #include <chrono>
@@ -424,25 +425,170 @@ void testDecoStyles() {
         auto cfg = GenerationConfig::forStyle(5);
         cfg.onlyBackground = only;
         std::array<int, kBuiltinStyles + 1> count {};
-        for (auto const& o : DecorationGenerator::generate(v, cfg).objects) {
-            ++count[o.style + 1];
-            if (o.style == 4) CHECK(o.x > 550 && o.x < 710 && o.y > 100, "style 4 at %f %f", o.x, o.y);
-            if (o.style == 7) CHECK(o.x > 610 && o.x < 770 && o.y < 100, "style 7 at %f %f", o.x, o.y);
+        auto const made = DecorationGenerator::generate(v, cfg);
+        for (auto const& o : made.objects) {
+            // The style whose colours it has
+            int style = -1;
+            for (int s : {4, 7}) if (o.style >= 0 && made.palettes.at(static_cast<size_t>(o.style)).roles == builtinStyles()[static_cast<size_t>(s)].palette.roles) style = s;
+            ++count[style + 1];
+            if (style == 4) CHECK(o.x > 550 && o.x < 710 && o.y > 100, "style 4 at %f %f", o.x, o.y);
+            if (style == 7) CHECK(o.x > 610 && o.x < 770 && o.y < 100, "style 7 at %f %f", o.x, o.y);
             if (o.style < 0 && o.zLayer >= ZT1) CHECK(!(o.x > 662 && o.x < 718 && o.y < 28 && o.y > 2), "two styles in one place at %f %f", o.x, o.y);
         }
         CHECK(count[0] > 10 && count[5] > 3 && count[8] > 3, "styles: %d %d %d", count[0], count[5], count[8]);
     }
 }
 
+static bool same(Palette const& a, Palette const& b) { return a.roles == b.roles && a.sky == b.sky && a.ground == b.ground; }
+
+/// The options of version 2.1.0
+static void testIdeas() {
+    auto const lvl = level(400);
+    auto a = LevelAnalyzer::analyze(lvl);
+    float const end = (a.c0 + a.cols) * kCell;
+    // Nothing may be far behind the level, or it would last longer.
+    auto check = [&](GenerationConfig const& c, char const* what) {
+        auto r = DecorationGenerator::generate(lvl, c);
+        auto again = DecorationGenerator::generate(lvl, c);
+        CHECK(!r.objects.empty() && r.objects.size() == again.objects.size(), "%s: %zu and %zu", what, r.objects.size(), again.objects.size());
+        for (auto const& o : r.objects) {
+            CHECK(std::isfinite(o.x) && std::isfinite(o.y) && o.sx > 0 && o.sy > 0, "%s: object %d", what, o.id);
+            CHECK(o.style < static_cast<int>(r.palettes.size()), "%s: palette %d", what, o.style);
+        }
+        return r;
+    };
+    for (int s = 0; s < kBuiltinStyles; ++s) {
+        auto c = GenerationConfig::forStyle(s);
+        c.detail = 100;
+        auto const normal = check(c, "normal");
+        c.detail = 200;
+        auto const ultra = check(c, "ultra");
+        CHECK(ultra.objects.size() > normal.objects.size() * 21 / 20, "%s: ultra %zu, normal %zu", c.name.c_str(), ultra.objects.size(), normal.objects.size());
+        c.detail = 100, c.lowDetail = true;
+        auto const low = check(c, "low");
+        CHECK(low.objects.size() < normal.objects.size() * 6 / 10, "%s: low %zu, normal %zu", c.name.c_str(), low.objects.size(), normal.objects.size());
+        c.lowDetail = false, c.blocks3D = true;
+        auto const deep = check(c, "3D");
+        CHECK(deep.objects.size() > normal.objects.size(), "3D adds objects");
+        for (auto const& o : deep.objects) if (o.zLayer == ZB2 && o.zOrder >= -20 && o.zOrder <= -18) CHECK(o.x < end + 30, "3D at %.0f", o.x);
+        if (s < 3) std::printf("%-10s normal %zu, ultra %zu, low %zu, 3D %zu\n", c.name.c_str(), normal.objects.size(), ultra.objects.size(), low.objects.size(), deep.objects.size());
+    }
+    {   // two themes after the first one
+        auto c = GenerationConfig::forStyle(styleIndex("neon"));
+        c.parts = {{styleIndex("hell"), 30}, {styleIndex("ice"), 70}};
+        auto r = check(c, "parts");
+        CHECK(r.fades.size() == 2 && r.palettes.size() == 6, "%zu fades, %zu palettes", r.fades.size(), r.palettes.size());
+        CHECK(same(r.palettes.back(), builtinStyles()[styleIndex("ice")].palette), "ends in ice");
+        int bare = 0;
+        std::vector<char> have(static_cast<size_t>(a.cols * a.rows));
+        for (auto const& o : r.objects) if (o.base == Role::Fill && o.zLayer == ZT1 && o.zOrder == 8) {
+            for (int row = 0; row < a.rows; ++row) for (int col = 0; col < a.cols; ++col) {
+                float const x = (col + a.c0) * 30 + 15.f, y = (row + a.r0) * 30 + 15.f;
+                if (std::abs(x - o.x) < o.sx * 15 && std::abs(y - o.y) < o.sy * 15) have[static_cast<size_t>(row * a.cols + col)] = 1;
+            }
+        }
+        for (int row = 0; row < a.rows; ++row) for (int col = 0; col < a.cols; ++col) if (a.solid(col + a.c0, row + a.r0) && !(a.at(col + a.c0, row + a.r0) & CellHazard) && !have[static_cast<size_t>(row * a.cols + col)]) ++bare;
+        CHECK(bare == 0, "%d blocks without a theme", bare);
+        for (auto const& o : r.objects) {
+            if (o.x < end * 0.2f) CHECK(o.style == -1, "the start is the first theme: %d", o.style);
+            if (o.x > end * 0.9f) CHECK(o.style == 5, "the end is the last theme: %d", o.style);
+        }
+    }
+    {   // one part of the level
+        auto c = GenerationConfig::forStyle(1);
+        auto const all = check(c, "all");
+        c.ranged = true, c.rangeFrom = 3000, c.rangeTo = 4500;
+        auto const some = check(c, "range");
+        size_t inside = 0;
+        for (auto const& o : all.objects) inside += o.x >= 3000 && o.x < 4500;
+        CHECK(some.objects.size() == inside, "%zu instead of %zu", some.objects.size(), inside);
+        for (auto const& o : some.objects) CHECK(o.x >= 3000 && o.x < 4500, "outside: %.0f", o.x);
+    }
+    {   // the name and the light at the end
+        auto c = GenerationConfig::forStyle(0);
+        auto const plain = check(c, "plain");
+        c.intro = true, c.title = "Cursed Orbit";
+        auto const r = check(c, "intro");
+        CHECK(std::count_if(r.objects.begin(), r.objects.end(), [](auto const& o) { return o.id == kTextObject; }) == 1, "one name");
+        float before = 0, after = 0;
+        for (auto const& o : plain.objects) before = std::max(before, o.x);
+        for (auto const& o : r.objects) after = std::max(after, o.x);
+        CHECK(after <= std::max(before, end), "the level gets longer: %.0f, was %.0f", after, before);
+        c.title.clear();
+        for (auto const& o : check(c, "no name").objects) CHECK(o.id != kTextObject, "no name");
+    }
+    {   // codes
+        Rng rng(5);
+        for (int i = 0; i < 300; ++i) {
+            auto c = GenerationConfig::forStyle(rng.below(kBuiltinStyles));
+            for (auto& v : c.palette.roles) v = {static_cast<uint8_t>(rng.below(256)), static_cast<uint8_t>(rng.below(256)), static_cast<uint8_t>(rng.below(256))};
+            c.detail = static_cast<float>(rng.below(201)), c.glow = static_cast<float>(rng.below(101)), c.symmetry = rng.chance(0.5f), c.blocks3D = rng.chance(0.5f);
+            c.custom = true, c.name = "Test " + std::to_string(i);
+            auto const code = themeToCode(c);
+            auto back = themeFromCode("look at this:  " + code + "\n");
+            CHECK(back && same(back->palette, c.palette) && back->style == c.style && back->detail == c.detail && back->glow == c.glow && back->symmetry == c.symmetry && back->blocks3D == c.blocks3D && back->name == c.name && back->custom, "%s", code.c_str());
+            auto broken = code;
+            size_t const at = 4 + static_cast<size_t>(rng.below(static_cast<int>(code.size()) - 6));
+            broken[at] = broken[at] == 'A' ? 'B' : 'A';
+            CHECK(!themeFromCode(broken), "a wrong letter: %s", broken.c_str());
+            CHECK(!themeFromCode(code.substr(0, code.size() - 3)), "too short");
+            if (!i) std::printf("%s\n", code.c_str());
+        }
+        CHECK(!themeFromCode("") && !themeFromCode("AB1.") && !themeFromCode("hello"), "no code");
+    }
+    {   // descriptions
+        auto now = GenerationConfig::forStyle(styleIndex("candy"));
+        struct Case { char const* text; char const* style; int difficulty; int seconds; };
+        for (auto const& t : {Case {"donker, ijs, snel", "ice", 4, 0}, {"dark ice, fast", "ice", 4, 0}, {"A scary castle, easy demon, 90 seconds", nullptr, 5, 90}, {"vuur en lava, extreem, 2 minuten", "fire", 9, 120},
+                {"onderwater met blauw licht", "aqua", -1, 0}, {"space", "space", -1, 0}, {"extreme demon in hell", "hell", 9, 0}, {"kerst", "christmas", -1, 0}, {"iets heel anders", "candy", -1, 0}, {"medium demon", "candy", 6, 0}, {"nine circles rood", "nine-circles", -1, 0}, {"help", "candy", -1, 0}}) {
+            auto d = describe(t.text, now);
+            CHECK(!t.style || d.config.styleDef().key == t.style, "%s: %s", t.text, d.config.styleDef().key.c_str());
+            CHECK(d.difficulty == t.difficulty, "%s: difficulty %d", t.text, d.difficulty);
+            CHECK(d.seconds == t.seconds, "%s: %d seconds", t.text, d.seconds);
+        }
+        auto light = [](RGB c) { return c.r + c.g + c.b; };
+        auto dark = describe("dark candy", now), bright = describe("bright candy", now), red = describe("rood neon", now);
+        CHECK(light(dark.config.palette.sky) < light(now.palette.sky) && light(dark.config.palette.sky) < light(bright.config.palette.sky), "dark is darker");
+        auto const glow = red.config.palette.roles[static_cast<size_t>(Role::Glow)];
+        CHECK(glow.r > 200 && glow.g < 90, "red is red");
+        CHECK(describe("ultra detail, 3d", now).config.detail == 200 && describe("ultra detail, 3d", now).config.blocks3D, "ultra and 3D");
+        CHECK(describe("geen gloed", now).config.glow == 0 && describe("", now).understood.empty(), "no glow");
+        auto dull = describe("donker groen", now).config;
+        CHECK(light(dull.palette.sky) < 200 && dull.palette.sky.g >= dull.palette.sky.r, "dark green");
+    }
+    {   // the colours of another level
+        std::string s = "kS38,1_10_2_20_3_60_6_1000_7_1|1_5_2_10_3_30_6_1001_7_1|1_12_2_8_3_20_6_1_7_1|1_255_2_60_3_40_5_1_6_2_7_1|1_250_2_250_3_255_6_3_7_1|6_4_9_2_7_1,kA2,0;";
+        for (int i = 0; i < 300; ++i) s += "1,211,2," + std::to_string(i * 30) + ",3,15,21,1;1,1887,2," + std::to_string(i * 30) + ",3,45,21,2;1,211,2," + std::to_string(i * 30) + ",3,31,21,3,128,1,129,0.1;";
+        auto c = styleOfLevel(s, GenerationConfig::forStyle(0));
+        CHECK(c.has_value(), "a style");
+        if (c) {
+            CHECK((c->palette.sky == RGB {10, 20, 60}) && (c->palette.ground == RGB {5, 10, 30}), "sky and ground");
+            CHECK((c->palette.roles[0] == RGB {12, 8, 20}), "the dark one is inside the blocks");
+            CHECK(c->palette.roles[static_cast<size_t>(Role::Glow)].r > 240 && c->palette.roles[static_cast<size_t>(Role::Line)].b > 240, "red light, white lines");
+        }
+        for (char const* bad : {"", ";", "abc", "kS38,;1,1;", "kS38,1_,;;;1,,2,;", "kS38,6_1_9_1|||,;1"}) CHECK(!styleOfLevel(bad, GenerationConfig::forStyle(0)), "%s", bad);
+    }
+    {   // drops
+        BeatMap b;
+        b.confidence = 1, b.period = 0.5;
+        for (int i = 0; i < 40; ++i) b.energy.push_back(i < 8 ? 0.3f : i < 16 ? 0.9f : i < 24 ? 0.25f : 1.f);
+        auto d = findDrops(b, 80);
+        CHECK(d.size() == 2 && std::abs(d[0].time - 16) < 0.1f && std::abs(d[1].time - 48) < 0.1f, "%zu drops", d.size());
+        b.energy.assign(40, 0.8f);
+        CHECK(findDrops(b, 80).empty() && findDrops({}, 80).empty(), "a flat song has none");
+    }
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    // YFAD_PART=1..4 runs one part, so they can run at the same time; without it all of them run.
+    // YFAD_PART=1..5 runs one part, so they can run at the same time; without it all of them run.
     auto const* only = std::getenv("YFAD_PART");
     auto part = [&](int n) { return !only || std::atoi(only) == n; };
     if (part(1)) testBeat(), testBackground();
     if (part(2)) testDecoBlocks(), testDecoStyles(), testDaily(), testAnalyzer(), testDatabase();
     if (part(3)) testLevelBuilder();
     if (part(4)) testStyles(), testSettings(), testSymmetry(), testExistingDecoration(), testLarge();
+    if (part(5)) testIdeas();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }

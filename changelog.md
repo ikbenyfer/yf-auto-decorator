@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.1.0
+- **No block limit any more**: every block gets decorated, also in very big levels. Is that too slow on your device? The mod settings still have a limit, that is off.
+- New button **More** in the menu, with:
+  - **Describe**: type what you want, like "dark, ice, fast", and the mod picks the theme, the colors and the settings. It can build the level right away too.
+  - **3D blocks**: blocks get a side and a top.
+  - **Low detail**: far fewer objects, for slow phones.
+  - **Drop effects**: flashes and new colors at the drop of the song, also in levels you made yourself.
+  - **Intro and ending**: the level name at the start and light at the end. Off unless you turn it on.
+  - **Theme Parts**: up to three other themes further in the level. The colors go over in each other.
+  - **Selected Part**: decorates only the part where you selected objects. The rest stays.
+  - **Copy Style**: takes the colors and the mood of a level you downloaded or made.
+  - **Share Theme** and **Enter Code**: send your theme to a friend as a short code.
+- **Ultra detail**: Detail Level now goes up to 200%.
+
 ## v2.0.9
 - **Android 32 bit with Geometry Dash 2.2081**: the file for 2.2081 now also works on 32 bit phones, not only on 64 bit.
 

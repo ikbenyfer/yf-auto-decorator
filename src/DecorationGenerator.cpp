@@ -16,7 +16,7 @@ namespace {
         Rng root;
         std::vector<uint8_t> used;  // open cells that already hold generated decoration
 
-        float density, detail, glow, background, randomness;
+        float density, detail, glow, background, randomness, ultra;
 
     public:
         Builder(Analysis const& analysis, Analysis const& level, GenerationConfig const& config)
@@ -25,6 +25,7 @@ namespace {
             density = pct(cfg.density);
             detail = pct(cfg.detail);
             glow = pct(cfg.glow);
+            ultra = cfg.lowDetail ? 0 : pct(cfg.detail - 100);
             background = pct(cfg.background);
             randomness = pct(cfg.randomness);
         }
@@ -32,6 +33,7 @@ namespace {
         std::vector<Placement> run() {
             if (a.empty()) return {};
             structures();
+            if (cfg.blocks3D) depth();
             platforms();
             slopes();
             spikes();
@@ -124,7 +126,7 @@ namespace {
             for (auto const& s : a.structures) {
                 Rng rng = root.fork(static_cast<uint64_t>(s.c0 + 100000) * 4099 + static_cast<uint64_t>(s.r0 + 1000) * 31 + s.cells.size());
                 bool mirror = cfg.symmetry && s.symmetric && s.width() > 1;
-                float amount = pace((s.c0 + s.c1 + 1) * kCell / 2);
+                float amount = pace((s.c0 + s.c1 + 1) * kCell / 2) * (1 + 0.5f * ultra);
 
                 // The design follows the section; randomness allows deviations. Never twice in a row.
                 size_t design = static_cast<size_t>(s.section) % designs;
@@ -140,12 +142,102 @@ namespace {
                     auto salt = static_cast<uint64_t>(std::lround(side)) * 31 + static_cast<uint64_t>(std::lround(b.y0 - s.r0 * kCell)) * 8191;
                     drawInterior(*this, b, interior, detail, std::min(1.f, density * amount), glow, rng.fork(salt + 7));
                 }
+                if (ultra > 0) fineWork(s, rng.fork(5), mirror);
                 if (interior == Interior::Tiles || interior == Interior::Cracks) texture(s, style.patterns[rng.below(static_cast<int>(style.patterns.size()))], tiles, rng.fork(1), mirror, amount);
 
                 edges(s, rng.fork(2), mirror, amount, surface, hanging);
                 bool calm = interior == Interior::Plain || interior == Interior::Tiles || interior == Interior::Facets || interior == Interior::Cracks || interior == Interior::Lattice;
                 if (calm) centrepieces(s, motifs, rng.fork(3), mirror, amount);
                 supports(s, rng.fork(4));
+            }
+        }
+
+        /// Above 100% detail: bolts, small lights and thin lines over the drawing inside the blocks.
+        void fineWork(Structure const& s, Rng const& base, bool mirror) {
+            for (auto [c, r] : s.cells) {
+                if (!paintable(c, r)) continue;
+                auto rng = cellRng(base, s, c, r, mirror);
+                float const x = c * kCell, y = r * kCell, side = mirroredSide(s, c, mirror) ? -1.f : 1.f;
+                Vec const mid {x + 15, y + 15};
+                bool const top = !a.solid(c, r + 1), left = !a.solid(c - 1, r), right = !a.solid(c + 1, r);
+                if (top) {
+                    rect(x, y + 23.4f, x + kCell, y + 24.3f, Role::Line, ZT1, 17, 4);
+                    for (float dx : {5.f, 15.f, 25.f}) if (rng.chance(ultra)) rect(x + dx - 1, y + 25.2f, x + dx + 1, y + 27.2f, Role::Detail, ZT1, 18, 4);
+                }
+                if (left) rect(x + 5.7f, y, x + 6.6f, y + kCell, Role::Shade, ZT1, 17, 4);
+                if (right) rect(x + 23.4f, y, x + 24.3f, y + kCell, Role::Shade, ZT1, 17, 4);
+                if (!rng.chance(0.25f + 0.65f * ultra)) continue;
+                switch (rng.below(6)) {
+                    case 0:  // four bolts
+                        for (float dx : {-9.f, 9.f}) for (float dy : {-9.f, 9.f}) disc({mid.x + dx, mid.y + dy}, 2.6f, Role::Detail, ZT1, 16, 4);
+                        break;
+                    case 1:  // a small light
+                        disc(mid, 5, Role::Line, ZT1, 16, 4);
+                        orb(mid, 17, Role::Glow, ZT1, 17, 4);
+                        break;
+                    case 2:  // three short lines
+                        for (int i = 0; i < 3; ++i) {
+                            float const half = i == 1 ? 5.f : 7.f, x0 = mid.x - side * (7 - half);
+                            rect(x0 - half, mid.y - 5 + i * 4.5f, x0 + half, mid.y - 3.9f + i * 4.5f, Role::Detail, ZT1, 16, 4);
+                        }
+                        break;
+                    case 3:  // a small cross
+                        rect(mid.x - 5, mid.y - 0.7f, mid.x + 5, mid.y + 0.7f, Role::Line, ZT1, 16, 4);
+                        rect(mid.x - 0.7f, mid.y - 5, mid.x + 0.7f, mid.y + 5, Role::Line, ZT1, 16, 4);
+                        break;
+                    case 4:  // a square on its corner
+                        rect(mid.x - 3, mid.y - 3, mid.x + 3, mid.y + 3, Role::Detail, ZT1, 16, 4).rot = 45;
+                        ring(mid, 14, Role::Shine, ZT1, 16, 4);
+                        break;
+                    default:  // light from one side
+                        triangle(x + 4, y + 4, 22, 22, side < 0, false, Role::Shine, ZT1, 16, 4);
+                }
+            }
+        }
+
+        /// The top and the right side of the blocks, further away than the blocks. The front stays where the real block is.
+        void depth() {
+            constexpr float d = 12;
+            constexpr int order = -20;  // below everything that stands on a block
+            auto face = [&](auto&& draw) {
+                draw(Role::Fill, order);
+                return order + 1;
+            };
+            for (int r = a.r0; r < a.r0 + a.rows; ++r) {
+                for (int c = a.c0; c < a.c0 + a.cols; ++c) {
+                    auto open = [&](int x) { return paintable(x, r) && !a.solid(x, r + 1); };
+                    if (!open(c)) continue;
+                    int e = c;
+                    while (open(e + 1) && e - c < 40) ++e;
+                    float const x0 = c * kCell, x1 = (e + 1) * kCell, y = (r + 1) * kCell;
+                    int const next = face([&](Role role, int z) {
+                        triangle(x0, y, d, d, false, false, role, ZB2, z, 1);
+                        rect(x0 + d, y, x1, y + d, role, ZB2, z, 1);
+                        triangle(x1, y, d, d, true, true, role, ZB2, z, 1);
+                    });
+                    triangle(x0, y, d, d, false, false, Role::Tile, ZB2, next, 1);
+                    rect(x0 + d, y, x1, y + d, Role::Tile, ZB2, next, 1);
+                    triangle(x1, y, d, d, true, true, Role::Tile, ZB2, next, 1);
+                    rect(x0 + d, y + d - 1, x1 + d, y + d, Role::Line, ZB2, next + 1, 1);
+                    c = e;
+                }
+            }
+            for (int c = a.c0; c < a.c0 + a.cols; ++c) {
+                for (int r = a.r0; r < a.r0 + a.rows; ++r) {
+                    auto open = [&](int y) { return paintable(c, y) && !a.solid(c + 1, y); };
+                    if (!open(r)) continue;
+                    int e = r;
+                    while (open(e + 1) && e - r < 40) ++e;
+                    float const x = (c + 1) * kCell, y0 = r * kCell, y1 = (e + 1) * kCell;
+                    bool const ground = r == 0;  // stands on it
+                    for (auto [role, z] : {std::pair {Role::Fill, order}, {Role::Shade, order + 1}, {Role::Shade, order + 2}}) {
+                        if (!ground) triangle(x, y0, d, d, true, true, role, ZB2, z, 1);
+                        rect(x, ground ? 0 : y0 + d, x + d, y1, role, ZB2, z, 1);
+                        triangle(x, y1, d, d, true, false, role, ZB2, z, 1);
+                    }
+                    rect(x + d - 1, ground ? 0 : y0 + d, x + d, y1 + d, Role::Line, ZB2, order + 2, 1);
+                    r = e;
+                }
             }
         }
 
@@ -836,12 +928,122 @@ namespace {
         });
     }
 
+    static GenerationConfig withStyle(GenerationConfig own, int style) {
+        own.style = std::clamp(style, 0, kBuiltinStyles - 1);
+        own.palette = builtinStyles()[static_cast<size_t>(own.style)].palette;
+        own.disabledObjects.clear();
+        return own;
+    }
+
+    /// A stretch of the level with its own theme and colours
+    struct Look { GenerationConfig config; float from, to; int8_t palette; };
+
+    static Palette mixed(Palette const& a, Palette const& b, float t) {
+        auto one = [t](RGB x, RGB y) {
+            auto c = [t](uint8_t p, uint8_t q) { return static_cast<uint8_t>(std::lround(p + (q - p) * t)); };
+            return RGB {c(x.r, y.r), c(x.g, y.g), c(x.b, y.b)};
+        };
+        Palette out;
+        for (int i = 0; i < kPaletteRoles; ++i) out.roles[i] = one(a.roles[i], b.roles[i]);
+        out.sky = one(a.sky, b.sky), out.ground = one(a.ground, b.ground);
+        return out;
+    }
+
+    /// Divides the level over the themes. Around every change the colours go over in steps.
+    static std::vector<Look> splitThemes(Analysis const& level, Analysis const& main, GenerationConfig const& config, std::vector<Palette>& palettes, std::vector<GenerationResult::Fade>& fades) {
+        constexpr float far = 1e9f, step = 450;  // 1.5 seconds at normal speed
+        std::vector<Look> out {{config, -far, far, -1}};
+        if (config.parts.empty() || level.sections.empty()) return out;
+        float const start = std::max(0.f, level.sections.front().x0), end = level.sections.back().x1;
+        auto parts = config.parts;
+        std::sort(parts.begin(), parts.end(), [](auto const& l, auto const& r) { return l.from < r.from; });
+        float last = start;
+        for (auto const& p : parts) {
+            float x = start + (end - start) * std::clamp(p.from, 0.f, 100.f) / 100;
+            // Between two blocks when there is such a place nearby
+            int const c0 = static_cast<int>(std::floor(x / kCell));
+            int best = c0, least = 1000000;
+            for (int i = 0; i <= 24; ++i) {
+                int const c = c0 + (i % 2 ? -(i + 1) / 2 : i / 2);
+                int count = 0;
+                for (int r = main.r0; r < main.r0 + main.rows; ++r) count += main.solid(c - 1, r) && main.solid(c, r);
+                if (count < least) least = count, best = c;
+            }
+            x = best * kCell;
+            if (x - last < 2 * step + 60 || end - x < 300) continue;  // too short to be a theme
+            last = x;
+            auto next = withStyle(config, p.style);
+            auto& old = out.back();
+            auto add = [&](GenerationConfig own, Palette const& palette, float from, float to) {
+                own.palette = palette;
+                palettes.push_back(palette);
+                out.push_back({std::move(own), from, to, static_cast<int8_t>(palettes.size() - 1)});
+            };
+            auto const before = old.config;
+            old.to = x - step;
+            add(before, mixed(before.palette, next.palette, 0.33f), x - step, x);
+            add(next, mixed(before.palette, next.palette, 0.67f), x, x + step);
+            add(next, next.palette, x + step, far);
+            fades.push_back({x - step, next.palette});
+        }
+        return out;
+    }
+
+    /// The name of the level at the start, and rays of light where it ends. All of it is behind the gameplay.
+    static void introAndEnd(std::vector<Placement>& objects, Analysis const& level, GenerationConfig const& config, int8_t last) {
+        struct Drawing : Canvas {} d;
+        float const end = (level.c0 + level.cols) * kCell;
+        std::string title = config.title.substr(0, 24);
+        if (!title.empty()) {
+            // Where the player sees it from the start, at the height with the fewest blocks
+            constexpr int c0 = 5, c1 = 17;
+            int row = 5, least = 1000000;
+            for (int r : {5, 4, 6}) {
+                int count = 0;
+                for (int k = r - 1; k <= r + 1; ++k) for (int c = c0; c <= c1; ++c) count += (level.at(c, k) & ~(CellBackground | CellDecorated)) != 0;
+                if (count < least) least = count, row = r;
+            }
+            float const x = (c0 + c1 + 1) * kCell / 2, y = (row + 0.5f) * kCell;
+            float const width = std::min(330.f, 60 + 22.f * static_cast<float>(title.size())), scale = std::min(1.f, 330.f / (22.f * static_cast<float>(title.size())));
+            d.orb({x, y}, 185, Role::Glow, ZB2, 40, 1);
+            auto& text = d.put(kTextObject, {x, y}, scale, scale, Role::Line, ZB1, 60, 1);
+            text.highDetail = false;
+            for (float side : {-1.f, 1.f}) {
+                float const ly = y + side * (22 * scale + 9);
+                d.rect(x - width / 2, ly - 1, x + width / 2, ly + 1, Role::Detail, ZB1, 58, 1);
+                for (float s : {-1.f, 1.f}) d.rect(x + s * width / 2 - 3, ly - 3, x + s * width / 2 + 3, ly + 3, Role::Line, ZB1, 59, 1).rot = 45;
+            }
+        }
+        // Nothing further than the last block, or the level would last longer.
+        float const x = end - 15, y = 165;
+        size_t const first = d.out.size();
+        for (int i = 0; i < 13; ++i) {
+            float const turn = (96 + i * 14) * kPi / 180, length = i % 2 ? 120.f : 180.f;
+            Vec const to {x + std::cos(turn) * length, y + std::sin(turn) * length};
+            d.stroke({x, y}, to, i % 2 ? 3.f : 7.f, Role::Light, ZB3, 40, 1);
+        }
+        for (float size : {190.f, 190.f, 130.f, 70.f}) d.orb({x, y}, size, Role::Glow, ZB3, 41, 1);
+        d.disc({x, y}, 34, Role::Line, ZB3, 42, 1);
+        d.orb({x, y}, 80, Role::Light, ZB3, 43, 1);
+        Rng rng = Rng(config.seed).fork(0xE4D);
+        for (int i = 0; i < 26; ++i) {
+            float const px = x - rng.unit() * 420, py = 40 + rng.unit() * 260, size = rng.range(2.5f, 6);
+            d.rect(px - size / 2, py - size / 2, px + size / 2, py + size / 2, i % 3 ? Role::Line : Role::Accent, ZB3, 43, 1).rot = 45;
+        }
+        for (size_t i = first; i < d.out.size(); ++i) d.out[i].style = last;
+        d.splitLarge();
+        for (auto& o : d.out) o.backdrop = o.id != kTextObject && o.zLayer == ZB3;
+        objects.insert(objects.end(), d.out.begin(), d.out.end());
+    }
+
     static GenerationResult finish(std::vector<Placement> objects, GenerationConfig const& config) {
         GenerationResult result;
         result.objects = std::move(objects);
         std::erase_if(result.objects, [](Placement const& o) {
             return !std::isfinite(o.x) || !std::isfinite(o.y) || std::abs(o.sx) < 0.005f || std::abs(o.sy) < 0.005f;
         });
+        if (config.ranged) std::erase_if(result.objects, [&](Placement const& o) { return o.x < config.rangeFrom || o.x >= config.rangeTo; });
+        if (config.lowDetail) std::erase_if(result.objects, [](Placement const& o) { return o.priority >= 2 || o.particles; });
         result.dropped = applyLimit(result.objects, static_cast<size_t>(std::max(0, config.maxObjects)));
         return result;
     }
@@ -853,25 +1055,32 @@ namespace {
     GenerationResult DecorationGenerator::generate(std::vector<ObjInfo> const& objects, GenerationConfig const& config) {
         auto level = LevelAnalyzer::analyze(objects);
         auto main = config.onlyBackground ? LevelAnalyzer::analyzeDecoBlocks(objects) : LevelAnalyzer::analyzeUnstyled(objects);
-        auto all = Builder(main, level, config).run();
+        std::vector<Palette> palettes;
+        std::vector<GenerationResult::Fade> fades;
+        auto const looks = splitThemes(level, main, config, palettes, fades);
+        std::vector<Placement> all;
+        for (auto const& look : looks) {
+            if (config.ranged && (look.to <= config.rangeFrom || look.from >= config.rangeTo)) continue;
+            auto part = Builder(main, level, look.config).run();
+            if (looks.size() == 1) { all = std::move(part); break; }
+            for (auto& o : part) if (o.x >= look.from && o.x < look.to) o.style = look.palette, all.push_back(o);
+        }
         trimBackdrop(all, level);
+        if (config.intro && !config.lowDetail && !level.empty()) introAndEnd(all, level, config, looks.back().palette);
 
         // Deco Blocks with a style of their own
         std::set<int> styles;
         for (auto const& o : objects) if (o.deco && o.decoStyle >= 0 && o.decoStyle < kBuiltinStyles) styles.insert(o.decoStyle);
         for (int style : styles) {
-            auto own = config;
-            auto fresh = GenerationConfig::forStyle(style);
-            own.style = style;
-            own.palette = fresh.palette;
-            own.disabledObjects.clear();
+            auto own = withStyle(config, style);
             own.onlyBackground = true;
             own.background = 0;
             auto marked = LevelAnalyzer::analyzeDecoBlocks(objects, style);
             for (auto o : Builder(marked, level, own).run()) {
-                o.style = static_cast<int8_t>(style);
+                o.style = static_cast<int8_t>(palettes.size());
                 all.push_back(o);
             }
+            palettes.push_back(own.palette);
         }
         // What moves gets its own decoration, that moves along.
         std::map<std::vector<int>, std::vector<ObjInfo>> movers;
@@ -884,7 +1093,9 @@ namespace {
         std::vector<std::vector<int>> follows;
         for (auto const& [groups, parts] : movers) {
             if (follows.size() >= 30000) break;  // the number has to fit in Placement::follow
-            auto own = config;
+            // In the theme of the place where it starts
+            auto const& look = *std::find_if(looks.begin(), looks.end(), [&](Look const& l) { return parts[0].x < l.to || &l == &looks.back(); });
+            auto own = look.config;
             own.background = 0;
             own.levelColors = false;
             own.scene = -1;
@@ -892,12 +1103,15 @@ namespace {
             auto const only = LevelAnalyzer::analyze(parts);
             for (auto o : Builder(only, only, own).run()) if (!o.backdrop) {
                 o.follow = static_cast<int16_t>(follows.size());
+                o.style = look.palette;
                 all.push_back(o);
             }
             follows.push_back(groups);
         }
         auto result = finish(std::move(all), config);
         result.follows = std::move(follows);
+        result.palettes = std::move(palettes);
+        result.fades = std::move(fades);
         return result;
     }
 }

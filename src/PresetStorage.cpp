@@ -50,6 +50,9 @@ namespace yfad {
         auto disabled = matjson::Value::array();
         for (int id : c.disabledObjects) disabled.push(id);
 
+        auto parts = matjson::Value::array();
+        for (auto const& p : c.parts) parts.push(matjson::makeObject({{"style", builtinStyles()[p.style].key}, {"from", p.from}}));
+
         return matjson::makeObject({
             {"version", 1},
             {"name", c.name},
@@ -69,6 +72,11 @@ namespace yfad {
             {"only-background", c.onlyBackground},
             {"editor-layer", c.editorLayer},
             {"background-layer", c.backgroundLayer},
+            {"blocks-3d", c.blocks3D},
+            {"low-detail", c.lowDetail},
+            {"drops", c.drops},
+            {"intro", c.intro},
+            {"parts", parts},
             {"seed", std::to_string(c.seed)},
         });
     }
@@ -87,11 +95,11 @@ namespace yfad {
         if (json["disabled-objects"].isArray()) {
             for (auto const& id : json["disabled-objects"]) c.disabledObjects.insert(static_cast<int>(id.asInt().unwrapOr(0)));
         }
-        auto percent = [&](char const* key, float& value) {
-            value = std::clamp(static_cast<float>(json[key].asDouble().unwrapOr(value)), 0.f, 100.f);
+        auto percent = [&](char const* key, float& value, float most = 100.f) {
+            value = std::clamp(static_cast<float>(json[key].asDouble().unwrapOr(value)), 0.f, most);
         };
         percent("density", c.density);
-        percent("detail", c.detail);
+        percent("detail", c.detail, 200.f);
         percent("glow", c.glow);
         percent("background", c.background);
         percent("randomness", c.randomness);
@@ -101,6 +109,14 @@ namespace yfad {
         c.spikes = json["spikes"].asBool().unwrapOr(true);
         c.particles = json["particles"].asBool().unwrapOr(true);
         c.onlyBackground = json["only-background"].asBool().unwrapOr(false);
+        c.blocks3D = json["blocks-3d"].asBool().unwrapOr(false);
+        c.lowDetail = json["low-detail"].asBool().unwrapOr(false);
+        c.drops = json["drops"].asBool().unwrapOr(false);
+        c.intro = json["intro"].asBool().unwrapOr(false);
+        if (json["parts"].isArray()) for (auto const& p : json["parts"]) {
+            int const index = styleIndex(p["style"].asString().unwrapOr(""));
+            if (index >= 0 && c.parts.size() < 3) c.parts.push_back({index, std::clamp(static_cast<float>(p["from"].asDouble().unwrapOr(50)), 1.f, 95.f)});
+        }
         c.editorLayer = std::clamp(static_cast<int>(json["editor-layer"].asInt().unwrapOr(0)), 0, 999);
         c.backgroundLayer = std::clamp(static_cast<int>(json["background-layer"].asInt().unwrapOr(c.editorLayer)), 0, 999);
         c.seed = std::strtoull(json["seed"].asString().unwrapOr("1").c_str(), nullptr, 10);

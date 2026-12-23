@@ -68,6 +68,7 @@ namespace {
         {"requested-themes", "Themes: Slaughter, Tidal Wave, Scuffed, Acheron, Acu", Rank::Player},
         {"particles", "Custom particles in the background", Rank::Player},
         {"buff-nerf", "Buff / Nerf", Rank::Player},
+        {"more-options", "More: 3D, theme parts, codes, describe", Rank::Player},
     }};
 
     struct State {

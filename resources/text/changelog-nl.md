@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.1.0
+- **Geen blokkenlimiet meer**: elk blok wordt versierd, ook in heel grote levels. Is dat te langzaam op je apparaat? In de instellingen van de mod zit nog een limiet, die staat uit.
+- Nieuwe knop **Meer** in het menu, met:
+  - **Omschrijf**: typ wat je wilt, zoals "donker, ijs, snel", en de mod kiest het thema, de kleuren en de instellingen. Hij kan het level ook meteen bouwen.
+  - **3D-blokken**: blokken krijgen een zijkant en een bovenkant.
+  - **Weinig detail**: veel minder objecten, voor langzame telefoons.
+  - **Drop-effecten**: flitsen en nieuwe kleuren op de drop van het nummer, ook in levels die je zelf hebt gemaakt.
+  - **Intro en einde**: de levelnaam aan het begin en licht aan het einde. Staat uit tot je het aanzet.
+  - **Thema per stuk**: tot drie andere thema's verderop in het level. De kleuren lopen in elkaar over.
+  - **Gekozen stuk**: versiert alleen het stuk waar je objecten hebt geselecteerd. De rest blijft.
+  - **Stijl kopiëren**: neemt de kleuren en sfeer over van een level dat je hebt gedownload of gemaakt.
+  - **Thema delen** en **Code invullen**: stuur je thema als korte code naar een vriend.
+- **Ultra-detail**: Detail Level gaat nu tot 200%.
+
 ## v2.0.9
 - **Android 32-bit met Geometry Dash 2.2081**: het bestand voor 2.2081 werkt nu ook op 32-bit telefoons, niet alleen op 64-bit.
 

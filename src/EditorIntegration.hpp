@@ -53,6 +53,7 @@ namespace yfad {
 
     struct JobResult {
         size_t placed = 0, rejected = 0, replaced = 0, dropped = 0;
+        int drops = -1;  // found in the song; -1 = not asked for
         std::string error;
         bool ok() const { return error.empty(); }
     };
@@ -84,8 +85,12 @@ namespace yfad {
         std::vector<std::vector<int>> m_follows;  // groups of what moves along
         size_t m_next = 0;
         geode::Ref<cocos2d::CCArray> m_created;
-        std::vector<int> m_channels;      // for every role, first of the menu and then of m_styles
-        std::vector<int> m_styles;        // styles of Deco Blocks
+        std::vector<int> m_channels;      // for every role, first of the menu and then of m_palettes
+        std::vector<Palette> m_palettes;  // of theme parts and Deco Blocks
+        std::vector<EffectTrigger> m_triggers;
+        std::vector<GenerationResult::Fade> m_fades;
+        void planDrops();
+        void placeEffects();
         int m_group = 0;
         bool m_prepared = false, m_finished = false;
         JobResult m_result;

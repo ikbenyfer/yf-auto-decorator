@@ -13,6 +13,7 @@ using namespace geode::prelude;
 void devSelfTest();
 void devOnlineTest();
 void devDecoTest();
+void devIdeas();
 void devUiTest();
 void devShow();
 void devEffectTest();
@@ -180,6 +181,7 @@ class $modify(MenuLayer) {
             if (env("YFAD_DEV") == "boss") { devBossTest(); return true; }
             if (env("YFAD_DEV") == "daily") { devDailyTest(); return true; }
             if (env("YFAD_DEV") == "deco") { devDecoTest(); return true; }
+            if (env("YFAD_DEV") == "ideas") { devIdeas(); return true; }
             if (env("YFAD_DEV") == "ui") { devUiTest(); return true; }
             if (env("YFAD_DEV") == "show") { devShow(); return true; }
             if (env("YFAD_DEV") == "build") { devBuildTest(); return true; }

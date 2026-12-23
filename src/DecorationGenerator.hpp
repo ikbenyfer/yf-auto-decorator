@@ -7,6 +7,9 @@ namespace yfad {
     struct GenerationResult {
         std::vector<Placement> objects;
         std::vector<std::vector<int>> follows;  // groups for what is on something that moves
+        std::vector<Palette> palettes;          // see Placement::style
+        struct Fade { float x; Palette to; };   // the sky and the ground get these colours from here on
+        std::vector<Fade> fades;
         size_t dropped = 0;  // removed because of the object limit
     };
 

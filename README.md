@@ -24,6 +24,10 @@ Keys maken werkt ook op een telefoon: een kleine server controleert met je eigen
 
 Alle onderdelen en alle versies zijn open voor iedereen. De knop **Update** haalt de nieuwste versie.
 
+## Meer
+
+De knop **More** in het menu: je level omschrijven met woorden, 3D-blokken, weinig detail voor langzame telefoons, effecten op de drop, een intro en einde, een ander thema per stuk, alleen een gekozen stuk versieren, de stijl van een level kopiëren, en je thema delen met een code. **Detail Level** gaat tot 200%.
+
 ## Deco Blocks
 
 Vooraan in het bouwmenu staan het **Deco Block**, het halve blok en twee slopes met het logo. Ze zijn onzichtbaar tijdens het spelen en hebben geen hitbox. Zet ze neer waar je decoratie wilt.

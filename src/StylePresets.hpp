@@ -79,6 +79,15 @@ namespace yfad {
         int backgroundLayer = 0;      // the same for the background
         int editorLayer = 0;          // layer of the editor that the decoration is put on
         int maxObjects = std::numeric_limits<int>::max();  // no limit
+        bool blocks3D = false;        // a side and a top behind every block
+        bool lowDetail = false;       // only what is needed, for slow phones
+        bool drops = false;           // flashes and other colours where the song gets loud
+        bool intro = false;           // the name at the start and light at the end
+        std::string title;            // that name
+        struct Part { int style; float from; };  // another theme from this percentage of the level on
+        std::vector<Part> parts;
+        bool ranged = false;          // only between these two places, the rest stays
+        float rangeFrom = 0, rangeTo = 0;
         int scene = -1;               // always this Backdrop; -1 = those of the style. Only for platformer levels.
 
         static GenerationConfig forStyle(int style);

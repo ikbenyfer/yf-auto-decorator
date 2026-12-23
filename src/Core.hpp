@@ -69,7 +69,7 @@ namespace yfad {
         bool highDetail = false;
         bool backdrop = false;  // part of the background
         int16_t follow = -1;    // moves along with something; see GenerationResult::follows
-        int8_t style = -1;      // its colours: a built-in style, or the palette of the menu
+        int8_t style = -1;      // its colours: one of GenerationResult::palettes, or the palette of the menu
         uint8_t particles = 0;  // an Air: this is a source of custom particles
         int16_t hue = 0;        // turns its colour this many degrees
         uint8_t priority = 0;   // 0 = essential, higher is dropped first at the object limit
