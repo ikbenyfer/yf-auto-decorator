@@ -34,7 +34,10 @@ find_game() {
 # download <repository> <end of the file name> <where to>: the file of the newest release, checked with its SHA-256
 download() {
     local found url digest
-    curl -fsSL --retry 3 "https://api.github.com/repos/$1/releases/latest" -o "$TEMP/release.json" || fail "GitHub cannot be reached. Try again later."
+    local login=()
+    if [ -n "${GITHUB_TOKEN:-}" ]; then login=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi  # only for the test on GitHub
+    curl -fsSL --retry 3 ${login[@]+"${login[@]}"} "https://api.github.com/repos/$1/releases/latest" -o "$TEMP/release.json" ||
+        fail "GitHub does not answer, or was asked too often from your internet address. Try again in an hour."
     found="$(python3 - "$TEMP/release.json" "$2" <<'PY'
 import json, sys
 for asset in json.load(open(sys.argv[1], encoding="utf8"))["assets"]:

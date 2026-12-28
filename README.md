@@ -12,6 +12,16 @@ Gemaakt voor **GD 2.2091** en **Geode 6.1.0** of nieuwer.
 2. Download `yf.auto-decorator.geode` bij [Releases](https://github.com/ikbenyfer/yf-auto-decorator/releases/latest) en zet het in `Geometry Dash\geode\mods`.
 3. Daarna hoef je dat nooit meer te doen: klik in het hoofdmenu op de rode knop naast de Geode-knop en kies **Update**. De mod haalt de nieuwe versie op, controleert het bestand en herstart het spel als je dat wilt.
 
+### SteamOS (Steam Deck) en Linux
+
+Steam draait daar de Windows-versie van het spel met Proton, dus het is dezelfde mod.
+
+1. Installeer Geometry Dash in Steam en start het een keer. Sluit het daarna.
+2. Ga naar de **bureaubladmodus**, open **Konsole** en plak:
+   `curl -fsSL https://raw.githubusercontent.com/ikbenyfer/yf-auto-decorator/main/steamos/install.sh -o /tmp/autobuild.sh && bash /tmp/autobuild.sh`
+   Dat zet Autobuild erin, en ook Geode als dat er nog niet is.
+3. Zet in Steam bij Geometry Dash, **Properties**, **Launch Options**: `WINEDLLOVERRIDES="xinput1_4=n,b" %command%`
+
 ## Ranks en keys
 
 Zonder key ben je **Player**. Met **Insert Key** in hetzelfde menu krijg je een andere rank:
