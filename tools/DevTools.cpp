@@ -19,6 +19,18 @@ void devShow();
 void devEffectTest();
 void devBossTest();
 void devDailyTest();
+/// YFAD_SCREEN=1280x800 : the window as big as another screen, for example that of a Steam Deck
+void devScreen() {
+    int w = 0, h = 0;
+    auto text = std::getenv("YFAD_SCREEN");
+    if (!text || std::sscanf(text, "%dx%d", &w, &h) != 2) return;
+    auto view = CCEGLView::get();
+    view->toggleFullScreen(false, false, false);
+    view->resizeWindow(w, h);
+    view->updateDesignSize(w, h);
+    CCDirector::get()->updateScreenScale({static_cast<float>(w), static_cast<float>(h)});
+    log::info("screen {} -> {} x {}, points {}", text, view->getFrameSize().width, view->getFrameSize().height, CCDirector::get()->getWinSize().width);
+}
 void devScreenshot(std::string const& name);
 std::string devOut() { auto v = std::getenv("YFAD_OUT"); return v ? v : "."; }
 

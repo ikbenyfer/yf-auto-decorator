@@ -11,6 +11,7 @@ using namespace geode::prelude;
 using namespace yfad;
 std::string devOut();
 void devScreenshot(std::string const& name);
+void devScreen();
 
 namespace {
     class IdeasTest : public CCNode {
@@ -90,6 +91,7 @@ namespace {
         static IdeasTest* get() { static auto t = [] { auto n = new IdeasTest; n->init(); return n; }(); return t; }
 
         void begin(float) {
+            devScreen();
             m_out.open(devOut() + "/ideas.txt");
             m_level = GameLevelManager::get()->createNewLevel();
             m_level->m_levelName = "Cursed Orbit";

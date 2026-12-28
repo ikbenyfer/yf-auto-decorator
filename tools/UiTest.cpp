@@ -12,6 +12,7 @@ using namespace geode::prelude;
 using namespace yfad;
 std::string devOut();
 void devScreenshot(std::string const& name);
+void devScreen();
 
 namespace {
     class UiTest : public CCNode {
@@ -58,6 +59,7 @@ namespace {
         static UiTest* get() { static auto t = [] { auto n = new UiTest; n->init(); return n; }(); return t; }
 
         void begin(float) {
+            devScreen();
             m_out.open(devOut() + "/ui.txt");
             m_level = GameLevelManager::get()->createNewLevel();
             m_level->m_levelName = "YFAD UI";
