@@ -1,0 +1,44 @@
+name: steamos
+on:
+  workflow_dispatch:
+  push:
+    branches: [android]
+    paths: ['steamos/**', '.github/workflows/steamos.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'archlinux:latest']  # SteamOS is made from Arch
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 10
+    steps:
+      - run: |
+          if command -v pacman; then pacman -Syu --noconfirm curl python desktop-file-utils git procps-ng
+          else apt-get update -q && apt-get install -qy curl python3 desktop-file-utils git procps; fi
+      - uses: actions/checkout@v4
+      - name: Install into a Steam library that is somewhere else, twice
+        shell: bash
+        run: |
+          set -eux
+          export HOME=/tmp/home; card="/tmp/sd card"; game="$card/steamapps/common/Geometry Dash"
+          mkdir -p "$HOME/.local/share/Steam/steamapps" "$game"
+          printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' "$HOME/.local/share/Steam" "$card" > "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf"
+          desktop-file-validate steamos/Autobuild-SteamOS.desktop
+          # No game: a clear message and nothing else
+          if bash steamos/install.sh; then exit 1; fi
+          touch "$game/libcocos2d.dll" "$game/GeometryDash.exe" "$game/XINPUT1_4.dll"
+          bash steamos/install.sh
+          test -s "$game/Geode.dll"; test "$(find "$game" -maxdepth 1 -iname xinput1_4.dll -size +0 | wc -l)" = 1
+          python3 -m zipfile -l "$game/geode/mods/yf.auto-decorator.geode" | grep yf.auto-decorator.dll
+          # Again: an update keeps the Geode that is there
+          echo own > "$game/Geode.dll"; rm "$game/geode/mods/yf.auto-decorator.geode"
+          bash steamos/install.sh "$game/"
+          grep -qx own "$game/Geode.dll"; test -s "$game/geode/mods/yf.auto-decorator.geode"
+          ls -la "$game" "$game/geode"
+          # Not while the game runs
+          cp "$(command -v sleep)" /tmp/GeometryDash.exe; /tmp/GeometryDash.exe 60 &
+          if bash steamos/install.sh; then exit 1; fi

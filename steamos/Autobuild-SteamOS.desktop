@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Autobuild
+Comment=Installs Autobuild for Geometry Dash
+Icon=applications-games
+Terminal=true
+Exec=bash -c "curl -fsSL https://raw.githubusercontent.com/ikbenyfer/yf-auto-decorator/main/steamos/install.sh -o /tmp/autobuild-install.sh && bash /tmp/autobuild-install.sh; echo; read -r -p 'Press Enter to close.'"
